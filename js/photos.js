@@ -3,8 +3,8 @@
    Anon-ключ публичный по задумке: права защищены правилами в supabase/setup.sql. */
 (function () {
   'use strict';
-  var SUPABASE_URL = '';
-  var SUPABASE_KEY = '';
+  var SUPABASE_URL = 'https://jvtfesteizjephsylmhp.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_KEX1tEDh_-_hpCkKjnwz_w_qk1Q3K4F';
 
   var LOGIN_DOMAIN = 'broodmother.ru'; // логин «bepis» превращается в bepis@broodmother.ru
   var BUCKET = 'photos', MAX_SIDE = 2000, MAX_BYTES = 10 * 1024 * 1024;
