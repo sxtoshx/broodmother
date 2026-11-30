@@ -218,6 +218,54 @@ body{overflow-x:clip}
 .loud-vapor.loud-vapor.loud-vapor{background:linear-gradient(135deg,#ff71ce,#01cdfe,#05ffa1,#b967ff,#fffb96);color:#000;border:2px solid #fff;border-radius:12px;box-shadow:0 0 20px #ff71ce;font-weight:900;text-shadow:0 0 6px #fff}
 .loud-caution.loud-caution.loud-caution{background:repeating-linear-gradient(45deg,#ffd400 0 12px,#111 12px 24px);color:#fff;border:3px solid #111;border-radius:0;box-shadow:none;font-weight:900;text-transform:uppercase;text-shadow:0 0 3px #000,0 0 3px #000,0 0 3px #000}
 .loud-gold.loud-gold.loud-gold{background:radial-gradient(circle at 30% 30%,#fff6b0,#ffb300 60%,#b36b00);color:#3b1d00;border:3px solid #fff;border-radius:999px;box-shadow:0 0 0 3px #b36b00,0 8px 20px rgba(255,170,0,.6);font-weight:900;text-shadow:0 1px 0 #fff3}
+
+/* Меню разделов, фото, вход админов */
+.menu{position:relative;z-index:1;max-width:980px;margin:0 auto;padding:60px 20px 20px}
+.menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.menu-btn{display:flex;align-items:center;gap:16px;text-align:left;padding:18px;border-radius:12px;border:1px solid rgba(241,227,200,.12);background:rgba(0,0,0,.38);color:var(--bone);font:inherit;cursor:pointer;transition:border-color .2s,box-shadow .2s,transform .2s}
+.menu-btn img{width:72px;height:72px;flex:none;object-fit:cover;border-radius:10px;border:2px solid rgba(241,227,200,.3)}
+.menu-btn b{display:block;font:700 1.7rem Georgia,serif}
+.menu-btn small{display:block;margin-top:4px;color:var(--muted);font-size:.9rem;line-height:1.35}
+.menu-btn:hover,.menu-btn:focus-visible{border-color:var(--ember2);transform:translateY(-3px);box-shadow:0 6px 20px rgba(226,116,43,.35)}
+.menu-btn:focus-visible{outline:3px solid var(--ember2);outline-offset:3px}
+.menu-btn[aria-expanded=true]{border-color:rgba(255,196,77,.6);box-shadow:0 0 30px rgba(255,150,40,.15)}
+.view{position:relative;z-index:1;max-width:980px;margin:0 auto;padding:40px 20px;color:var(--bone)}
+.view[hidden],#heroesView[hidden],.drop[hidden],.lightbox[hidden],.login-wrap[hidden]{display:none}
+.ui-btn{border:1px solid rgba(241,227,200,.25);border-radius:10px;padding:10px 14px;background:rgba(255,255,255,.06);color:var(--bone);font:inherit;cursor:pointer;transition:background .2s,transform .2s,border-color .2s}
+.ui-btn:hover,.ui-btn:focus-visible{background:rgba(255,255,255,.14);border-color:var(--ember2);transform:translateY(-2px)}
+.ui-btn:focus-visible{outline:3px solid var(--ember2);outline-offset:3px}
+.ui-btn.main{border-color:var(--ember2)}
+.ui-btn:disabled{opacity:.5;cursor:progress;transform:none}
+.ph-head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.ph-head .sec{margin:0}
+.who{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--ember2);font-weight:600}
+.drop{display:grid;justify-items:center;gap:10px;margin-top:20px;padding:26px 18px;text-align:center;border:1px dashed rgba(241,227,200,.4);border-radius:16px;background:linear-gradient(145deg,rgba(0,0,0,.3),rgba(255,255,255,.035));color:var(--muted);transition:background .2s,border-color .2s}
+.drop.over{border-color:var(--ember2);background:rgba(226,116,43,.14)}
+.drop input{display:none}
+.up-status{min-height:1.4em;font-size:.9rem;line-height:1.4}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-top:20px}
+.gallery-empty{grid-column:1/-1;aspect-ratio:auto;min-height:160px}
+.shot{overflow:hidden;border-radius:12px;background:rgba(0,0,0,.38);border:1px solid rgba(241,227,200,.12)}
+.shot .open{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in}
+.shot .open:focus-visible{outline:3px solid var(--ember2);outline-offset:-3px}
+.shot img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+.shot figcaption{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:6px 10px;color:var(--muted);font-size:.8rem}
+.shot .del{padding:5px 10px;font-size:.8rem}
+.shot .del.sure.sure.sure{background:#8a2a1f!important;border-color:#8a2a1f!important;color:#ffd9d2!important;text-shadow:none!important}
+.lightbox,.login-wrap{position:fixed;inset:0;z-index:62;display:grid;place-items:center;padding:16px}
+.lightbox{background:rgba(5,2,12,.92);cursor:zoom-out}
+.lightbox img{max-width:100%;max-height:calc(100vh - 32px);border-radius:12px;border:2px solid var(--pink)}
+.login-wrap{background:rgba(5,2,12,.7)}
+.login{width:min(400px,100%);padding:20px;border-radius:14px;background:rgba(10,5,20,.95);border:1px solid var(--pink);box-shadow:0 0 30px rgba(0,0,0,.6);color:var(--bone);animation:toastIn .25s ease-out}
+.login h3{font:700 1.5rem Georgia,serif}
+.login p{margin-top:6px;color:var(--muted);font-size:.9rem;line-height:1.4}
+.login label{display:grid;gap:6px;margin-top:14px;color:var(--muted);font-size:.9rem}
+.login input{padding:11px 12px;border-radius:10px;border:1px solid rgba(241,227,200,.3);background:rgba(0,0,0,.4);color:var(--bone);font:inherit}
+.login input:focus-visible{outline:3px solid var(--ember2);outline-offset:2px}
+.login .err{min-height:1.4em;margin-top:10px;color:#ffb3a8;font-size:.9rem}
+.login .row{display:flex;gap:8px;margin-top:6px}
+.login .row .ui-btn{flex:1}
+@media(max-width:720px){.menu{padding-top:40px}.menu-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -235,9 +283,17 @@ body{overflow-x:clip}
       брудской Telegram-анал
     </a>
   </main>
-  <a class="down" href="#beast" aria-label="Вниз"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></a>
+  <a class="down" href="#menu" aria-label="Вниз"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></a>
 </section>
 
+<section class="menu" id="menu" aria-label="Разделы сайта">
+  <div class="menu-grid">
+    <button type="button" class="menu-btn" data-view="heroesView" aria-controls="heroesView" aria-expanded="false"><img src="img/beastmaster.webp" alt=""><span><b>Герои</b><small>Способности и изменения патчей</small></span></button>
+    <button type="button" class="menu-btn" data-view="photosView" aria-controls="photosView" aria-expanded="false"><img src="avatar.webp" alt=""><span><b>Фото</b><small>Галерея, которую пополняют админы</small></span></button>
+  </div>
+</section>
+
+<div id="heroesView" hidden>
 <section id="beast" class="hero-panel active" aria-label="Beastmaster">
 
   <nav class="hero-switch" aria-label="Переключение героев">
@@ -1914,6 +1970,22 @@ body{overflow-x:clip}
   </article>
 </section>
 
+</div>
+
+<section class="view" id="photosView" aria-label="Фото" hidden>
+  <div class="ph-head">
+    <h3 class="sec">Фото</h3>
+    <div class="who"><span id="whoText"></span><button type="button" class="ui-btn" id="loginBtn">Войти как админ</button><button type="button" class="ui-btn" id="logoutBtn" hidden>Выйти</button></div>
+  </div>
+  <div class="drop" id="drop" hidden>
+    <p>Перетащите фото сюда или выберите на устройстве. Можно сразу несколько.</p>
+    <button type="button" class="ui-btn main" id="pickBtn">Выбрать фото</button>
+    <input type="file" id="fileInput" accept="image/*" multiple>
+    <p class="up-status" id="upStatus" role="status" aria-live="polite"></p>
+  </div>
+  <div class="gallery" id="gallery"></div>
+</section>
+
 <footer>Dota 2 и Beastmaster и Visage принадлежат Valve. Это пиздёж. Они принадлежат нам. Триада Добрянка МВД.<p class="counter">Вы посетитель № <b id="visitorNo"></b><br>Онлайн: <span id="online"></span></p></footer>
 
 <script>
@@ -2370,5 +2442,38 @@ body{overflow-x:clip}
   });
 })();
 </script>
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Фото" hidden><img alt=""></div>
+<div class="login-wrap" id="loginWrap" hidden>
+  <form class="login" id="loginForm" role="dialog" aria-modal="true" aria-labelledby="loginTitle" novalidate>
+    <h3 id="loginTitle">Вход для админов</h3>
+    <p>Войдите, чтобы добавлять и удалять фото.</p>
+    <label>Логин<input id="loginName" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+    <label>Пароль<input id="loginPass" type="password" autocomplete="current-password"></label>
+    <p class="err" id="loginErr" role="alert"></p>
+    <div class="row"><button type="submit" class="ui-btn main">Войти</button><button type="button" class="ui-btn" id="loginCancel">Отмена</button></div>
+  </form>
+</div>
+<script>
+(function(){
+  var LOUD=['win95','neon','brutal','chrome','comic','pixel','bsod','vapor','caution','gold'];
+  window.loudBtn=function(el){el.classList.add('loud-'+LOUD[Math.floor(Math.random()*LOUD.length)])};
+  [].forEach.call(document.querySelectorAll('.menu-btn,#photosView .ui-btn,#loginForm .ui-btn'),window.loudBtn);
+  var btns=[].slice.call(document.querySelectorAll('.menu-btn')),menu=document.getElementById('menu');
+  btns.forEach(function(b){
+    b.addEventListener('click',function(){
+      var id=b.dataset.view,view=document.getElementById(id),opening=view.hidden;
+      btns.forEach(function(o){document.getElementById(o.dataset.view).hidden=true;o.setAttribute('aria-expanded','false')});
+      [].forEach.call(document.querySelectorAll('#heroesView video'),function(v){v.pause()});
+      if(!opening)return;
+      view.hidden=false;b.setAttribute('aria-expanded','true');
+      var v=document.querySelector('#heroesView .hero-panel.active video');
+      if(id==='heroesView'&&v)v.play().catch(function(){});
+      dispatchEvent(new CustomEvent('view:open',{detail:id}));
+      menu.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
+    });
+  });
+})();
+</script>
+<script src="js/photos.js" defer></script>
 </body>
 </html>

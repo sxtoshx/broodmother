@@ -1,0 +1,215 @@
+/* Фото и вход для админов. Бэкенд: Supabase (см. SETUP.md).
+   Заполните две строки ниже: ключи из Project Settings → API.
+   Anon-ключ публичный по задумке: права защищены правилами в supabase/setup.sql. */
+(function () {
+  'use strict';
+  var SUPABASE_URL = '';
+  var SUPABASE_KEY = '';
+
+  var LOGIN_DOMAIN = 'broodmother.ru'; // логин «bepis» превращается в bepis@broodmother.ru
+  var BUCKET = 'photos', MAX_SIDE = 2000, MAX_BYTES = 10 * 1024 * 1024;
+  var SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
+  var ROLE_NAME = { bepis: 'бепис', admin: 'админ' };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var gallery = $('gallery'), drop = $('drop'), fileInput = $('fileInput'), pickBtn = $('pickBtn'),
+      upStatus = $('upStatus'), whoText = $('whoText'), loginBtn = $('loginBtn'), logoutBtn = $('logoutBtn'),
+      wrap = $('loginWrap'), form = $('loginForm'), errEl = $('loginErr'), lb = $('lightbox'),
+      lbImg = lb.querySelector('img');
+  var sb = null, role = null, photos = [], started = false, lastFocus = null, reloadTimer = 0;
+
+  function uid() {
+    return window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
+  }
+  function loadSdk() {
+    return new Promise(function (res, rej) {
+      if (window.supabase) return res();
+      var s = document.createElement('script');
+      s.src = SDK; s.onload = res; s.onerror = function () { rej(new Error('sdk')); };
+      document.head.appendChild(s);
+    });
+  }
+  function note(text) {
+    gallery.textContent = '';
+    var p = document.createElement('p');
+    p.className = 'media-placeholder gallery-empty';
+    p.textContent = text;
+    gallery.appendChild(p);
+  }
+
+  /* ---------- запуск при первом открытии раздела ---------- */
+  async function start() {
+    if (started) return;
+    started = true;
+    if (!SUPABASE_URL || !SUPABASE_KEY) {
+      note('Галерея ещё не подключена. Владелец сайта: заполните js/photos.js по инструкции из SETUP.md.');
+      loginBtn.disabled = true;
+      return;
+    }
+    note('Загружаю фото…');
+    try { await loadSdk(); }
+    catch (e) { started = false; note('Не удалось загрузить библиотеку. Проверьте соединение и откройте раздел заново.'); return; }
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    sb.auth.onAuthStateChange(function (_e, session) { setTimeout(function () { applySession(session); }, 0); });
+    await load();
+    sb.channel('photos-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'photos' }, function () {
+        clearTimeout(reloadTimer); reloadTimer = setTimeout(load, 250);
+      }).subscribe();
+  }
+
+  /* ---------- сессия и роли ---------- */
+  async function applySession(session) {
+    role = null;
+    if (session) {
+      var r = await sb.from('admins').select('role').eq('user_id', session.user.id).maybeSingle();
+      role = r.data && ROLE_NAME[r.data.role] ? r.data.role : null;
+      if (!role) {
+        errEl.textContent = 'У этого аккаунта нет прав админа.';
+        await sb.auth.signOut();
+        return;
+      }
+      if (!wrap.hidden) closeLogin();
+    }
+    renderWho();
+    render();
+  }
+  function renderWho() {
+    var on = !!role;
+    drop.hidden = !on; loginBtn.hidden = on; logoutBtn.hidden = !on;
+    whoText.textContent = on ? 'Вы вошли как ' + ROLE_NAME[role] : '';
+  }
+
+  /* ---------- галерея ---------- */
+  async function load() {
+    var r = await sb.from('photos').select('id,path,role,created_at').order('created_at', { ascending: false });
+    if (r.error) { note('Не удалось загрузить фото. Обновите страницу.'); return; }
+    photos = r.data; render();
+  }
+  function render() {
+    if (!sb) return;
+    gallery.textContent = '';
+    if (!photos.length) { note(role ? 'Здесь пока пусто. Загрузите первое фото.' : 'Фото пока нет. Загляните позже.'); return; }
+    var frag = document.createDocumentFragment();
+    photos.forEach(function (p) {
+      var url = sb.storage.from(BUCKET).getPublicUrl(p.path).data.publicUrl;
+      var fig = document.createElement('figure'); fig.className = 'shot';
+      var open = document.createElement('button'); open.type = 'button'; open.className = 'open'; open.setAttribute('aria-label', 'Открыть фото');
+      var img = document.createElement('img'); img.src = url; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+      open.appendChild(img);
+      open.addEventListener('click', function () { openLightbox(url); });
+      var cap = document.createElement('figcaption');
+      var d = document.createElement('span');
+      d.textContent = new Date(p.created_at).toLocaleDateString('ru-RU');
+      cap.appendChild(d);
+      if (role) {
+        var del = document.createElement('button'); del.type = 'button'; del.className = 'ui-btn del'; del.textContent = 'Удалить';
+        if (window.loudBtn) window.loudBtn(del);
+        del.addEventListener('click', function () {
+          if (!del.classList.contains('sure')) {
+            del.classList.add('sure'); del.textContent = 'Точно удалить?';
+            setTimeout(function () { del.classList.remove('sure'); del.textContent = 'Удалить'; }, 3000);
+            return;
+          }
+          removePhoto(p, del);
+        });
+        cap.appendChild(del);
+      }
+      fig.appendChild(open); fig.appendChild(cap); frag.appendChild(fig);
+    });
+    gallery.appendChild(frag);
+  }
+  async function removePhoto(p, btn) {
+    btn.disabled = true;
+    var r = await sb.from('photos').delete().eq('id', p.id);
+    if (r.error) { btn.disabled = false; upStatus.textContent = 'Не удалось удалить фото: ' + r.error.message; return; }
+    await sb.storage.from(BUCKET).remove([p.path]);
+    photos = photos.filter(function (x) { return x.id !== p.id; });
+    render();
+  }
+
+  /* ---------- загрузка ---------- */
+  async function prepare(file) {
+    if (!/^image\//.test(file.type)) throw new Error('это не изображение');
+    if (file.type === 'image/gif') {
+      if (file.size > MAX_BYTES) throw new Error('GIF больше 10 МБ');
+      return { blob: file, ext: 'gif', type: 'image/gif' };
+    }
+    var bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch (e) { throw new Error('формат не поддерживается браузером'); }
+    var k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height)),
+        w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    if (bmp.close) bmp.close();
+    var blob = await new Promise(function (r) { c.toBlob(r, 'image/webp', 0.86); });
+    if (blob && blob.type === 'image/webp') return { blob: blob, ext: 'webp', type: 'image/webp' };
+    blob = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', 0.88); });
+    return { blob: blob, ext: 'jpg', type: 'image/jpeg' };
+  }
+  async function upload(files) {
+    var list = [].slice.call(files || []);
+    if (!role || !list.length) return;
+    var ok = 0, fails = [];
+    pickBtn.disabled = true;
+    for (var i = 0; i < list.length; i++) {
+      upStatus.textContent = 'Загружаю ' + (i + 1) + ' из ' + list.length + '…';
+      try {
+        var f = await prepare(list[i]), path = uid() + '.' + f.ext;
+        var u = await sb.storage.from(BUCKET).upload(path, f.blob, { contentType: f.type, cacheControl: '31536000' });
+        if (u.error) throw u.error;
+        var ins = await sb.from('photos').insert({ path: path, role: role });
+        if (ins.error) { await sb.storage.from(BUCKET).remove([path]); throw ins.error; }
+        ok++;
+      } catch (e) { fails.push(list[i].name + ': ' + (e.message || 'ошибка')); }
+    }
+    pickBtn.disabled = false; fileInput.value = '';
+    upStatus.textContent = (ok ? 'Загружено: ' + ok + '. ' : '') + (fails.length ? 'Не загружено: ' + fails.join('; ') : '');
+    await load();
+  }
+  pickBtn.addEventListener('click', function () { fileInput.click(); });
+  fileInput.addEventListener('change', function () { upload(fileInput.files); });
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); });
+  });
+  drop.addEventListener('drop', function (e) { upload(e.dataTransfer.files); });
+
+  /* ---------- вход ---------- */
+  function openLogin() {
+    lastFocus = document.activeElement; errEl.textContent = ''; wrap.hidden = false; $('loginName').focus();
+  }
+  function closeLogin() {
+    wrap.hidden = true; form.reset();
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+  loginBtn.addEventListener('click', openLogin);
+  $('loginCancel').addEventListener('click', closeLogin);
+  wrap.addEventListener('mousedown', function (e) { if (e.target === wrap) closeLogin(); });
+  logoutBtn.addEventListener('click', function () { if (sb) sb.auth.signOut(); });
+  form.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var name = $('loginName').value.trim().toLowerCase(), pass = $('loginPass').value;
+    if (!name || !pass) { errEl.textContent = 'Введите логин и пароль.'; return; }
+    if (!sb) { errEl.textContent = 'Сервер фото недоступен. Закройте окно и откройте раздел заново.'; return; }
+    var btn = form.querySelector('[type=submit]');
+    btn.disabled = true; errEl.textContent = '';
+    var r = await sb.auth.signInWithPassword({ email: name.indexOf('@') > -1 ? name : name + '@' + LOGIN_DOMAIN, password: pass });
+    btn.disabled = false;
+    if (r.error) errEl.textContent = /invalid/i.test(r.error.message) ? 'Неверный логин или пароль.' : 'Не удалось войти: ' + r.error.message;
+  });
+
+  /* ---------- просмотр ---------- */
+  function openLightbox(url) { lbImg.src = url; lb.hidden = false; }
+  lb.addEventListener('click', function () { lb.hidden = true; lbImg.removeAttribute('src'); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (!lb.hidden) { lb.hidden = true; lbImg.removeAttribute('src'); }
+    else if (!wrap.hidden) closeLogin();
+  });
+
+  addEventListener('view:open', function (e) { if (e.detail === 'photosView') start(); });
+})();
