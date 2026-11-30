@@ -1829,7 +1829,7 @@ function create(data) {
     beat.active = false; beat.mesh.visible = false; beat.cd = 0; reviveTriada();
     gps = null; copField = null; mapOpen = false; fullEl.hidden = true; hurtFx = flashFx = 0;
     hp = 100; heat = 0; bust = 0; invuln = 0; streak = 0; lastKill = -99; firstBlood = true; spawnCD = 0; shakeAmt = 0;
-    run = { gold: 0, spiders: 0, couriers: 0, stars: 0, time: 0, engine: 0, armor: false, seeds: 0, job: null, jobs: 0, deaths: 0, guns: {}, gun: null, drunk: 0, energy: 0, bahily: false, license: false, spravka: false, passport: false, blockOpen: false, shoes: false, respect: false };
+    run = { gold: 0, spiders: 0, couriers: 0, stars: 0, time: 0, engine: 0, armor: false, seeds: 0, job: null, jobs: 0, deaths: 0, guns: {}, gun: null, drunk: 0, energy: 0, bahily: false, license: false, spravka: false, passport: false, blockOpen: false, shoes: false, respect: false, since: Math.floor(Date.now() / 1000) };
     exam = null; rock = null; examRing.visible = examIcon.visible = false; rockMesh.visible = false;
     if (block) { block.solid.gone = false; block.boom.visible = true; block.boom.rotation.z = 0; block.asked = false; }
     for (const l of loiterers) { l.down = 0; l.mesh.rotation.x = 0; }
@@ -2075,6 +2075,24 @@ function create(data) {
     else if (doorNear && state === 'play') show(`Вылези из тачки (${touch ? 'кнопка ВЫЙТИ' : 'F'}) и зайди в кольцо: ${SHOPDEF[doorNear.kind].title}`, 'hint', hintEl);
     else show(crew && !touch ? 'F — побазарить с Триадой' : near && !touch ? `F — ${near === myCar ? 'сесть в свою девятку' : 'угнать ' + near.spec.name}` : '', 'hint', hintEl);
     if (touch) drawNav(); else drawMap();
+    const status = statusSnapshot(), sig = Object.values(status).join('|');
+    if (shown.status !== sig) { shown.status = sig; Object.assign(dlg.dataset, status); }
+  }
+  function statusSnapshot() {
+    const spot = zone === 'race' ? 'race' : zone === 'inside' && room ? room.kind : state === 'shop' && shopDoor ? shopDoor.kind : '';
+    return {
+      state, zone,
+      place: SHOPDEF[spot]?.title || '',
+      ride: player.foot ? '' : player.spec.name,
+      gun: run.gun ? GUNS[run.gun].name : '',
+      stars: Math.ceil(heat - 1e-6),
+      gold: run.gold || 0,
+      rank: race ? racePlace() : '',
+      weather: weather.icon,
+      sky: `${weather.name}, ${temp > 0 ? '+' : ''}${temp}°`,
+      death: state === 'dying' || state === 'over' ? (DEATHS[cause] || DEATHS.cop)[0] : '',
+      since: run.since
+    };
   }
   function frame(t) {
     const dt = Math.min(.05, (t - last) / 1000 || 0);
