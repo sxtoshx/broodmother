@@ -837,7 +837,7 @@ export async function open(site) {
 function create(data) {
   const renderer = new THREE.WebGLRenderer({ antialias: devicePixelRatio < 2, powerPreference: 'high-performance' });
   const vp = document.querySelector('meta[name="viewport"]'), vpBase = vp ? vp.content : '';
-  const prefs = Object.assign({ vol: .8, sfx: 1, weather: .45, car: .7, fm: false, questOpen: true, fov: 62, speedFov: true, quality: 'mid', sens: .0022, post: true }, (() => { try { return JSON.parse(localStorage.getItem('gtaPrefs')) || {}; } catch (e) { return {}; } })());
+  const prefs = Object.assign({ vol: .8, sfx: 1, weather: .45, car: .7, fm: false, music: .6, questOpen: true, fov: 62, speedFov: true, quality: 'mid', sens: .0022, post: true }, (() => { try { return JSON.parse(localStorage.getItem('gtaPrefs')) || {}; } catch (e) { return {}; } })());
   const QUALITY = { low: .6, mid: 1, high: 1.5 };
   renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY[prefs.quality] || 1));
   const dlg = document.createElement('dialog');
@@ -1371,7 +1371,7 @@ function create(data) {
   let splatNext = 0;
 
   let site, state = 'title', opened = false, paused = [], last = 0, now = 0, hp = 100, heat = 0, bust = 0, invuln = 0, dyingT = 0, cause = '', shakeAmt = 0;
-  let fireCD = 0, aimT = 0, radioAt = 0, lastHurt = 0, lastKill = -99, streak = 0, firstBlood = true, spawnCD = 0, hintUntil = 0, run = {}, doorNear = null, shopDoor = null, winT = 0;
+  let fireCD = 0, aimT = 0, radioAt = 0, radioUntil = 0, lastHurt = 0, lastKill = -99, streak = 0, firstBlood = true, spawnCD = 0, hintUntil = 0, run = {}, doorNear = null, shopDoor = null, winT = 0;
   const cops = [], keys = {}, held = { up: new Set(), down: new Set(), left: new Set(), right: new Set(), fire: new Set(), hand: new Set() }, shown = {};
   const touch = matchMedia('(pointer:coarse)').matches;
   const on = k => keys[k] || (held[k] ? held[k].size > 0 : false);
@@ -1385,6 +1385,7 @@ function create(data) {
   const bus = {};
   function savePrefs() { try { localStorage.setItem('gtaPrefs', JSON.stringify(prefs)); } catch (e) {} }
   function applyPrefs() {
+    if (opened && window.BMusic) BMusic.game({ on: true, radio: prefs.fm, vol: prefs.music });
     if (ac) { master.gain.value = prefs.vol * .6; bus.sfx.gain.value = prefs.sfx; bus.weather.gain.value = prefs.weather; bus.car.gain.value = prefs.car; }
     renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY[prefs.quality] || 1)); shown.w = 0;
     try { localStorage.setItem('gtaPrefs', JSON.stringify(prefs)); } catch (e) {}
@@ -2052,7 +2053,7 @@ function create(data) {
     speedEl.hidden = touch || !drivingNow;
     if (!speedEl.hidden) show(String(Math.round(Math.abs(player.speed) * 3.6)), 'speed', speedEl.firstChild);
     show(exam ? `${ico('flag')} Экзамен ${exam.i}/${exam.cps.length} · ${clockStr(Math.max(0, exam.until - run.time))}` : j ? `${ico('target')} ${j.kill ? `Пауки ${Math.min(j.need, run.spiders + run.couriers - j.base)}/${j.need}` : 'Передачка на ГРЭС'} · ${clockStr(Math.max(0, j.until - run.time))}` : '', 'job', jobEl);
-    radio.hidden = !(prefs.fm && state === 'play' && !player.foot);
+    radio.hidden = !(state === 'play' && Date.now() < radioUntil);
     const ag = state === 'play' && player.foot && run.gun && zone === 'city' && !menu ? GUNS[run.gun] : null;
     aimEl.hidden = !ag;
     if (ag && free()) { aimEl.style.left = aimEl.style.top = '50%'; aimEl.classList.toggle('lock', !!rayTargets(ag)[0]); }
@@ -2063,7 +2064,6 @@ function create(data) {
       aimEl.style.left = (tmp.x * .5 + .5) * 100 + '%'; aimEl.style.top = (-tmp.y * .5 + .5) * 100 + '%';
       aimEl.classList.toggle('lock', !!t);
     }
-    if (!radio.hidden && now > radioAt) { radioAt = now + 7; radio.innerHTML = `${ico('radio')} Добрянка FM · ${pick(RADIO)()}`; radio.classList.remove('on'); void radio.offsetWidth; radio.classList.add('on'); }
     show(`${ico(hour >= 21 || hour < 5 ? 'moon' : 'sun')} ${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.floor(hour % 1 * 6) * 10).padStart(2, '0')} · ${ico(weather.icon)} ${temp > 0 ? '+' : ''}${temp}°`, 'weather', weatherEl);
     show(player.foot ? 'ПРЫЖОК' : 'РУЧНИК', 'jump', jumpEl);
     stamEl.hidden = !player.foot || state !== 'play';
@@ -2687,7 +2687,7 @@ function create(data) {
   const tip = () => site.loot.aegis ? '' : '<p class="g-tip">Аегис = вторая жизнь. Падает с Рошана: таймер слева внизу на сайте, дождись и бей.</p>';
   let menu = false;
   const menuStack = [];
-  const settingsHtml = () => `<p class="g-kicker">${ico('gear')} Настройки</p><div class="g-set">${[['vol', 'Общая громкость'], ['sfx', 'Стволы, удары, анонсер'], ['weather', 'Дождь и гром'], ['car', 'Мотор и сирены']].map(([k, t]) => `<label>${t}<input type="range" min="0" max="1" step="0.05" value="${prefs[k]}" data-pref="${k}"></label>`).join('')}<label>Обзор (FOV): <b>${prefs.fov}</b><input type="range" min="50" max="90" step="1" value="${prefs.fov}" data-pref="fov"></label>${canLock ? `<label>Чувствительность мыши<input type="range" min="0.0006" max="0.006" step="0.0002" value="${prefs.sens}" data-pref="sens"></label>` : ''}<label class="g-check"><input type="checkbox" data-pref="speedFov"${prefs.speedFov ? ' checked' : ''}>FOV растёт на скорости</label><label class="g-check"><input type="checkbox" data-pref="post"${prefs.post ? ' checked' : ''}>Эффекты: зерно, блюр, свечение</label><label class="g-check"><input type="checkbox" data-pref="fm"${prefs.fm ? ' checked' : ''}>Добрянка FM</label>${state === 'play' ? '<label>Чит-код<input type="text" data-cheat maxlength="12" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"></label>' : ''}<label>Графика<select data-pref="quality">${[['low', 'Тапок'], ['mid', 'Норм'], ['high', 'Красиво']].map(([v, t]) => `<option value="${v}"${prefs.quality === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div><div class="g-btns"><button type="button" data-go="back">ГОТОВО</button></div>`;
+  const settingsHtml = () => `<p class="g-kicker">${ico('gear')} Настройки</p><div class="g-set">${[['vol', 'Общая громкость'], ['sfx', 'Стволы, удары, анонсер'], ['weather', 'Дождь и гром'], ['car', 'Мотор и сирены'], ['music', 'Громкость радио']].map(([k, t]) => `<label>${t}<input type="range" min="0" max="1" step="0.05" value="${prefs[k]}" data-pref="${k}"></label>`).join('')}<label>Обзор (FOV): <b>${prefs.fov}</b><input type="range" min="50" max="90" step="1" value="${prefs.fov}" data-pref="fov"></label>${canLock ? `<label>Чувствительность мыши<input type="range" min="0.0006" max="0.006" step="0.0002" value="${prefs.sens}" data-pref="sens"></label>` : ''}<label class="g-check"><input type="checkbox" data-pref="speedFov"${prefs.speedFov ? ' checked' : ''}>FOV растёт на скорости</label><label class="g-check"><input type="checkbox" data-pref="post"${prefs.post ? ' checked' : ''}>Эффекты: зерно, блюр, свечение</label><label class="g-check"><input type="checkbox" data-pref="fm"${prefs.fm ? ' checked' : ''}>Радио: Добрянка FM</label>${state === 'play' ? '<label>Чит-код<input type="text" data-cheat maxlength="12" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"></label>' : ''}<label>Графика<select data-pref="quality">${[['low', 'Тапок'], ['mid', 'Норм'], ['high', 'Красиво']].map(([v, t]) => `<option value="${v}"${prefs.quality === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div><div class="g-btns"><button type="button" data-go="back">ГОТОВО</button></div>`;
   const pauseHtml = () => `<p class="g-kicker">Пауза</p><h2 class="g-dead g-win">ПАУЗА</h2><p>Мышь отпущена. Жми «Дальше» — и снова в Добрянку.</p><div class="g-btns"><button type="button" data-go="back">ДАЛЬШЕ</button><button type="button" class="g-out" data-go="settings">НАСТРОЙКИ</button><button type="button" class="g-out" data-go="out">ВЫЙТИ</button></div>`;
   const confirmHtml = () => `<p class="g-kicker">Выход</p><h2 class="g-dead">ТОЧНО ВЫЙТИ?</h2><p>${state === 'title' ? 'Вернёшься на сайт.' : 'Заезд не сохранится: золото, документы и розыск пропадут. Аегис и сыр останутся.'}</p><div class="g-btns"><button type="button" data-go="back">ОСТАТЬСЯ</button><button type="button" class="g-out" data-go="exit">ВЫЙТИ</button></div>`;
   function overlay(html, focus) {
@@ -2744,6 +2744,7 @@ function create(data) {
     renderer.setAnimationLoop(null);
     if (ac) ac.suspend();
     document.body.classList.remove('gta');
+    if (window.BMusic) BMusic.game({ on: false });
     paused.forEach(v => v.play().catch(() => {})); paused = [];
     for (const k in keys) keys[k] = false;
     if (vp) vp.content = vpBase;
@@ -2854,6 +2855,13 @@ function create(data) {
   });
   addEventListener('keyup', e => { const k = KEYS[e.code]; if (k) { keys[k] = false; if (driving()) e.preventDefault(); } });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+  addEventListener('bmusic:track', e => {
+    if (!opened) return;
+    radio.innerHTML = `${ico('radio')} Добрянка FM · ♪ `;
+    radio.append(document.createTextNode(e.detail.title));
+    radioUntil = Date.now() + 4200;
+    radio.classList.remove('on'); void radio.offsetWidth; radio.classList.add('on');
+  });
   document.addEventListener('visibilitychange', () => { if (ac && opened) document.hidden ? ac.suspend() : ac.resume(); });
 
   return {
@@ -2863,6 +2871,7 @@ function create(data) {
       paused = [...document.querySelectorAll('video')].filter(v => !v.paused);
       paused.forEach(v => v.pause());
       document.body.classList.add('gta');
+      if (window.BMusic) BMusic.game({ on: true, radio: prefs.fm, vol: prefs.music });
       if (vp) vp.content = vpBase + ', maximum-scale=1, user-scalable=no';
       dlg.showModal(); reset(); screen(titleHtml());
       last = performance.now(); renderer.setAnimationLoop(frame);
