@@ -19,7 +19,9 @@
   ];
 
   var reduce = matchMedia('(prefers-reduced-motion:reduce)');
-  var S = { site: 0, last: .5, mode: 'site', radio: false, gvol: .6, started: false, idx: -1, bag: [], errors: 0 };
+  var S = { site: 0, last: .5, mode: 'site', radio: false, gvol: .6, started: false, idx: -1, bag: [], errors: 0, lastV: 0, full: false };
+  try { S.full = localStorage.getItem('bmFxFull') === '1'; } catch (e) {}
+  function calmFx() { return reduce.matches && !S.full; }
   var audio, ctx, gain, analyser, bins, srcNode;
 
   /* ---------- стили ---------- */
@@ -41,7 +43,9 @@
     '#bmGlitch{z-index:55;left:0;right:0;top:0;bottom:auto;height:8%;backdrop-filter:invert(1) hue-rotate(90deg);-webkit-backdrop-filter:invert(1) hue-rotate(90deg)}',
     '@keyframes bmSplit{0%{text-shadow:3px 0 #f0f,-3px 0 #0ff}50%{text-shadow:-3px 0 #f0f,3px 0 #0ff}100%{text-shadow:2px 2px #ff0,-2px -2px #0ff}}',
     'html.bm-hot h1,html.bm-hot h2,html.bm-hot h3{animation:bmSplit .4s steps(2) infinite}',
-    '@media (prefers-reduced-motion:reduce){html.bm-hot h1,html.bm-hot h2,html.bm-hot h3{animation:none}}'
+    '.bm-fxb.ui-btn{display:none;height:40px;padding:0 10px;flex:none;font-size:.8rem;font-weight:700;letter-spacing:.05em}',
+    '.bm-fxb.show{display:block}',
+    '.bm-fxb[aria-pressed=true]{outline:2px solid var(--ember2,#ff7a1a)}'
   ].join('\n');
   document.head.appendChild(css);
 
@@ -64,7 +68,11 @@
     audio.preload = 'auto';
     audio.addEventListener('ended', function () { next(); });
     audio.addEventListener('error', function () {
-      if (++S.errors > TRACKS.length) return;
+      console.error('[music] не загрузился трек', audio.src, 'код', audio.error && audio.error.code);
+      if (++S.errors > TRACKS.length) {
+        if (S.errors === TRACKS.length + 1) showToast('\u26A0 Музыка не загрузилась', 'Файлы в папке music/ не найдены или не открываются. Проверь, что папка залита на GitHub.', 7000);
+        return;
+      }
       next(true);
     });
     audio.addEventListener('playing', function () { S.errors = 0; });
@@ -93,12 +101,15 @@
   }
 
   function apply() {
-    var v = eff();
+    var v = eff(), was = S.lastV;
+    S.lastV = v;
     if (v > 0 && !S.started && shouldPlay()) {
       setup();
       S.started = true;
       if (ctx && ctx.state === 'suspended') ctx.resume().catch(function () {});
       next();
+    } else if (v > 0 && was <= 0 && S.started && S.idx >= 0) {
+      announce(TRACKS[S.idx].title);
     }
     if (audio) {
       if (gain) gain.gain.setTargetAtTime(v * v, ctx.currentTime, .03);
@@ -119,23 +130,38 @@
     if (shouldPlay() && audio.paused && audio.src) { var p = audio.play(); if (p && p.catch) p.catch(function () {}); }
   }
   ['pointerdown', 'keydown', 'touchend'].forEach(function (ev) { addEventListener(ev, kick, true); });
+  /* тихий старт с первого клика: когда поднимешь громкость, музыка уже играет */
+  function warm() {
+    ['pointerdown', 'keydown'].forEach(function (ev) { removeEventListener(ev, warm, true); });
+    if (S.started || S.mode !== 'site') return;
+    setup();
+    S.started = true;
+    if (ctx && ctx.state === 'suspended') ctx.resume().catch(function () {});
+    next(true);
+    apply();
+  }
+  ['pointerdown', 'keydown'].forEach(function (ev) { addEventListener(ev, warm, true); });
 
   /* ---------- всплывающее название ---------- */
   var toast, toastT1, toastT2;
-  function announce(title) {
-    if (eff() <= 0) return;
-    if (S.mode === 'game') { dispatchEvent(new CustomEvent('bmusic:track', { detail: { title: title } })); return; }
-    if (!toast) return;
+  function showToast(label, title, ms) {
+    if (!toast || S.mode !== 'site') return;
+    toast.querySelector('small').textContent = label;
     toast.querySelector('b').textContent = title;
     clearTimeout(toastT1); clearTimeout(toastT2);
     toast.hidden = false;
     void toast.offsetWidth;
     toast.classList.add('on');
-    toastT1 = setTimeout(function () { toast.classList.remove('on'); toastT2 = setTimeout(function () { toast.hidden = true; }, 350); }, 3800);
+    toastT1 = setTimeout(function () { toast.classList.remove('on'); toastT2 = setTimeout(function () { toast.hidden = true; }, 350); }, ms || 3800);
+  }
+  function announce(title) {
+    if (eff() <= 0) return;
+    if (S.mode === 'game') { dispatchEvent(new CustomEvent('bmusic:track', { detail: { title: title } })); return; }
+    showToast('\u266A Сейчас играет', title);
   }
 
   /* ---------- интерфейс ---------- */
-  var box, btn, range;
+  var box, btn, range, fxb;
   var ICON = {
     base: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3z"/>',
     w1: '<path d="M15.5 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
@@ -152,8 +178,8 @@
   function build() {
     box = document.createElement('div');
     box.className = 'bm-player';
-    box.innerHTML = '<button type="button" class="ui-btn bm-mute"></button><input class="bm-vol" type="range" min="0" max="1" step="0.01" value="0" aria-label="Громкость музыки">';
-    btn = box.querySelector('button'); range = box.querySelector('input');
+    box.innerHTML = '<button type="button" class="ui-btn bm-mute"></button><input class="bm-vol" type="range" min="0" max="1" step="0.01" value="0" aria-label="Громкость музыки"><button type="button" class="ui-btn bm-fxb" title="В системе включено «уменьшить движение», поэтому тряска и вспышки смягчены. Нажми, чтобы включить эффекты на полную.">FX</button>';
+    btn = box.querySelector('button'); range = box.querySelector('input'); fxb = box.querySelector('.bm-fxb');
     toast = document.createElement('div');
     toast.className = 'bm-toast'; toast.hidden = true;
     toast.setAttribute('role', 'status'); toast.setAttribute('aria-live', 'polite');
@@ -162,7 +188,11 @@
     var scan = document.createElement('div'); scan.id = 'bmScan'; scan.setAttribute('aria-hidden', 'true');
     var gl = document.createElement('div'); gl.id = 'bmGlitch'; gl.setAttribute('aria-hidden', 'true');
     document.body.append(fx, scan, gl, toast, box);
-    if (window.loudBtn) window.loudBtn(btn);
+    if (window.loudBtn) { window.loudBtn(btn); window.loudBtn(fxb); }
+    function fxbUi() { fxb.classList.toggle('show', reduce.matches); fxb.setAttribute('aria-pressed', S.full ? 'true' : 'false'); }
+    fxb.addEventListener('click', function () { S.full = !S.full; try { localStorage.setItem('bmFxFull', S.full ? '1' : '0'); } catch (e) {} fxbUi(); fxKick(); });
+    if (reduce.addEventListener) reduce.addEventListener('change', function () { fxbUi(); fxKick(); });
+    fxbUi();
     range.addEventListener('input', function () { S.site = +range.value; if (S.site > 0) S.last = S.site; apply(); });
     btn.addEventListener('click', function () { S.site = S.site > 0 ? 0 : S.last; apply(); });
     ui();
@@ -194,7 +224,7 @@
     var tg = target();
     L += (tg - L) * .08;
     if (tg === 0 && L < .003) { L = 0; clearFx(); return; }
-    var calm = reduce.matches;
+    var calm = calmFx();
 
     // бас из музыки подкручивает эффекты
     var b = 0;
