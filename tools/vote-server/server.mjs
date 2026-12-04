@@ -9,7 +9,7 @@ const END = Date.parse(env.VOTE_END);
 const CUTOFF = Date.parse(env.VOTE_CUTOFF);
 const ROUNDS = Number(env.VOTE_ROUNDS) || 7;
 const BOT_TOKEN = env.BOT_TOKEN || '';
-const CHANNEL_ID = env.CHANNEL_ID || '';
+const CHANNEL_ID = (env.CHANNEL_ID || '').trim();
 const APP_URL = env.APP_URL || 'https://broodmother.ru/?tg=vote';
 const TG_API = env.TG_API || 'https://api.telegram.org';
 const DAY = 86400000;
@@ -19,6 +19,7 @@ const MEMBER_STATUSES = ['creator', 'administrator', 'member'];
 if (!(END > START)) throw new Error('VOTE_START and VOTE_END must be ISO dates with END after START');
 if (!(CUTOFF > 0)) throw new Error('VOTE_CUTOFF must be an ISO date: subscribers who join the channel after it cannot vote');
 if (!BOT_TOKEN) throw new Error('BOT_TOKEN is required');
+if (CHANNEL_ID && !/^-100\d+$/.test(CHANNEL_ID)) throw new Error('CHANNEL_ID must be the numeric channel id (-100…), not @username: joins are matched by numeric id');
 
 const db = new DatabaseSync(env.VOTE_DB || '/data/vote.db');
 db.exec(`
@@ -31,7 +32,7 @@ db.exec(`
     at integer not null,
     primary key (voter, round, match)
   );
-  create table if not exists joins (user_id integer primary key, at integer not null);
+  create table if not exists joins (chat_id integer not null, user_id integer not null, at integer not null, primary key (chat_id, user_id));
   create table if not exists bot_chats (chat_id integer primary key, title text, status text, at integer not null);
 `);
 
@@ -40,8 +41,8 @@ const q = {
   mine: db.prepare('select round, match, side from votes where voter = ?'),
   vote: db.prepare(`insert into votes (voter, round, match, side, at) values (?, ?, ?, ?, ?)
     on conflict (voter, round, match) do update set side = excluded.side, at = excluded.at`),
-  joined: db.prepare('select at from joins where user_id = ?'),
-  join: db.prepare('insert into joins (user_id, at) values (?, ?) on conflict (user_id) do update set at = excluded.at'),
+  joined: db.prepare('select at from joins where chat_id = ? and user_id = ?'),
+  join: db.prepare('insert into joins (chat_id, user_id, at) values (?, ?, ?) on conflict (chat_id, user_id) do update set at = excluded.at'),
   chat: db.prepare(`insert into bot_chats (chat_id, title, status, at) values (?, ?, ?, ?)
     on conflict (chat_id) do update set title = excluded.title, status = excluded.status, at = excluded.at`),
 };
@@ -57,10 +58,11 @@ const telegramUser = (req) => {
   if (!raw) return null;
   const fields = new URLSearchParams(raw);
   const hash = fields.get('hash') || '';
+  if (!/^[0-9a-f]{64}$/.test(hash)) return null;
   fields.delete('hash');
   const check = [...fields].map(([k, v]) => `${k}=${v}`).sort().join('\n');
-  const expected = createHmac('sha256', webAppKey).update(check).digest('hex');
-  if (hash.length !== expected.length || !timingSafeEqual(Buffer.from(hash), Buffer.from(expected))) return null;
+  const expected = createHmac('sha256', webAppKey).update(check).digest();
+  if (!timingSafeEqual(Buffer.from(hash, 'hex'), expected)) return null;
   if (Date.now() - Number(fields.get('auth_date')) * 1000 > DAY) return null;
   try {
     const user = JSON.parse(fields.get('user'));
@@ -85,13 +87,13 @@ const isSubscribed = (m) => MEMBER_STATUSES.includes(m?.status) || (m?.status ==
 
 const eligibility = async (userId) => {
   if (!CHANNEL_ID) return 'not_ready';
-  const joinedAt = q.joined.get(userId)?.at;
+  const joinedAt = q.joined.get(Number(CHANNEL_ID), userId)?.at;
   if (joinedAt > CUTOFF) return 'late';
   const cached = memberships.get(userId);
   if (cached && cached.until > Date.now()) return cached.verdict;
   const r = await tg('getChatMember', { chat_id: CHANNEL_ID, user_id: userId }).catch(() => null);
-  if (!r) return 'telegram_down';
-  const verdict = r.ok && isSubscribed(r.result) ? 'ok' : 'not_subscribed';
+  if (!r?.ok) return 'telegram_down';
+  const verdict = isSubscribed(r.result) ? 'ok' : 'not_subscribed';
   memberships.set(userId, { verdict, until: Date.now() + MEMBER_TTL });
   return verdict;
 };
@@ -105,8 +107,8 @@ const handleUpdate = (u) => {
     console.log(`bot is ${mine.new_chat_member.status} in ${mine.chat.type} ${mine.chat.id} «${mine.chat.title || ''}»`);
   }
   const member = u.chat_member;
-  if (member && String(member.chat.id) === CHANNEL_ID && !isSubscribed(member.old_chat_member) && isSubscribed(member.new_chat_member)) {
-    q.join.run(member.new_chat_member.user.id, member.date * 1000);
+  if (member && !isSubscribed(member.old_chat_member) && isSubscribed(member.new_chat_member)) {
+    q.join.run(member.chat.id, member.new_chat_member.user.id, member.date * 1000);
   }
   const msg = u.message;
   if (msg?.chat.type !== 'private') return;
@@ -125,19 +127,22 @@ const handleUpdate = (u) => {
 };
 
 const pollTelegram = async () => {
-  let offset = 0;
+  let offset = 0, menuSet = false;
   for (;;) {
     try {
       if (!botUsername) {
         const me = await tg('getMe');
         if (me.ok) botUsername = me.result.username;
-        await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Голосовать', web_app: { url: APP_URL } } });
+      }
+      if (!menuSet) {
+        const r = await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Голосовать', web_app: { url: APP_URL } } });
+        menuSet = r.ok;
       }
       const r = await tg('getUpdates', { offset, timeout: 50, allowed_updates: ['message', 'chat_member', 'my_chat_member'] }, 60000);
       if (!r.ok) throw new Error(r.description);
       for (const u of r.result) {
-        offset = u.update_id + 1;
         handleUpdate(u);
+        offset = u.update_id + 1;
       }
     } catch (err) {
       console.error('telegram poll failed:', err.message);
