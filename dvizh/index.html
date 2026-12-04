@@ -22,7 +22,7 @@
 <style>
 @font-face{font-family:Monocraft;src:url(../fonts/monocraft-regular.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:Monocraft;src:url(../fonts/monocraft-bold.woff2) format("woff2");font-weight:700;font-display:swap}
-:root{--bg:#151518;--card:#232329;--card2:#2c2c34;--line:#000;--text:#f2f2f5;--muted:#9a9aa6;--pink:#ff4fb8;--gold:#ffd23f;--green:#39d353;--red:#ff4a4a;--blue:#4aa3ff;--safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px)}
+:root{--ease-out:cubic-bezier(0.23,1,0.32,1);--bg:#151518;--card:#232329;--card2:#2c2c34;--line:#000;--text:#f2f2f5;--muted:#9a9aa6;--pink:#ff4fb8;--gold:#ffd23f;--green:#39d353;--red:#ff4a4a;--blue:#4aa3ff;--safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.35 Monocraft,ui-monospace,monospace;-webkit-text-size-adjust:100%;overscroll-behavior:none}
 body{min-height:100dvh}
@@ -64,7 +64,6 @@ h2 small{margin-left:auto;color:var(--muted);font-weight:400;font-size:12px}
 .muted{color:var(--muted);font-size:13px}
 .big-ico .gi{width:40px;height:40px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 12px;background:var(--pink);color:#000;font-weight:700;border:3px solid var(--line);box-shadow:4px 4px 0 var(--line);white-space:nowrap}
-.btn:active:not(:disabled){transform:translate(3px,3px);box-shadow:1px 1px 0 var(--line)}
 .btn:disabled{background:#4a4a52;color:#9a9aa6}
 .btn.gold{background:var(--gold)}
 .btn.green{background:var(--green)}
@@ -77,7 +76,6 @@ h2 small{margin-left:auto;color:var(--muted);font-weight:400;font-size:12px}
 .bar.red i{background:var(--red)}
 .bar.green i{background:var(--green)}
 .task{display:flex;align-items:center;gap:10px;width:100%;padding:10px;margin:0 0 8px;background:var(--card);border:3px solid var(--line);box-shadow:4px 4px 0 var(--line);text-align:left}
-.task:active:not(:disabled){transform:translate(3px,3px);box-shadow:1px 1px 0 var(--line)}
 .task:disabled{opacity:.6}
 .task .gi{width:30px;height:30px}
 .task .grow{display:block}
@@ -130,13 +128,17 @@ h2 small{margin-left:auto;color:var(--muted);font-weight:400;font-size:12px}
 #cover ol{padding-left:22px}
 #cover .sign{margin-top:28px;display:flex;justify-content:space-between}
 .loading{padding:40px 0;text-align:center;color:var(--muted)}
+.btn,.task,.odin{transition:transform 160ms var(--ease-out),box-shadow 160ms var(--ease-out)}
+.tab,.seg button,.coach button{transition:transform 160ms var(--ease-out)}
+.btn.is-pressed,.task.is-pressed,.odin.is-pressed{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--line);transition-duration:90ms}
+.tab.is-pressed,.seg button.is-pressed,.coach button.is-pressed{transform:scale(.94);transition-duration:90ms}
 @media (max-width:380px){.coach{font-size:12px;padding:8px}.coach button{padding:6px 8px}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.is-pressed{transform:none!important;filter:brightness(.8)}}
 </style>
 </head>
 <body>
 <div id="app"><div class="loading">Грузим район…</div></div>
 <div id="toast" aria-live="polite"></div>
-<script type="module" src="app.js?v=2"></script>
+<script type="module" src="app.js?v=3"></script>
 </body>
 </html>

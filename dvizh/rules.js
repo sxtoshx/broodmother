@@ -19,6 +19,7 @@ export const energyNow = (stored, at, cap, now) =>
 
 export const NAME = /^[\p{L}\p{N}_\- ]{2,16}$/u;
 export const cleanName = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+export const validName = (name) => NAME.test(name) && (name.match(/\d/g) || []).length < 7;
 
 export const DISTRICTS = [
   {

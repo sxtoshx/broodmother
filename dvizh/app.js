@@ -15,6 +15,8 @@ const local = { dismissed: {}, ...read(LOCAL_KEY, {}) };
 const saveLocal = () => localStorage.setItem(LOCAL_KEY, JSON.stringify(local));
 
 const S = { st: null, at: 0, tab: 'district', players: null, top: null, topTab: 'week', busy: false };
+const press = { el: null, pending: false };
+const PRESSABLE = '.btn, .task, .tab, .seg button, .odin, .coach button';
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Math.round(n).toLocaleString('ru-RU');
@@ -121,7 +123,15 @@ const STEPS = [
   { id: 'raid', when: () => !local.raided && S.players?.length, tab: 'fight', target: '[data-act="raid"]', title: 'Наезд', text: 'Нагни кента: заберёшь голду и авторитет. Отомстить он сможет сутки.' },
   { id: 'code', when: () => !local.codeSaved, tab: 'me', target: '#code-copy', title: 'Сохрани код входа', text: 'Без него с другого телефона или с экрана «Домой» не зайдёшь.' },
 ];
-const coachStep = () => (S.st ? STEPS.find((s) => !local.dismissed[s.id] && s.when(S.st)) : null);
+function coachStep() {
+  if (!S.st) return null;
+  const step = STEPS.find((s) => !local.dismissed[s.id] && (local.replay || s.when(S.st)));
+  if (!step && local.replay) {
+    local.replay = false;
+    saveLocal();
+  }
+  return step || null;
+}
 
 function render() {
   const app = $('#app');
@@ -130,8 +140,19 @@ function render() {
     app.innerHTML = '<div class="loading">Грузим район…</div>';
     return;
   }
+  if (press.el) {
+    press.pending = true;
+    return;
+  }
   if (!$('#view')) {
-    app.innerHTML = '<header class="top" id="top"></header><main id="view"></main><nav class="tabs"><div class="tabs-in" id="tabs"></div></nav><div id="coach-slot"></div>';
+    app.innerHTML = `<header class="top"><div class="top-row"><span class="who"><span id="t-name"></span> <span class="lvl" id="t-lvl"></span></span>
+      <span class="chip" title="Голда">${icon('gold')}<span id="t-gold"></span></span>
+      <span class="chip" title="Авторитет за неделю">${icon('star')}<span id="t-week"></span></span>
+      <button class="odin" data-act="cover" aria-label="Спрятать игру">1С</button></div>
+      <div class="stats"><div class="energy" role="img" id="t-energy"><i id="t-fill"></i><span>${icon('bolt')}<span id="t-e"></span><small id="t-next"></small></span></div></div></header>
+      <main id="view"></main>
+      <nav class="tabs"><div class="tabs-in">${TABS.map(([id, name, ico]) => `<button class="tab" data-act="tab" data-tab="${id}">${icon(ico)}${name}<span class="dot" hidden></span></button>`).join('')}</div></nav>
+      <div id="coach-slot"></div>`;
   }
   renderTop();
   renderTabs();
@@ -140,23 +161,29 @@ function render() {
 }
 
 function renderTop() {
-  const top = $('#top');
-  if (!top || !S.st) return;
+  if (!$('#t-name') || !S.st) return;
   const me = S.st.me;
   const e = energy();
-  const next = e >= me.cap ? 'полная' : `+1 через ${mmss((1 - (e % 1)) * R.ENERGY_MS)}`;
-  top.innerHTML = `<div class="top-row"><span class="who">${esc(me.name)} <span class="lvl">ур.${me.level}</span></span>
-    <span class="chip" title="Голда">${icon('gold')}${fmt(me.gold)}</span>
-    <span class="chip" title="Авторитет за неделю">${icon('star')}${fmt(me.week)}</span>
-    <button class="odin" data-act="cover" aria-label="Спрятать игру">1С</button></div>
-    <div class="stats"><div class="energy" role="img" aria-label="Энергия ${Math.floor(e)} из ${me.cap}"><i style="width:${Math.min(100, (e / me.cap) * 100)}%"></i><span>${icon('bolt')}${Math.floor(e)}/${me.cap}<small>${next}</small></span></div></div>`;
+  $('#t-name').textContent = me.name;
+  $('#t-lvl').textContent = `ур.${me.level}`;
+  $('#t-gold').textContent = fmt(me.gold);
+  $('#t-week').textContent = fmt(me.week);
+  $('#t-fill').style.width = `${Math.min(100, (e / me.cap) * 100)}%`;
+  $('#t-e').textContent = `${Math.floor(e)}/${me.cap}`;
+  $('#t-next').textContent = e >= me.cap ? 'полная' : `+1 через ${mmss((1 - (e % 1)) * R.ENERGY_MS)}`;
+  $('#t-energy').setAttribute('aria-label', `Энергия ${Math.floor(e)} из ${me.cap}`);
 }
 
 function renderTabs() {
   const st = S.st;
   const unseen = st.feed.some((f) => f.at > (local.seenFeed || 0));
   const dots = { district: st.bonus.ready, fight: !st.daily || st.revenge.length > 0, me: unseen && S.tab !== 'me' };
-  $('#tabs').innerHTML = TABS.map(([id, name, ico]) => `<button class="tab" data-act="tab" data-tab="${id}" ${S.tab === id ? 'aria-current="page"' : ''}>${icon(ico)}${name}${dots[id] ? '<span class="dot"></span>' : ''}</button>`).join('');
+  for (const tab of document.querySelectorAll('.tab')) {
+    const id = tab.dataset.tab;
+    if (S.tab === id) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
+    tab.querySelector('.dot').hidden = !dots[id];
+  }
 }
 
 function renderCoach() {
@@ -476,8 +503,21 @@ function cover(on) {
 const ACTIONS = {
   tab: (el) => switchTab(el.dataset.tab),
   'coach-go': (el) => switchTab(STEPS.find((s) => s.id === el.dataset.step).tab),
-  'coach-ok': (el) => { local.dismissed[el.dataset.step] = true; saveLocal(); renderCoach(); },
-  'reset-guide': () => { local.dismissed = {}; saveLocal(); render(); toast('Подсказки снова с тобой'); },
+  'coach-ok': (el) => {
+    local.dismissed[el.dataset.step] = true;
+    saveLocal();
+    const next = coachStep();
+    if (next && next.tab !== S.tab) switchTab(next.tab);
+    else renderCoach();
+  },
+  'reset-guide': () => {
+    local.dismissed = {};
+    local.replay = true;
+    S.coachShown = null;
+    saveLocal();
+    switchTab(STEPS[0].tab);
+    toast('Подсказки снова с тобой — пройдём всё с начала');
+  },
   async task(el) {
     const t = R.TASKS[el.dataset.id];
     const e = energy();
@@ -573,6 +613,23 @@ document.addEventListener('submit', async (e) => {
   }
 });
 
+function release() {
+  press.el?.classList.remove('is-pressed');
+  press.el = null;
+  if (press.pending) {
+    press.pending = false;
+    setTimeout(render, 170);
+  }
+}
+
+document.addEventListener('pointerdown', (e) => {
+  const el = e.target.closest(PRESSABLE);
+  if (!el || el.disabled || e.button > 0) return;
+  press.el = el;
+  el.classList.add('is-pressed');
+});
+document.addEventListener('pointerup', release);
+document.addEventListener('pointercancel', release);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('#fight')) cover(!$('#cover'));
 });

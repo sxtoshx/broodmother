@@ -78,6 +78,8 @@ test('names are unique regardless of case', async () => {
   const r = await call('POST', '/join', null, { name: 'лЁХА' });
   assert.equal(r.status, 400);
   assert.equal((await call('POST', '/join', null, { name: 'x' })).status, 400);
+  assert.equal((await call('POST', '/join', null, { name: '8 912 345 67 89' })).status, 400);
+  assert.equal((await call('POST', '/join', null, { name: 'Лёха 228' })).status, 200);
   assert.equal((await call('GET', '/me', 'nope-nope-nope-nope')).status, 401);
 });
 

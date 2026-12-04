@@ -389,7 +389,7 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
 
   const join = (body, ip, c) => tx(() => {
     const name = R.cleanName(body.name);
-    if (!R.NAME.test(name)) throw new Fail(400, 'Имя: 2–16 букв или цифр');
+    if (!R.validName(name)) throw new Fail(400, 'Имя: 2–16 букв или цифр, без телефонов');
     if (q.byKey.get(name.toLowerCase())) throw new Fail(400, 'Такое погоняло уже занято');
     if (q.joinsFrom.get(ip, c.t - R.DAY).n >= joinsPerIp) throw new Fail(429, 'Хватит регаться, завтра');
     const token = randomBytes(18).toString('base64url');
