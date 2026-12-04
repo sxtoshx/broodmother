@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#151518">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,8 +14,8 @@
 <meta property="og:title" content="ДВИЖ — Добрянка">
 <meta property="og:description" content="Движухи, махачи с кентами, босс недели. Кто смотрящий на районе?">
 <meta property="og:image" content="https://broodmother.ru/avatar.png">
-<link rel="icon" href="../favicon.png">
-<link rel="apple-touch-icon" href="../favicon.png">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" href="../fonts/monocraft-regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../fonts/monocraft-bold.woff2" as="font" type="font/woff2" crossorigin>
@@ -132,6 +132,45 @@ h2 small{margin-left:auto;color:var(--muted);font-weight:400;font-size:12px}
 .tab,.seg button,.coach button{transition:transform 160ms var(--ease-out)}
 .btn.is-pressed,.task.is-pressed,.odin.is-pressed{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--line);transition-duration:90ms}
 .tab.is-pressed,.seg button.is-pressed,.coach button.is-pressed{transform:scale(.94);transition-duration:90ms}
+#game{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;background:#151518;padding:calc(10px + var(--safe-t)) 14px calc(16px + var(--safe-b));touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.g-head{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:3px solid var(--line);font-size:18px}
+.g-head b{flex:1}
+.g-close{width:44px;height:44px;background:var(--card2);border:3px solid var(--line);font-size:24px;font-weight:700}
+.g-body{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;text-align:center;max-width:480px;width:100%;margin:0 auto}
+.g-hint{margin:0;font-size:17px;font-weight:700;min-height:2.6em;display:flex;align-items:center;justify-content:center}
+.g-sub{margin:0}
+.g-levels{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.g-foot{margin-top:8px}
+.acts{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.howto{margin:8px 0 0;padding-left:30px}
+.howto li{margin:0 0 8px}
+.sheet-btns{display:flex;gap:10px;margin-top:14px}
+.sheet-btns .btn{flex:1}
+.shells{position:relative;width:100%;height:200px}
+.cup{position:absolute;left:50%;bottom:20px;width:86px;height:104px;margin-left:-43px;padding:0;background:#c0392b;border:3px solid var(--line);box-shadow:4px 4px 0 var(--line);z-index:2}
+.cup i{position:absolute;left:8px;right:8px;top:10px;height:12px;background:rgba(255,255,255,.35)}
+.cup:disabled{opacity:1}
+.ball{position:absolute;left:50%;bottom:24px;width:40px;height:40px;margin-left:-20px;opacity:0;z-index:1}
+.ball .gi{width:40px;height:40px}
+.ball.shown{opacity:1}
+.sw-pad{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%}
+.sw-btn{display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 8px;background:var(--card);border:3px solid var(--line);box-shadow:4px 4px 0 var(--line);font-weight:700;transition:transform 160ms var(--ease-out),background-color 120ms ease}
+.sw-btn .gi{width:44px;height:44px}
+.sw-btn.lit{background:var(--c)}
+.sw-btn.lit span{color:#000}
+.sw-btn:disabled{opacity:1;cursor:default}
+.lamp{display:flex;flex-direction:column;gap:14px;padding:16px;background:#000;border:3px solid var(--line);box-shadow:4px 4px 0 #333}
+.lamp i{width:110px;height:110px;background:#2a2a2a;border:3px solid #444}
+.lamp.red-on .red{background:var(--red)}
+.lamp.green-on .green{background:var(--green)}
+.l-times{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;list-style:none;margin:0;padding:0}
+.l-times li{padding:4px 8px;background:var(--card);border:2px solid var(--line);font-size:13px}
+.reels{display:flex;gap:10px}
+.reel{display:flex;align-items:center;justify-content:center;width:92px;height:110px;background:#000;border:3px solid var(--line);box-shadow:4px 4px 0 #333}
+.reel .gi{width:56px;height:56px}
+.reel.spinning .gi{filter:blur(1px)}
+.sl-bets{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.sw-btn.is-pressed{transform:scale(.94);transition-duration:90ms}
 @media (max-width:380px){.coach{font-size:12px;padding:8px}.coach button{padding:6px 8px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.is-pressed{transform:none!important;filter:brightness(.8)}}
 </style>
@@ -139,6 +178,6 @@ h2 small{margin-left:auto;color:var(--muted);font-weight:400;font-size:12px}
 <body>
 <div id="app"><div class="loading">Грузим район…</div></div>
 <div id="toast" aria-live="polite"></div>
-<script type="module" src="app.js?v=3"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>

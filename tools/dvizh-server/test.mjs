@@ -80,6 +80,7 @@ test('names are unique regardless of case', async () => {
   assert.equal((await call('POST', '/join', null, { name: 'x' })).status, 400);
   assert.equal((await call('POST', '/join', null, { name: '8 912 345 67 89' })).status, 400);
   assert.equal((await call('POST', '/join', null, { name: 'Лёха 228' })).status, 200);
+  assert.equal((await call('POST', '/join', null, { name: '８９１２３４５６７８' })).status, 400);
   assert.equal((await call('GET', '/me', 'nope-nope-nope-nope')).status, 401);
 });
 
@@ -127,6 +128,7 @@ test('the daily fight: one ranked try, same layout for everyone, server-judged s
   assert.equal(faked.result.skill, 0);
   const real = await ok('POST', '/hit', b, { id: fb.id, taps: perfect(fb), v: R.VERSION });
   assert.ok(real.result.skill > 300);
+  assert.deepEqual(Object.keys(real.state.plays), ['slots']);
   const retry = await ok('POST', '/hit', b, { id: fb.id, taps: [], v: R.VERSION });
   assert.equal(retry.repeat, true);
   assert.equal(retry.result.skill, real.result.skill);
@@ -292,4 +294,157 @@ test('the client stops recording taps at the server limit', () => {
   for (let i = 0; i < R.FIGHT.maxTaps; i++) taps.push([i * 10, i % 2]);
   assert.equal(R.validTaps(taps), true);
   assert.equal(R.validTaps([...taps, [R.FIGHT.maxTaps * 10, 0]]), false);
+});
+
+const giveGold = (token, gold) => {
+  const id = app.db.prepare('select id from players where token = ?').get(token).id;
+  sql("insert into events (player, kind, gold, auth, at, day, week) values (?, 'task', ?, 0, ?, ?, ?)", id, gold, clock, R.dayOf(clock), R.weekOf(clock));
+  return id;
+};
+const playGame = async (token, start, input) => {
+  const { fight } = await ok('POST', '/fight', token, start);
+  clock += 60000;
+  return { fight, done: await call('POST', '/hit', token, { id: fight.id, input: typeof input === 'function' ? input(fight) : input, v: R.VERSION }) };
+};
+
+test('slots pay back less than they take, over every possible spin', () => {
+  let back = 0;
+  const n = R.SLOTS.symbols.length;
+  for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) for (let c = 0; c < n; c++) back += R.slotsPayout([a, b, c], 100);
+  assert.ok(back / (n ** 3 * 100) < 1);
+  assert.equal(R.slotsPayout([0, 0, 0], 10), 300);
+});
+
+test('shells: the bet is taken at the start, a right guess pays double, a wrong one loses it', async () => {
+  const t = await join_('Напёрсточник');
+  giveGold(t, 1000);
+  assert.equal((await call('POST', '/fight', t, { kind: 'shells', level: 7 })).status, 400);
+  assert.equal((await call('POST', '/fight', t, { kind: 'shells', level: -1 })).status, 400);
+  const start = await ok('POST', '/fight', t, { kind: 'shells', level: 2 });
+  assert.equal(start.state.me.gold, 900);
+  const answer = R.shellAnswer(R.shellSwaps(start.fight.seed, 2));
+  assert.equal((await call('POST', '/hit', t, { id: start.fight.id, input: { pick: answer }, v: R.VERSION })).status, 400);
+  clock += 60000;
+  const win = await ok('POST', '/hit', t, { id: start.fight.id, input: { pick: answer }, v: R.VERSION });
+  assert.equal(win.result.won, true);
+  assert.equal(win.state.me.gold, 1100);
+  const lose = await playGame(t, { kind: 'shells', level: 0 }, (f) => ({ pick: (R.shellAnswer(R.shellSwaps(f.seed, 0)) + 1) % 3 }));
+  assert.equal(lose.done.result.won, false);
+  assert.equal(lose.done.state.me.gold, 1080);
+  for (let i = 0; i < 3; i++) await playGame(t, { kind: 'shells', level: 0 }, { pick: 0 });
+  assert.equal((await call('POST', '/fight', t, { kind: 'shells', level: 0 })).status, 400);
+});
+
+test('shawarma counts rounds until the first wrong order and rejects junk input', async () => {
+  const t = await join_('Шаурмист');
+  const correct = (f, n) => Array.from({ length: n }, (_, k) => R.shawarmaOrder(f.seed).slice(0, R.SHAWARMA.first + k));
+  const good = await playGame(t, { kind: 'shawarma' }, (f) => ({ rounds: [...correct(f, 5), [9]] }));
+  assert.equal(good.done.status, 400);
+  const five = await playGame(t, { kind: 'shawarma' }, (f) => ({ rounds: [...correct(f, 5), correct(f, 6)[5].map((v) => (v + 1) % 4)] }));
+  assert.equal(five.done.result.score, 5);
+  assert.deepEqual(five.done.reward, { gold: 75, auth: 5 });
+  const zero = await playGame(t, { kind: 'shawarma' }, { rounds: [[0, 0]] });
+  assert.equal(zero.done.result.score, 0);
+  assert.equal(zero.done.state.plays.shawarma, 3);
+  assert.equal(Math.floor(zero.done.state.me.energy), 30 - 3 * R.GAMES.shawarma.cost);
+});
+
+test('light: reaction is measured from the green light, too early is a false start', async () => {
+  const t = await join_('Гонщик');
+  const quick = await playGame(t, { kind: 'light' }, (f) => ({ taps: R.lightDelays(f.seed).map((d, i) => d + 180 + i * 10) }));
+  assert.equal(quick.done.result.score, 200);
+  assert.equal(quick.done.reward.auth, 3);
+  const robot = await playGame(t, { kind: 'light' }, (f) => ({ taps: R.lightDelays(f.seed).map((d) => d + 150) }));
+  assert.equal(robot.done.bot, true);
+  assert.equal(robot.done.reward.gold, 0);
+  const late = await playGame(t, { kind: 'light' }, (f) => ({ taps: R.lightDelays(f.seed).map((d) => d + R.LIGHT.timeout + 20) }));
+  assert.equal(late.done.status, 200);
+  assert.equal(late.done.result.falseStarts, 5);
+  const early = await playGame(t, { kind: 'light' }, (f) => ({ taps: R.lightDelays(f.seed).map((d) => d + 50) }));
+  assert.ok(!('daily' in early.done.state.plays));
+  assert.equal(early.done.result.falseStarts, 5);
+  assert.equal(early.done.result.won, false);
+  const top = await ok('GET', '/top');
+  assert.equal(top.records.light[0].name, 'Гонщик');
+  assert.equal(top.records.light[0].score, 200);
+});
+
+test('slots: fixed bets only, the ledger records the net result, a daily limit', async () => {
+  const t = await join_('Лудоман');
+  giveGold(t, 5000);
+  assert.equal((await call('POST', '/slots', t, { bet: -100 })).status, 400);
+  assert.equal((await call('POST', '/slots', t, { bet: 1e9 })).status, 400);
+  let gold = 5000;
+  for (let i = 0; i < R.SLOTS.perDay; i++) {
+    const r = await ok('POST', '/slots', t, { bet: 100 });
+    gold += r.payout - 100;
+    assert.equal(r.state.me.gold, gold);
+    assert.equal(r.payout, R.slotsPayout(r.reels, 100));
+  }
+  assert.equal((await call('POST', '/slots', t, { bet: 10 })).status, 400);
+});
+
+test('spit: drains the victim, costs the spitter, capped per pair and per victim each day', async () => {
+  const v = await join_('Тарелка');
+  const spitters = [];
+  for (let i = 0; i < 4; i++) spitters.push(await join_(`Плевун${i}`));
+  const vid = (await ok('GET', '/me', v)).state.me.id;
+  const first = await ok('POST', '/spit', spitters[0], { target: vid });
+  assert.equal(first.drained, 5);
+  assert.equal(first.state.me.energy, 30 - R.SPIT.cost);
+  assert.equal((await ok('GET', '/me', v)).state.me.energy, 25);
+  assert.equal((await call('POST', '/spit', spitters[0], { target: vid })).status, 400);
+  await ok('POST', '/spit', spitters[1], { target: vid });
+  await ok('POST', '/spit', spitters[2], { target: vid });
+  assert.equal((await call('POST', '/spit', spitters[3], { target: vid })).status, 400);
+  const feed = (await ok('GET', '/me', v)).state.feed.filter((f) => f.kind === 'spat');
+  assert.equal(feed.length, 3);
+  sql('update players set energy = 2 where id = ?', vid);
+  clock += R.DAY;
+  sql('update players set energy = 2, energy_at = ? where id = ?', clock, vid);
+  const dry = await ok('POST', '/spit', spitters[3], { target: vid });
+  assert.equal(dry.drained, 2);
+  assert.equal((await ok('GET', '/me', v)).state.me.energy, 0);
+});
+
+test('the chronicle needs a sign-in and never reveals exact times', async () => {
+  const t = await join_('Летописец');
+  assert.equal((await call('GET', '/chronicle')).status, 401);
+  const { events } = await ok('GET', '/chronicle', t);
+  assert.ok(events.length > 0);
+  for (const e of events) {
+    assert.equal(e.at, undefined);
+    assert.match(e.when, /^(сегодня|вчера|\d+ \S+) (ночью|утром|днём|вечером)$/);
+  }
+  const kinds = new Set(events.map((e) => e.kind));
+  for (const k of ['join', 'spit']) assert.ok(kinds.has(k), k);
+  const id = giveGold(t, 0);
+  clock += 1000;
+  sql("insert into events (player, kind, ref, gold, auth, at, day, week) values (?, 'slots', '0,0,0', 290, 0, ?, ?, ?)", id, clock, R.dayOf(clock), R.weekOf(clock));
+  const after = (await ok('GET', '/chronicle', t)).events;
+  assert.equal(after[0].kind, 'slots');
+  assert.equal(after[0].who, 'Летописец');
+});
+
+test('junk game kinds are refused cleanly instead of crashing', async () => {
+  const t = await join_('Кривой');
+  for (const kind of [['shells'], { a: 1 }, 7, '__proto__', 'toString']) {
+    const r = await call('POST', '/fight', t, { kind });
+    assert.equal(r.status, 400, JSON.stringify(kind));
+  }
+});
+
+test('the chronicle resists a sign-up flood and empty raids between alts', async () => {
+  const viewer = await join_('Наблюдатель');
+  const alts = [];
+  for (let i = 0; i < 12; i++) alts.push(await join_(`Флуд${i}`));
+  const altId = (await ok('GET', '/me', alts[1])).state.me.id;
+  const empty = await fightAndFinish(alts[0], { kind: 'raid', target: altId });
+  assert.equal(empty.done.loot.auth, 0);
+  const { events } = await ok('GET', '/chronicle', viewer);
+  assert.ok(events.filter((e) => e.kind === 'join').length <= 5);
+  assert.ok(!events.some((e) => e.kind === 'raid' && e.who === 'Флуд0'));
+  const perActor = {};
+  for (const e of events) if (e.who && e.kind !== 'king') perActor[e.who] = (perActor[e.who] || 0) + 1;
+  assert.ok(Object.values(perActor).every((n) => n <= 3));
 });

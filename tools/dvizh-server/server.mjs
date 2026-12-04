@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
-import { randomBytes, createHmac } from 'node:crypto';
+import { randomBytes, createHmac, randomInt } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import * as R from '../../dvizh/rules.js';
 
@@ -97,13 +97,29 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
     lastRaided: db.prepare("select max(at) as at from events where player = ? and kind = 'raided'"),
     pairRaids: db.prepare("select count(*) as n from events where player = ? and other = ? and kind = 'raid' and day = ?"),
     pairDefends: db.prepare("select count(*) as n from events where player = ? and other = ? and kind = 'defended' and day = ?"),
+    pairSpits: db.prepare("select count(*) as n from events where player = ? and other = ? and kind = 'spit' and day = ?"),
+    spatOn: db.prepare("select count(*) as n from events where player = ? and kind = 'spat' and day = ?"),
+    playsToday: db.prepare('select count(*) as n from fights where player = ? and kind = ? and day = ?'),
+    playsByKind: db.prepare('select kind, count(*) as n from fights where player = ? and day = ? group by kind'),
+    recordsHigh: db.prepare(`select p.name, max(f.skill) as score from fights f join players p on p.id = f.player
+      where f.kind = ? and f.day = ? and f.done_at is not null and f.won = 1 group by f.player order by score desc, min(f.done_at) limit 10`),
+    recordsLow: db.prepare(`select p.name, min(f.skill) as score from fights f join players p on p.id = f.player
+      where f.kind = ? and f.day = ? and f.done_at is not null and f.won = 1 group by f.player order by score asc, min(f.done_at) limit 10`),
+    chronicle: db.prepare(`select at, kind, who, whom, gold, auth, ref from (
+        select e.at, e.kind, p.name as who, o.name as whom, e.gold, e.auth, e.ref from events e
+          join players p on p.id = e.player left join players o on o.id = e.other
+          where (e.kind in ('raid', 'revenge') and (e.gold > 0 or e.auth > 0)) or e.kind in ('district', 'spit')
+            or (e.kind = 'slots' and e.gold >= 100) or (e.kind = 'shawarma' and e.auth >= 6)
+        union all select * from (select created_at, 'join', name, null, 0, 0, null from players order by created_at desc limit 5)
+        union all select at, 'boss', null, null, 0, 0, week from boss_kills
+      ) order by at desc limit 200`),
     revengeable: db.prepare(`select e.ref, e.other, e.gold, e.auth, e.at, p.name from events e join players p on p.id = e.other
       where e.player = ? and e.kind = 'raided' and e.at > ?
       and not exists (select 1 from fights f where f.player = e.player and f.revenge = e.ref)
       order by e.at desc`),
     raidedEvent: db.prepare("select * from events where player = ? and kind = 'raided' and ref = ?"),
     feed: db.prepare(`select e.kind, e.gold, e.auth, e.at, e.ref, p.name as other from events e left join players p on p.id = e.other
-      where e.player = ? and e.kind in ('raided', 'avenged', 'defended', 'bosskill', 'district')
+      where e.player = ? and e.kind in ('raided', 'avenged', 'defended', 'bosskill', 'district', 'spat')
       order by e.id desc limit 15`),
     insertFight: db.prepare(`insert into fights (id, player, kind, target, revenge, seed, diff, hp, atk, day, week, issued_at)
       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
@@ -199,6 +215,7 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
       version: R.VERSION,
       open: R.openDistricts(prof.mastery),
       drinks: q.countKindDay.get(p.id, 'drink', c.day).n,
+      plays: { ...Object.fromEntries(q.playsByKind.all(p.id, c.day).filter((r) => Object.hasOwn(R.GAMES, r.kind)).map((r) => [r.kind, r.n])), slots: q.countKindDay.get(p.id, 'slots', c.day).n },
       bonus: { ready: !bonus.claimed, streak: bonus.streak, ...R.bonusFor(bonus.streak) },
       daily: daily ? { done: !!daily.done_at, skill: daily.skill ?? 0 } : null,
       boss: bossState(c, p.id),
@@ -220,8 +237,8 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
 
   const startFight = (p, body, c) => tx(() => {
     const prof = profile(p, c);
-    const kind = body.kind;
-    let target = null, revenge = null, hp = null, diff = R.DAILY_DIFF, name;
+    const kind = typeof body.kind === 'string' ? body.kind : '';
+    let target = null, revenge = null, hp = null, diff = R.DAILY_DIFF, name, bet = 0;
     if (kind === 'raid') {
       const v = q.byId.get(Number(body.target));
       if (!v || v.id === p.id) throw new Fail(404, 'Нет такого пацана');
@@ -240,10 +257,18 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
       if (kind === 'boss' && boss.killed) throw new Fail(400, `${boss.name} уже лежит. Новый босс в понедельник`);
       if (kind === 'daily' && q.daily.get(p.id, c.day)) throw new Fail(400, 'Махач дня уже был. Завтра новый');
       name = boss.name;
+    } else if (Object.hasOwn(R.GAMES, kind)) {
+      const game = R.GAMES[kind];
+      if (q.playsToday.get(p.id, kind, c.day).n >= game.perDay) throw new Fail(400, `На сегодня хватит: ${game.perDay} раз в день`);
+      diff = game.bet ? Number(body.level) : 0;
+      bet = game.bet ? game.bet(diff) : 0;
+      if (game.bet && !bet) throw new Fail(400, 'Нет такой ставки');
+      if (bet > prof.gold) throw new Fail(400, 'Не хватает голды на ставку');
+      name = game.name;
     } else {
       throw new Fail(400, 'Не понял, какой махач');
     }
-    spendEnergy(p, prof, R.COST[kind], c);
+    spendEnergy(p, prof, Object.hasOwn(R.GAMES, kind) ? R.GAMES[kind].cost : R.COST[kind], c);
     const id = randomBytes(12).toString('base64url');
     const seed = seedFor(kind, c);
     try {
@@ -252,7 +277,8 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
       if (String(e.message).includes('UNIQUE')) throw new Fail(400, kind === 'daily' ? 'Махач дня уже был. Завтра новый' : 'Уже мстил');
       throw e;
     }
-    return { id, kind, seed, diff, hp, atk: prof.atk, name, version: R.VERSION };
+    if (bet) log(p.id, 'bet', c, { ref: id, gold: -bet });
+    return { id, kind, seed, diff, level: diff, bet, hp, atk: prof.atk, name, version: R.VERSION };
   });
 
   const killBossIfDead = (c) => {
@@ -268,7 +294,23 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
     return R.bossOf(c.week).name;
   };
 
-  const settle = (p, f, taps, c) => {
+  const settleGame = (p, f, input, c) => {
+    const game = R.GAMES[f.kind];
+    const elapsed = c.t - f.issued_at;
+    if (elapsed > FIGHT_TTL) return { done: [0, 0, 0], out: { kind: f.kind, expired: true, result: null } };
+    const result = game.score(f.seed, f.diff, input);
+    if (!result) throw new Fail(400, 'Кривой ход');
+    if (result.bot) return { done: [0, 0, 0], out: { kind: f.kind, bot: true, result, reward: { gold: 0, auth: 0 }, bet: 0 } };
+    if (elapsed < game.minMs(f.seed, f.diff, result)) throw new Fail(400, 'Слишком быстро. Так не бывает');
+    const bet = game.bet ? game.bet(f.diff) : 0;
+    const reward = game.reward(result, bet);
+    log(p.id, f.kind, c, { ref: f.id, ...reward });
+    return { done: [result.score, 0, result.won ? 1 : 0], out: { kind: f.kind, result, reward, bet } };
+  };
+
+  const settle = (p, f, body, c) => {
+    if (Object.hasOwn(R.GAMES, f.kind)) return settleGame(p, f, body.input, c);
+    const taps = body.taps;
     const elapsed = c.t - f.issued_at;
     if (elapsed > FIGHT_TTL) return { done: [0, 0, 0], out: { kind: f.kind, expired: true, result: null, damage: 0, hp: f.hp } };
     if (elapsed < FIGHT_MIN) throw new Fail(400, 'Слишком быстро. Так не бывает');
@@ -284,6 +326,7 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
       out.killed = killBossIfDead(c);
       return { done: [result.skill, damage, null], out };
     }
+    if (f.kind !== 'raid' && f.kind !== 'revenge') throw new Fail(400, 'Не понял, какой махач');
     const v = q.byId.get(f.target);
     out.won = damage >= f.hp;
     if (!out.won) {
@@ -312,7 +355,7 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
       if (!f || f.player !== p.id) throw new Fail(404, 'Нет такого махача');
       if (f.done_at) return { ...JSON.parse(f.outcome), repeat: true };
       const at = { t: c.t, day: f.day, week: f.week };
-      const { done, out } = settle(p, f, body.taps, at);
+      const { done, out } = settle(p, f, body, at);
       q.finishFight.run(c.t, ...done, JSON.stringify(out), f.id);
       return out;
     });
@@ -370,6 +413,7 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
       return {
         id: o.id, name: o.name, level: v.level, def: v.def, atk: v.atk, gold: v.gold, week: v.week, hp: v.hp,
         protectedFor: isProtected(o.id, c), raidedToday: q.pairRaids.get(p.id, o.id, c.day).n >= R.RAID_PER_PAIR_PER_DAY,
+        spat: q.pairSpits.get(p.id, o.id, c.day).n > 0, spitFull: q.spatOn.get(o.id, c.day).n >= R.SPIT.perVictimPerDay,
         revenge: revenge.get(o.id) || null,
       };
     });
@@ -383,8 +427,60 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
       day: q.topDay.all(c.day),
       boss: bossState(c),
       smotryashchiy: prev ? prev.name : null,
+      records: { shawarma: q.recordsHigh.all('shawarma', c.day), light: q.recordsLow.all('light', c.day) },
       weekEnds: R.weekStart(c.week + 1),
     };
+  };
+
+  const spin = (p, body, c) => tx(() => {
+    const bet = Number(body.bet);
+    if (!R.SLOTS.bets.includes(bet)) throw new Fail(400, 'Нет такой ставки');
+    if (q.countKindDay.get(p.id, 'slots', c.day).n >= R.SLOTS.perDay) throw new Fail(400, `Казино закрыто до завтра: ${R.SLOTS.perDay} спинов в день`);
+    if (profile(p, c).gold < bet) throw new Fail(400, 'Не хватает голды');
+    const reels = [0, 1, 2].map(() => randomInt(R.SLOTS.symbols.length));
+    const payout = R.slotsPayout(reels, bet);
+    log(p.id, 'slots', c, { ref: reels.join(','), gold: payout - bet });
+    return { reels, payout, bet };
+  });
+
+  const spit = (p, body, c) => tx(() => {
+    const v = q.byId.get(Number(body.target));
+    if (!v || v.id === p.id) throw new Fail(404, 'Нет такого пацана');
+    if (q.pairSpits.get(p.id, v.id, c.day).n) throw new Fail(400, `Сегодня ты уже плевал ${v.name} в тарелку`);
+    if (q.spatOn.get(v.id, c.day).n >= R.SPIT.perVictimPerDay) throw new Fail(400, `У ${v.name} в тарелке уже нет места`);
+    spendEnergy(p, profile(p, c), R.SPIT.cost, c);
+    const vp = profile(v, c);
+    const drained = Math.min(R.SPIT.drain, Math.floor(vp.energy));
+    q.setEnergy.run(vp.energy - drained, c.t, v.id);
+    log(p.id, 'spit', c, { ref: drained, other: v.id });
+    log(v.id, 'spat', c, { ref: drained, other: p.id });
+    return { drained, name: v.name };
+  });
+
+  const partOfDay = (at) => {
+    const hour = Math.floor((at - R.dayStart(R.dayOf(at))) / 3600000);
+    return hour < 6 ? 'ночью' : hour < 12 ? 'утром' : hour < 18 ? 'днём' : 'вечером';
+  };
+  const whenOf = (at, c) => {
+    const ago = c.day - R.dayOf(at);
+    const day = ago === 0 ? 'сегодня' : ago === 1 ? 'вчера'
+      : new Date(at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'Asia/Yekaterinburg' });
+    return `${day} ${partOfDay(at)}`;
+  };
+
+  const chronicle = (p, c) => {
+    const rows = q.chronicle.all();
+    const king = q.topWeek.all(c.week - 1).filter((r) => r.score > 0)[0];
+    if (king) rows.push({ at: R.weekStart(c.week), kind: 'king', who: king.name, whom: null, gold: 0, auth: king.score, ref: null });
+    const perActor = new Map();
+    return rows
+      .sort((a, b) => b.at - a.at)
+      .filter((r) => !r.who || r.kind === 'king' || perActor.set(r.who, (perActor.get(r.who) || 0) + 1).get(r.who) <= 3)
+      .slice(0, 40)
+      .map(({ at, kind, who, whom, gold, auth, ref }) => ({
+        when: whenOf(at, c), kind, who, whom, gold, auth,
+        ref: kind === 'boss' ? R.bossOf(Number(ref)).name : kind === 'slots' ? ref : kind === 'district' ? R.DISTRICTS.find((d) => d.id === ref)?.name : kind === 'spit' ? Number(ref) : null,
+      }));
   };
 
   const join = (body, ip, c) => tx(() => {
@@ -420,6 +516,9 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
     'POST /fight': (req, body, ip, c) => { const p = authed(req); return withState(p, c, { fight: startFight(p, body, c) }); },
     'POST /hit': (req, body, ip, c) => { const p = authed(req); return withState(p, c, finishFight(p, body, c)); },
     'GET /top': (req, body, ip, c) => top(c),
+    'POST /slots': (req, body, ip, c) => { const p = authed(req); return withState(p, c, spin(p, body, c)); },
+    'POST /spit': (req, body, ip, c) => { const p = authed(req); return withState(p, c, spit(p, body, c)); },
+    'GET /chronicle': (req, body, ip, c) => ({ events: chronicle(authed(req), c) }),
   };
 
   const send = (res, status, body) => {

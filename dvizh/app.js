@@ -7,7 +7,7 @@ const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? `http://${loc
 const TOKEN_KEY = 'dvizhToken';
 const LOCAL_KEY = 'dvizhLocal';
 const SFX = { hit: 'splat', combo5: 'doublekill', combo10: 'triplekill', combo15: 'ultrakill', combo20: 'rampage', win: 'cash', coins: 'coins', boss: 'roshan', first: 'firstblood' };
-const TABS = [['district', 'Район', 'pin'], ['fight', 'Махач', 'skull'], ['shop', 'Барыга', 'chest'], ['top', 'Топ', 'trophy'], ['me', 'Я', 'heart']];
+const TABS = [['district', 'Район', 'pin'], ['fight', 'Махач', 'skull'], ['games', 'Игры', 'cards'], ['shop', 'Барыга', 'chest'], ['top', 'Топ', 'trophy'], ['me', 'Я', 'heart']];
 
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 let token = localStorage.getItem(TOKEN_KEY);
@@ -16,11 +16,23 @@ const saveLocal = () => localStorage.setItem(LOCAL_KEY, JSON.stringify(local));
 
 const S = { st: null, at: 0, tab: 'district', players: null, top: null, topTab: 'week', busy: false };
 const press = { el: null, pending: false };
-const PRESSABLE = '.btn, .task, .tab, .seg button, .odin, .coach button';
+const PRESSABLE = '.btn, .task, .tab, .seg button, .odin, .coach button, .sw-btn';
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Math.round(n).toLocaleString('ru-RU');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let installPrompt = null;
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  if (S.tab === 'me') render();
+});
+addEventListener('appinstalled', () => {
+  installPrompt = null;
+  toast('ДВИЖ на экране телефона. Зайди через иконку и вставь код входа, если попросит');
+});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 const icon = (key) => `<i class="gi" style="background-position:${(ICONS.indexOf(key) / (ICONS.length - 1)) * 100}% 0" aria-hidden="true"></i>`;
 const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const span = (ms) => {
@@ -120,9 +132,50 @@ const STEPS = [
   { id: 'shop', when: (st) => !st.me.items.length, tab: 'shop', target: '[data-id="bahily"]', title: 'Загляни к Барыге', text: 'Бахилы за 15 голды дают +1 защиты. Стволы поднимают урон.' },
   { id: 'practice', when: () => !local.practiced, tab: 'fight', target: '[data-act="practice"]', title: 'Как махаться', text: 'Кулаки летят по двум дорожкам. Жми левую или правую половину экрана, когда кулак в рамке.' },
   { id: 'daily', when: (st) => !st.daily, tab: 'fight', target: '[data-act="daily"]', title: 'Махач дня', text: 'Раз в сутки, у всех одинаковый. Очки идут в рейтинг дня и бьют босса недели.' },
+  { id: 'games', when: (st) => !Object.values(st.plays || {}).some(Boolean), tab: 'games', target: '[data-game="shells"]', title: 'Мини-игры', text: 'Напёрстки, шаурма, светофор и казино. Перед первой игрой покажу правила, потом — «Как играть».' },
   { id: 'raid', when: () => !local.raided && S.players?.length, tab: 'fight', target: '[data-act="raid"]', title: 'Наезд', text: 'Нагни кента: заберёшь голду и авторитет. Отомстить он сможет сутки.' },
+  { id: 'spit', when: () => !local.spat && S.players?.length, tab: 'fight', target: '[data-act="spit"]', title: 'Подстава', text: `Плюнь кенту в тарелку: у него −${R.SPIT.drain} энергии, у тебя −${R.SPIT.cost}. Раз в день на кента.` },
+  { id: 'chronicle', when: () => !local.chronicle, tab: 'top', target: '[data-id="chronicle"]', title: 'Хроника района', text: 'Кто кого нагнул, кто сорвал джекпот и кто стал Смотрящим.' },
   { id: 'code', when: () => !local.codeSaved, tab: 'me', target: '#code-copy', title: 'Сохрани код входа', text: 'Без него с другого телефона или с экрана «Домой» не зайдёшь.' },
+  { id: 'install', when: () => !standalone(), tab: 'me', target: '#install', title: 'ДВИЖ на экран телефона', text: 'Поставь игру как приложение: своя иконка, без адресной строки, открывается одним тапом.' },
 ];
+const GUIDES = {
+  shells: { title: 'Напёрстки у рынка', lines: [
+    'Шарик всегда стартует под средним напёрстком — тебе его покажут.',
+    'Напёрстки перемешиваются. Следи глазами за тем, под которым шарик.',
+    'Тыкни в нужный напёрсток. Угадал — ставка ×2, не угадал — ставка уходит Барыге.',
+    'Ставки 20 / 50 / 100: чем больше ставка, тем больше и быстрее мешают. 5 игр в день.'] },
+  shawarma: { title: 'Шаурма на скорость', lines: [
+    'Ингредиенты подсвечиваются по очереди — это заказ клиента.',
+    'Повтори заказ теми же кнопками в том же порядке.',
+    'Каждый следующий заказ на один ингредиент длиннее. Ошибся — клиент ушёл, игра окончена.',
+    `Стоит ${R.GAMES.shawarma.cost} энергии. За каждый заказ +15 голды и авторитет. 5 игр в день, рекорд дня — в «Топе».`] },
+  light: { title: 'Светофор на мосту', lines: [
+    'Горит красный — жди и не дёргайся.',
+    'Загорелся зелёный — жми в любое место экрана как можно быстрее.',
+    'Нажал до зелёного или быстрее 0,1 секунды — фальстарт, как у спринтеров. Не нажал за 1,5 секунды — проспал.',
+    `5 попыток, считается среднее время. Стоит ${R.GAMES.light.cost} энергии, 5 игр в день, рекорд дня — в «Топе».`] },
+  slots: { title: 'Казино «Крипта»', lines: [
+    'Выбери ставку и крути.',
+    `Три семёрки — ×${R.SLOTS.jackpot}, три одинаковых — ×${R.SLOTS.triple}, пара — ×${R.SLOTS.pair}.`,
+    'Чистая удача, и в среднем казино оставляет себе около 8% ставок. Джекпоты попадают в Хронику.',
+    `${R.SLOTS.perDay} спинов в день.`] },
+  spit: { title: 'Подстава', lines: [
+    `Плюнь кенту в тарелку: он теряет ${R.SPIT.drain} энергии, ты тратишь ${R.SPIT.cost}.`,
+    `Одному кенту — раз в день. В одну тарелку за день плюют максимум ${R.SPIT.perVictimPerDay}.`,
+    'Голды и авторитета это не даёт — чисто нагадить. Подставы видны в Хронике.'] },
+};
+const guideHtml = (id) => `<h3>${GUIDES[id].title}</h3><ol class="howto">${GUIDES[id].lines.map((l) => `<li>${l}</li>`).join('')}</ol>`;
+const plural = (n, one, few, many) => (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many);
+
+async function firstTime(id, ok) {
+  if (local.guides?.[id]) return true;
+  const go = await sheet(guideHtml(id), { ok, cancel: 'Не сейчас' });
+  local.guides = { ...local.guides, [id]: true };
+  saveLocal();
+  return go;
+}
+
 function coachStep() {
   if (!S.st) return null;
   const step = STEPS.find((s) => !local.dismissed[s.id] && (local.replay || s.when(S.st)));
@@ -177,7 +230,7 @@ function renderTop() {
 function renderTabs() {
   const st = S.st;
   const unseen = st.feed.some((f) => f.at > (local.seenFeed || 0));
-  const dots = { district: st.bonus.ready, fight: !st.daily || st.revenge.length > 0, me: unseen && S.tab !== 'me' };
+  const dots = { district: st.bonus.ready, fight: !st.daily || st.revenge.length > 0, games: !Object.values(st.plays || {}).some(Boolean), me: unseen && S.tab !== 'me' };
   for (const tab of document.querySelectorAll('.tab')) {
     const id = tab.dataset.tab;
     if (S.tab === id) tab.setAttribute('aria-current', 'page');
@@ -216,6 +269,7 @@ function renderJoin(app) {
       <input id="name" class="field" maxlength="16" minlength="2" autocomplete="nickname" enterkeyhint="go" required>
       <button class="btn wide">Зайти на район</button>
     </form>
+    ${standalone() ? '<p class="muted">Ты зашёл с иконки — вставь код входа из браузера, и всё твоё вернётся.</p>' : ''}
     <button class="linkish" data-act="have-code">У меня уже есть код входа</button>
     <form id="code-form" class="stack" hidden>
       <input id="code" class="field" placeholder="Вставь код" autocomplete="off" required>
@@ -267,7 +321,8 @@ const VIEWS = {
           <button class="btn red small" data-act="revenge" data-fight="${esc(r.fight)}">Отомстить</button></div>`);
       }
     }
-    out.push(`<h2>Наехать на кента<small>${icon('bolt')}${R.COST.raid} · урон ×${R.atkMult(me.atk).toFixed(2)}</small></h2>`);
+    out.push(`<h2>Наехать на кента<small>${icon('bolt')}${R.COST.raid} · урон ×${R.atkMult(me.atk).toFixed(2)}</small></h2>
+      <button class="linkish" data-act="howto" data-id="spit">Что за подстава «Плюнуть»?</button>`);
     if (!S.players) out.push('<div class="loading">Ищем кентов…</div>');
     else if (!S.players.length) out.push('<div class="card">Пока на районе никого. Кинь кентам ссылку: <b>broodmother.ru/dvizh</b></div>');
     else {
@@ -277,8 +332,10 @@ const VIEWS = {
           ? `<span class="muted" data-until="${until}" data-prefix="в ЦРБ ">в ЦРБ ${mmss(p.protectedFor)}</span>`
           : p.raidedToday ? '<span class="muted">сегодня уже</span>'
           : `<button class="btn small" data-act="raid" data-id="${p.id}">Наехать</button>`;
+        const spit = p.spat ? '<span class="muted">плюнул</span>' : p.spitFull ? '<span class="muted">тарелка полна</span>'
+          : `<button class="btn small ghost" data-act="spit" data-id="${p.id}">Плюнуть</button>`;
         out.push(`<div class="card row"><div class="grow"><div class="title">${esc(p.name)} <span class="lvl">ур.${p.level}</span></div>
-          <div class="muted">надо ${fmt(p.hp)} урона · защита ${p.def}<br>на кону ${fmt(R.raidLoot(p, false).gold)} голды и ${fmt(R.raidLoot(p, false).auth)} авт.</div></div>${action}</div>`);
+          <div class="muted">надо ${fmt(p.hp)} урона · защита ${p.def}<br>на кону ${fmt(R.raidLoot(p, false).gold)} голды и ${fmt(R.raidLoot(p, false).auth)} авт.</div></div><div class="acts">${action}${spit}</div></div>`);
       }
     }
     out.push(`<h2>Тренировка</h2><button class="btn wide ghost" data-act="practice">Груша в спортзале · без наград</button>`);
@@ -303,17 +360,46 @@ const VIEWS = {
     return out.join('');
   },
 
+  games() {
+    const st = S.st, plays = st.plays || {}, out = [];
+    const head = (id, desc) => `<div class="row"><span class="big-ico">${icon(R.GAMES[id]?.icon || 'seven')}</span><div class="grow"><div class="title">${id === 'slots' ? 'Казино «Крипта»' : R.GAMES[id].name}</div><div class="muted">${desc}</div></div></div>`;
+    const foot = (id, limit, extra = '') => `<div class="row g-foot"><span class="muted grow">сегодня ${plays[id] || 0}/${limit}${extra}</span><button class="btn small ghost" data-act="howto" data-id="${id}">Как играть</button></div>`;
+    const done = (id, limit) => (plays[id] || 0) >= limit;
+    out.push('<h2>Мини-игры<small>новые попытки в полночь</small></h2>');
+    out.push(`<div class="card" data-game="shells">${head('shells', 'Следи за шариком. Угадал — ставка ×2')}
+      <div class="g-levels">${done('shells', R.GAMES.shells.perDay) ? '<span class="muted">на сегодня всё</span>' : R.SHELLS.levels.map((l, i) => `<button class="btn small gold" data-act="game" data-id="shells" data-level="${i}">Ставка ${l.bet}</button>`).join('')}</div>
+      ${foot('shells', R.GAMES.shells.perDay)}</div>`);
+    for (const [id, desc] of [['shawarma', 'Запомни заказ и собери шаурму. Каждый раунд длиннее'], ['light', 'Жми на зелёный быстрее всех. Фальстарт — мимо']]) {
+      out.push(`<div class="card" data-game="${id}">${head(id, desc)}
+        <div class="g-levels">${done(id, R.GAMES[id].perDay) ? '<span class="muted">на сегодня всё</span>' : `<button class="btn small gold" data-act="game" data-id="${id}">Играть · ${R.GAMES[id].cost} эн.</button>`}</div>
+        ${foot(id, R.GAMES[id].perDay, ' · рекорд дня в «Топе»')}</div>`);
+    }
+    out.push(`<div class="card" data-game="slots">${head('slots', 'Однорукий бандит. Три семёрки — ×' + R.SLOTS.jackpot)}
+      <div class="g-levels">${done('slots', R.SLOTS.perDay) ? '<span class="muted">казино закрыто до завтра</span>' : '<button class="btn small gold" data-act="casino">Зайти в казино</button>'}</div>
+      ${foot('slots', R.SLOTS.perDay)}</div>`);
+    return out.join('');
+  },
+
   top() {
     const t = S.top, out = [];
     if (!t) return '<div class="loading">Считаем авторитет…</div>';
     out.push(t.smotryashchiy
       ? `<div class="card crown row">${icon('crown')}<div class="grow"><div class="title">Смотрящий: ${esc(t.smotryashchiy)}</div><div class="muted">лучший прошлой недели</div></div></div>`
       : '<div class="card crown row">' + icon('crown') + '<div class="grow"><div class="title">Смотрящего пока нет</div><div class="muted">лучший этой недели получит корону в понедельник</div></div></div>');
-    out.push(`<div class="seg" role="group">${[['week', 'Неделя'], ['day', 'Махач дня'], ['all', 'Всё время']].map(([id, name]) => `<button data-act="top-tab" data-id="${id}" aria-pressed="${S.topTab === id}">${name}</button>`).join('')}</div>`);
-    if (S.topTab === 'week') out.push(`<p class="muted">До конца сезона: <span data-until="${Date.now() + (t.weekEnds - serverNow())}" data-format="span">${span(t.weekEnds - serverNow())}</span></p>`);
-    const rows = t[S.topTab];
-    if (!rows.length) out.push('<div class="card">Пока пусто. Будь первым.</div>');
-    else out.push(`<ol class="board">${rows.map((r, i) => `<li class="${r.name === S.st.me.name ? 'me' : ''}"><span class="pos">${i + 1}</span><span>${esc(r.name)}</span><span class="pts">${fmt(r.score)}</span></li>`).join('')}</ol>`);
+    out.push(`<div class="seg" role="group">${[['week', 'Неделя'], ['day', 'Сегодня'], ['all', 'Всё'], ['chronicle', 'Хроника']].map(([id, name]) => `<button data-act="top-tab" data-id="${id}" aria-pressed="${S.topTab === id}">${name}</button>`).join('')}</div>`);
+    const board = (rows, unit = '') => (rows.length
+      ? `<ol class="board">${rows.map((r, i) => `<li class="${r.name === S.st.me.name ? 'me' : ''}"><span class="pos">${i + 1}</span><span>${esc(r.name)}</span><span class="pts">${fmt(r.score)}${unit}</span></li>`).join('')}</ol>`
+      : '<div class="card">Пока пусто. Будь первым.</div>');
+    if (S.topTab === 'chronicle') {
+      out.push('<p class="muted">Заметные события района. Время примерное, чтобы никого не спалить на уроке.</p>');
+      if (!S.chronicle) out.push('<div class="loading">Листаем хронику…</div>');
+      else out.push(S.chronicle.length ? `<ul class="feed">${S.chronicle.map((e) => `<li><time>${esc(e.when)}</time>${chronicleLine(e)}</li>`).join('')}</ul>` : '<div class="card">Пока тихо.</div>');
+    } else if (S.topTab === 'day') {
+      out.push('<h2>Махач дня</h2>', board(t.day), '<h2>Шаурма<small>заказов подряд</small></h2>', board(t.records?.shawarma || []), '<h2>Светофор<small>средняя реакция</small></h2>', board(t.records?.light || [], ' мс'));
+    } else {
+      if (S.topTab === 'week') out.push(`<p class="muted">До конца сезона: <span data-until="${Date.now() + (t.weekEnds - serverNow())}" data-format="span">${span(t.weekEnds - serverNow())}</span></p>`);
+      out.push(board(t[S.topTab]));
+    }
     return out.join('');
   },
 
@@ -329,6 +415,11 @@ const VIEWS = {
       <div class="card stack"><div class="muted">С ним зайдёшь с другого телефона или с иконки на экране «Домой». Никому не кидай — это твой аккаунт.</div>
         <div class="code">${esc(token)}</div>
         <button class="btn wide gold" id="code-copy" data-act="copy-code">Скопировать код</button></div>
+      <h2>Приложение</h2>
+      <div class="card stack">${standalone()
+        ? '<div class="muted">Ты уже в приложении. Красавчик.</div>'
+        : `<div class="muted">${installPrompt ? 'Поставь ДВИЖ как приложение: иконка на экране, без адресной строки.' : 'iPhone: в Safari нажми «Поделиться» → «На экран Домой». Android: меню браузера → «Установить приложение».'} У иконки своё хранилище — сначала скопируй код входа выше.</div>
+          <button class="btn wide ${installPrompt ? 'gold' : 'ghost'}" id="install" data-act="install">${installPrompt ? 'Установить на телефон' : 'Как поставить на экран'}</button>`}</div>
       <h2>Настройки</h2>
       <div class="card stack">
         <button class="btn wide ghost" data-act="sound">Звук: ${local.sound ? 'вкл' : 'выкл'}</button>
@@ -347,7 +438,24 @@ function feedLine(f) {
     case 'defended': return `Ты отбился от ${who}: +${f.auth} авт.`;
     case 'bosskill': return `Босс недели лёг. Твоя доля: +${fmt(f.gold)} голды, +${f.auth} авт.`;
     case 'district': return `Район «${esc(R.DISTRICTS.find((d) => d.id === f.ref)?.name || f.ref)}» твой: +${fmt(f.gold)} голды, +${f.auth} авт.`;
+    case 'spat': return `${who} плюнул тебе в тарелку: −${esc(f.ref)} энергии`;
     default: return esc(f.kind);
+  }
+}
+
+function chronicleLine(e) {
+  const who = `<b>${esc(e.who)}</b>`, whom = `<b>${esc(e.whom)}</b>`;
+  switch (e.kind) {
+    case 'raid': return `${who} нагнул ${whom}: +${fmt(e.gold)} голды, +${fmt(e.auth)} авт.`;
+    case 'revenge': return `${who} отомстил ${whom}: +${fmt(e.gold)} голды, +${fmt(e.auth)} авт.`;
+    case 'spit': return `${who} плюнул в тарелку ${whom}`;
+    case 'district': return `${who} подмял район «${esc(e.ref)}»`;
+    case 'slots': return `${who} сорвал джекпот в «Крипте»: +${fmt(e.gold)} голды`;
+    case 'shawarma': return `${who} собрал ${fmt(e.gold / 15)} заказов шаурмы подряд`;
+    case 'join': return `${who} заехал на район`;
+    case 'boss': return `Босс недели «${esc(e.ref)}» повержен`;
+    case 'king': return `${who} стал Смотрящим: ${fmt(e.auth)} авторитета за неделю`;
+    default: return '';
   }
 }
 
@@ -357,6 +465,7 @@ async function refresh() {
     await api('GET', '/me');
     if (S.tab === 'fight') S.players = (await api('GET', '/players')).players;
     if (S.tab === 'top') S.top = await api('GET', '/top');
+    if (S.tab === 'top' && S.topTab === 'chronicle') S.chronicle = (await api('GET', '/chronicle')).events;
     render();
   } catch (e) {
     if (token) toast(e.message, true);
@@ -396,10 +505,10 @@ async function play(fight) {
   }
 }
 
-async function submit(fight, taps) {
+async function submit(fight, payload) {
   for (let i = 0; ; i++) {
     try {
-      return await api('POST', '/hit', { id: fight.id, taps, v: R.VERSION });
+      return await api('POST', '/hit', { id: fight.id, ...payload, v: R.VERSION });
     } catch (e) {
       if (e.status || i >= 3) throw e;
       toast('Сеть моргнула, отправляю ещё раз…', true);
@@ -410,12 +519,13 @@ async function submit(fight, taps) {
 
 const verdict = (skill) => (skill >= 400 ? 'Ты машина. Триада присматривается' : skill >= 250 ? 'Норм, на районе уважают' : skill >= 150 ? 'Сойдёт для Добрянки' : 'Иди качайся к Палычу в гараж');
 
-function sheet(html) {
+function sheet(html, { ok = 'Дальше', cancel = null } = {}) {
   const m = document.createElement('div');
   m.className = 'modal';
-  m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}<button class="btn wide gold" data-act="close-sheet" style="margin-top:14px">Дальше</button></div>`;
+  m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}<div class="sheet-btns">${cancel ? `<button class="btn ghost" data-act="close-sheet" data-result="0">${cancel}</button>` : ''}<button class="btn gold" data-act="close-sheet" data-result="1">${ok}</button></div></div>`;
   document.body.append(m);
-  m.querySelector('[data-act="close-sheet"]').focus();
+  m.querySelector('[data-result="1"]').focus();
+  return new Promise((resolve) => { m.done = resolve; });
 }
 
 function grades(r) {
@@ -443,6 +553,58 @@ function outcome(kind, fight, out) {
   return `<h3>${head}</h3>${body}${grades(r)}`;
 }
 
+function gameOutcome(kind, out) {
+  if (out.expired) return '<h3>Игра протухла</h3><p>Слишком долго — попытка сгорела.</p>';
+  if (out.bot) return '<h3>Слишком ровно</h3><p>У людей так не бывает. Попытка сгорела — жми руками.</p>';
+  const r = out.result, rw = out.reward;
+  const gain = rw.gold || rw.auth ? `<p>+${fmt(rw.gold)} голды${rw.auth ? `, +${rw.auth} авторитета` : ''}</p>` : '';
+  if (kind === 'shells') return r.won ? `<h3>Угадал!</h3><p>Ставка ${out.bet} → +${fmt(rw.gold)} голды</p>` : `<h3>Мимо</h3><p>Ставка ${out.bet} уходит Барыге. Шарик был под ${['левым', 'средним', 'правым'][r.answer]}.</p>`;
+  if (kind === 'shawarma') return `<h3>${r.score ? `Собрал ${r.score} ${plural(r.score, 'заказ', 'заказа', 'заказов')}` : 'Клиент ушёл сразу'}</h3>${gain}<p class="muted">${r.score >= 8 ? 'Шаурмен от бога' : r.score >= 5 ? 'В «Шаурму 24» берут на полставки' : 'Палыч и то быстрее заворачивает'}</p>`;
+  return `<h3>Среднее: ${fmt(r.score)} мс</h3><ol class="l-times">${r.times.map((t) => `<li>${t >= R.LIGHT.falseStart ? 'мимо' : `${t} мс`}</li>`).join('')}</ol>${gain}
+    <p class="muted">${r.score <= 220 ? 'Реакция как у Азиза при виде ментов' : r.score <= 300 ? 'Норм, права выдадут' : 'Бабушки на переходе быстрее'}</p>`;
+}
+
+async function startGame(kind, level) {
+  if (S.busy || !(await firstTime(kind, 'Погнали'))) return;
+  S.busy = true;
+  let stage = null;
+  try {
+    const G = await import(`./games.js?v=${V}`);
+    const { fight } = await api('POST', '/fight', { kind, level });
+    stage = G.openStage(R.GAMES[kind].name);
+    const play = { shells: G.playShells, shawarma: G.playShawarma, light: G.playLight }[kind];
+    const run = await play({ R, stage, fight, icon, sfx, plural });
+    const out = await submit(fight, { input: run.input });
+    if (run.reveal && out.result) await run.reveal(out.result.answer);
+    stage.close();
+    stage = null;
+    if (out.reward?.gold || out.reward?.auth) sfx('win');
+    sheet(gameOutcome(kind, out));
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    stage?.close();
+    S.busy = false;
+    render();
+  }
+}
+
+async function openCasino() {
+  if (S.busy || !(await firstTime('slots', 'Погнали'))) return;
+  S.busy = true;
+  try {
+    const G = await import(`./games.js?v=${V}`);
+    const stage = G.openSlots({ R, icon, spin: (bet) => api('POST', '/slots', { bet }), spinsLeft: R.SLOTS.perDay - (S.st.plays?.slots || 0), gold: S.st.me.gold });
+    await stage.closed;
+    stage.close();
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    S.busy = false;
+    render();
+  }
+}
+
 async function startFight(kind, extra = {}) {
   if (S.busy) return;
   S.busy = true;
@@ -460,7 +622,7 @@ async function startFight(kind, extra = {}) {
     const { fight } = await api('POST', '/fight', { kind, ...extra });
     fight.icon = kind === 'raid' || kind === 'revenge' ? 'skull' : S.st.boss.icon;
     const { taps } = await play(fight);
-    const out = await submit(fight, taps);
+    const out = await submit(fight, { taps });
     if (kind === 'raid' || kind === 'revenge') {
       local.raided = true;
       saveLocal();
@@ -554,9 +716,44 @@ const ACTIONS = {
   },
   revenge: (el) => startFight('revenge', { fight: el.dataset.fight }),
   practice: () => startFight('practice'),
+  game: (el) => startGame(el.dataset.id, el.dataset.level === undefined ? undefined : Number(el.dataset.level)),
+  casino: () => openCasino(),
+  howto: (el) => sheet(guideHtml(el.dataset.id)),
+  async install() {
+    if (installPrompt) {
+      installPrompt.prompt();
+      await installPrompt.userChoice.catch(() => null);
+      installPrompt = null;
+      render();
+      return;
+    }
+    sheet(`<h3>ДВИЖ на экран телефона</h3><ol class="howto">
+      <li>Сначала скопируй код входа во вкладке «Я» — у иконки своё хранилище, без кода зайти не выйдет.</li>
+      <li>iPhone: открой broodmother.ru/dvizh в Safari, нажми «Поделиться» → «На экран Домой» → «Добавить».</li>
+      <li>Android: меню браузера (три точки) → «Установить приложение» или «Добавить на гл. экран».</li>
+      <li>Открой ДВИЖ с иконки и вставь код: «У меня уже есть код входа».</li></ol>`);
+  },
+  async spit(el) {
+    if (!(await firstTime('spit', 'Плюнуть'))) return;
+    if (energy() < R.SPIT.cost) return toast(`Нужно ${R.SPIT.cost} энергии`, true);
+    const r = await api('POST', '/spit', { target: Number(el.dataset.id) });
+    local.spat = true;
+    saveLocal();
+    toast(`Плюнул ${r.name} в тарелку: у него −${r.drained} энергии`);
+    S.players = (await api('GET', '/players')).players;
+    render();
+  },
   cover: () => cover(true),
   uncover: () => cover(false),
-  'top-tab': (el) => { S.topTab = el.dataset.id; render(); },
+  'top-tab': (el) => {
+    S.topTab = el.dataset.id;
+    if (S.topTab === 'chronicle') {
+      local.chronicle = true;
+      saveLocal();
+    }
+    render();
+    if (S.topTab === 'chronicle') refresh();
+  },
   async 'copy-code'() {
     try {
       await navigator.clipboard.writeText(token);
@@ -570,7 +767,11 @@ const ACTIONS = {
   },
   sound: () => { local.sound = !local.sound; saveLocal(); if (local.sound) sfx('coins'); render(); },
   'have-code': () => { $('#code-form').hidden = false; $('#code').focus(); },
-  'close-sheet': (el) => el.closest('.modal').remove(),
+  'close-sheet': (el) => {
+    const m = el.closest('.modal');
+    m.remove();
+    m.done?.(el.dataset.result === '1');
+  },
   reload: () => location.reload(),
 };
 
@@ -642,7 +843,7 @@ setInterval(() => {
     el.textContent = el.dataset.format === 'span' ? span(left) : `${el.dataset.prefix || ''}${mmss(left)}`;
   });
 }, 1000);
-setInterval(() => { if (!document.hidden && !S.busy && !$('#fight')) refresh(); }, 30000);
+setInterval(() => { if (!document.hidden && !S.busy && !$('#fight') && !$('#game')) refresh(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !S.busy) refresh(); });
 
 render();

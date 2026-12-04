@@ -19,7 +19,7 @@ export const energyNow = (stored, at, cap, now) =>
 
 export const NAME = /^[\p{L}\p{N}_\- ]{2,16}$/u;
 export const cleanName = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-export const validName = (name) => NAME.test(name) && (name.match(/\d/g) || []).length < 7;
+export const validName = (name) => NAME.test(name) && (name.match(/\p{N}/gu) || []).length < 7;
 
 export const DISTRICTS = [
   {
@@ -216,3 +216,102 @@ export function judge(seed, diff, taps) {
   for (const [t, lane] of taps) j.tap(t, lane);
   return j.result();
 }
+
+export const SHELLS = {
+  levels: [{ bet: 20, swaps: 5, ms: 520 }, { bet: 50, swaps: 8, ms: 380 }, { bet: 100, swaps: 12, ms: 280 }],
+  start: 1,
+  payout: 2,
+};
+export function shellSwaps(seed, level) {
+  const r = rng(seed);
+  return Array.from({ length: SHELLS.levels[level].swaps }, () => {
+    const a = Math.floor(r() * 3);
+    return [a, (a + 1 + Math.floor(r() * 2)) % 3];
+  });
+}
+export const shellAnswer = (swaps) => swaps.reduce((pos, [a, b]) => (pos === a ? b : pos === b ? a : pos), SHELLS.start);
+
+export const SHAWARMA = {
+  items: [
+    { name: 'Мясо', icon: 'shawarma', color: '#ff7a59' },
+    { name: 'Капуста', icon: 'apple', color: '#39d353' },
+    { name: 'Соус', icon: 'bottle', color: '#f2f2f5' },
+    { name: 'Картошка', icon: 'cheese', color: '#ffd23f' },
+  ],
+  first: 3,
+  rounds: 12,
+  showMs: 420,
+};
+export function shawarmaOrder(seed) {
+  const r = rng(seed);
+  return Array.from({ length: SHAWARMA.first + SHAWARMA.rounds - 1 }, () => Math.floor(r() * SHAWARMA.items.length));
+}
+
+export const LIGHT = { attempts: 5, minDelay: 1200, spread: 2600, falseStart: 1000, minReaction: 100, timeout: 1500, humanSpread: 10 };
+export function lightDelays(seed) {
+  const r = rng(seed);
+  return Array.from({ length: LIGHT.attempts }, () => LIGHT.minDelay + Math.floor(r() * LIGHT.spread));
+}
+export const lightReaction = (delay, tap) => {
+  if (!Number.isInteger(tap)) return LIGHT.falseStart;
+  const rt = tap - delay;
+  return rt < LIGHT.minReaction ? LIGHT.falseStart : Math.min(rt, LIGHT.falseStart);
+};
+
+export const SLOTS = { bets: [10, 50, 100], symbols: ['seven', 'gold', 'spider', 'bolt', 'crown', 'shawarma'], perDay: 20, jackpot: 30, triple: 12, pair: 1.2 };
+export const slotsPayout = (reels, bet) => {
+  const [a, b, c] = reels;
+  if (a === b && b === c) return bet * (a === 0 ? SLOTS.jackpot : SLOTS.triple);
+  if (a === b || b === c || a === c) return Math.floor(bet * SLOTS.pair);
+  return 0;
+};
+
+const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+
+export const GAMES = {
+  shells: {
+    name: 'Напёрстки у рынка', icon: 'gold', cost: 0, perDay: 5,
+    bet: (level) => SHELLS.levels[level]?.bet,
+    score(seed, level, input) {
+      if (!isInt(input?.pick, 0, 2)) return null;
+      const won = input.pick === shellAnswer(shellSwaps(seed, level));
+      return { score: won ? 1 : 0, won, answer: shellAnswer(shellSwaps(seed, level)) };
+    },
+    minMs: (seed, level) => SHELLS.levels[level].swaps * SHELLS.levels[level].ms,
+    reward: (r, bet) => ({ gold: r.won ? bet * SHELLS.payout : 0, auth: 0 }),
+  },
+  shawarma: {
+    name: 'Шаурма на скорость', icon: 'shawarma', cost: 4, perDay: 5,
+    score(seed, level, input) {
+      const rounds = input?.rounds;
+      if (!Array.isArray(rounds) || rounds.length > SHAWARMA.rounds) return null;
+      if (!rounds.every((r) => Array.isArray(r) && r.length <= SHAWARMA.first + SHAWARMA.rounds && r.every((i) => isInt(i, 0, SHAWARMA.items.length - 1)))) return null;
+      const order = shawarmaOrder(seed);
+      let score = 0;
+      for (const [k, answer] of rounds.entries()) {
+        const need = order.slice(0, SHAWARMA.first + k);
+        if (answer.length !== need.length || answer.some((v, i) => v !== need[i])) break;
+        score++;
+      }
+      return { score, won: score > 0 };
+    },
+    minMs: (seed, level, r) => Array.from({ length: r.score }, (_, k) => (SHAWARMA.first + k) * SHAWARMA.showMs).reduce((a, b) => a + b, 0),
+    reward: (r) => ({ gold: 15 * r.score, auth: Math.min(r.score, 6) }),
+  },
+  light: {
+    name: 'Светофор на мосту', icon: 'barrier', cost: 2, perDay: 5, lowerIsBetter: true,
+    score(seed, level, input) {
+      const taps = input?.taps;
+      if (!Array.isArray(taps) || taps.length !== LIGHT.attempts) return null;
+      if (!taps.every((t) => t === null || isInt(t, 0, LIGHT.minDelay + LIGHT.spread + LIGHT.timeout + 1000))) return null;
+      const times = lightDelays(seed).map((d, i) => lightReaction(d, taps[i]));
+      const score = Math.round(times.reduce((a, b) => a + b, 0) / times.length);
+      const clean = times.every((t) => t < LIGHT.falseStart) && Math.max(...times) - Math.min(...times) < LIGHT.humanSpread;
+      return { score, times, falseStarts: times.filter((t) => t === LIGHT.falseStart).length, won: score < LIGHT.falseStart, bot: clean };
+    },
+    minMs: (seed) => lightDelays(seed).reduce((a, b) => a + b, 0),
+    reward: (r) => ({ gold: Math.max(0, Math.floor((600 - r.score) / 4)), auth: r.score <= 220 ? 3 : r.score <= 300 ? 2 : r.score < 450 ? 1 : 0 }),
+  },
+};
+
+export const SPIT = { cost: 3, drain: 5, perVictimPerDay: 3 };
