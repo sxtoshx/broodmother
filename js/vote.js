@@ -1,0 +1,557 @@
+(function () {
+  'use strict';
+  var NAMES = [["В черкашино нет интернета", 19], ["реп", 14], ["реп 2", 5], ["реп начало", 6], ["репка", 5], ["ре", 2], ["п", 2], ["ремп", 4], ["1", 3], ["а", 2], ["12", 3], ["123", 3], ["реп123", 4], ["хуйка реп", 24], ["реп хуйка", 4], ["вох реп мянин", 10], ["смыш реп ляев", 7], ["рэмб", 8], ["рѥп", 17], ["Иди нахуй", 9], ["Втузгородок", 671], ["педигри", 14], ["хуйкин реп", 102], ["Хуйка на миде", 45], ["Рошан забрал Попова", 11], ["ПВХ (Попов, Вохмянин, Хуйка)", 26], ["Туз 322", 28], ["Поповский общак", 1], ["ХУЙКА И КОМПАНИЯ", 1], ["Добрянка RolePlay", 1], ["Поповский институт хуеглотологии", 1], ["кал", 5], ["капкан", 3], ["кола коала", 6], ["коала кола", 3], ["беспредел", 3], ["парни сони кировой", 4], ["Минетомет", 26], ["Письки пезды сиськи", 11], ["отряд", 9], ["каждый день делаем обрезание новым способом", 11], ["мастера на все руки", 11], ["все инструкции", 6], ["переплеты друзей", 11], ["топ способов как бросить курить", 8], ["неожиданные концовки фильмов", 10], ["Денис Филипов частное!", 49], ["ChatGPT | Nano Banana | Seedance", 28], ["твари  и их дети", 7], ["Альберт, Морепродукты, доставка, киров", 28], ["1000 друзей", 7], ["1000 дней смотрю одну песню Семена Слепакова", 25], ["rap", 32], ["рэп", 15], ["popov заебало, хуйка заебало", 25], ["grishapidoras", 11], ["гриша пидорас", 8], ["_ГрИшА_пИдОрАс_", 26], ["Grigoriy-Пидор", 20], ["обьемный хуй", 6], ["MonkeyGrinder", 18], ["новое название репа", 7], ["напиши на ваш взгляд лучшее название репа", 4], ["Создано пользователем с помощью Яндекс Форм", 8], ["© 2026 Яндекс", 3], ["реп new year 2027", 19], ["уошники", 6], ["Выпердина", 3448], ["Жопобой", 5], ["Жопотрах", 7], ["забивные перцы", 4], ["Ебем и не ебем", 17], ["Щелкаем еблом", 6], ["срущие тузы", 13], ["свежие мастурбации", 24], ["соберем и по ебем", 7], ["учены подсчитали что в день надо кушать 4 голубца", 98], ["реп новый путь", 23], ["реп никита какашкин насрал в штанишки", 16], ["реп: жизнь с нуля", 9], ["поповедение репа", 13], ["жизни много - реп такой один", 13], ["реп и какая то соня кирова", 7], ["грамотеи", 4], ["жидкий реп", 6], ["Григорий Ильиных", 11], ["Вохмянин, нееее, Леха Попов)", 14], ["вика симпатова эйкей михал гром", 17], ["оля вантуз и реп", 6]];
+  var FIELD = [[44, 72], [0], [61, 58], [80, 66], [68], [40, 32], [8, 14], [59], [9], [73], [2], [74], [31], [11, 7], [84], [51], [36], [64], [6, 77], [17], [50], [83], [87], [47], [43, 20], [42], [86], [45], [52, 37], [48], [53, 29], [12], [81, 30], [82], [46, 24], [23], [78], [22], [13, 21], [27, 55], [25], [62], [28, 3], [4, 63], [34, 38], [54, 16], [85], [75, 69], [71], [35, 19], [49, 33], [70], [79, 60], [1], [26], [10], [65, 56], [18], [57], [41, 15], [5], [76, 39], [67], [88]];
+  var API = 'https://broodmother.nouten.ru/api';
+  var TOKEN_KEY = 'bm-vote-token';
+  var POLL_MS = 2000;
+  var ROUNDS = 7;
+  var GSAP_V = '3.15.1';
+  var STAGE = ['', '1/64 финала', '1/32 финала', '1/16 финала', '1/8 финала', 'Четвертьфинал', 'Полуфинал', 'Финал'];
+  var DAMAGE = ['-228', '-1337', '-322', '-69', '-420', '-777', '-666', '-9000', '-100500'];
+  var CONFETTI = ['#ff4fb8', '#ffb15e', '#9b4dff', '#f1e3c8', '#fff200', '#39ff14'];
+
+  var view = document.getElementById('voteView');
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  var token = localStorage.getItem(TOKEN_KEY);
+  var snap = null, B = null, offset = 0, round = -1, fights = [], cur = 0;
+  var seen = {}, pending = {}, inflight = 0, pollTimer = 0, advanceTimer = 0, clockTimer = 0;
+  var started = false, cinematic = false, fetching = false, el = {};
+
+  function roundAt(t) {
+    if (t < snap.start) return 0;
+    if (t >= snap.end) return ROUNDS + 1;
+    return Math.floor(((t - snap.start) * ROUNDS) / (snap.end - snap.start)) + 1;
+  }
+  function boundary(r) { return snap.start + Math.ceil((r * (snap.end - snap.start)) / ROUNDS); }
+  function arenaRound() { return Math.min(Math.max(round, 1), ROUNDS); }
+  function isOpen() { return round >= 1 && round <= ROUNDS; }
+  function key(r, m) { return r + ':' + m; }
+
+  function decide(pair, t) {
+    if (t[0] !== t[1]) return t[0] > t[1] ? pair[0] : pair[1];
+    return NAMES[pair[1]][1] > NAMES[pair[0]][1] ? pair[1] : pair[0];
+  }
+
+  function bracket(s) {
+    var tally = {}, mine = {};
+    s.tally.forEach(function (x) { (tally[key(x[0], x[1])] = tally[key(x[0], x[1])] || [0, 0])[x[2]] = x[3]; });
+    s.mine.forEach(function (x) { mine[key(x[0], x[1])] = x[2]; });
+    var closedThrough = roundAt(s.now) - 1;
+    var rounds = [null, FIELD.map(function (e) { return [e[0], e.length > 1 ? e[1] : -1]; })];
+    for (var r = 1; r <= ROUNDS; r++) {
+      var next = [];
+      rounds[r].forEach(function (p, m) {
+        var w = -2;
+        if (p[1] === -1) w = p[0];
+        else if (r <= closedThrough && p[0] >= 0 && p[1] >= 0) w = decide(p, tally[key(r, m)] || [0, 0]);
+        if (m % 2 === 0) next.push([w, -2]);
+        else next[next.length - 1][1] = w;
+      });
+      rounds[r + 1] = next;
+    }
+    return { rounds: rounds, tally: tally, mine: mine };
+  }
+
+  function tallyOf(r, m) { var k = key(r, m); return B.tally[k] || (B.tally[k] = [0, 0]); }
+  function mySide(r, m) { var k = key(r, m); return k in pending ? pending[k] : B.mine[k]; }
+  function plural(n) {
+    var d = n % 10, h = n % 100;
+    return n + (d === 1 && h !== 11 ? ' голос' : d >= 2 && d <= 4 && (h < 12 || h > 14) ? ' голоса' : ' голосов');
+  }
+  function hp(t, side) { var all = t[0] + t[1]; return all ? 1 - t[1 - side] / all : 1; }
+  function clock(ms) {
+    var s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    var two = function (n) { return (n < 10 ? '0' : '') + n; };
+    return (h ? h + ':' + two(m) : m) + ':' + two(s % 60);
+  }
+  function hhmm(t) { return new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }); }
+  function status(text) { el.status.textContent = text || ''; }
+  function esc(text) { return text.replace(/[&<>"]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+
+  function script(src) {
+    return new Promise(function (res, rej) {
+      var s = document.createElement('script');
+      s.src = src; s.onload = res; s.onerror = rej;
+      document.head.appendChild(s);
+    });
+  }
+  function loadGsap() {
+    var src = function (n) { return 'js/gsap/' + n + '.min.js?v=' + GSAP_V; };
+    return script(src('gsap'))
+      .then(function () { return Promise.all(['CustomEase', 'SplitText', 'Physics2DPlugin'].map(function (n) { return script(src(n)); })); })
+      .then(function () { return script(src('CustomWiggle')); })
+      .then(function () {
+        gsap.registerPlugin(CustomEase, CustomWiggle, SplitText, Physics2DPlugin);
+        CustomWiggle.create('vtShake', { wiggles: 7, type: 'easeOut' });
+      });
+  }
+
+  var CSS = [
+    '@font-face{font-family:VCraft;src:url(fonts/monocraft-regular.woff2) format("woff2");font-weight:400;font-display:swap}',
+    '@font-face{font-family:VCraft;src:url(fonts/monocraft-bold.woff2) format("woff2");font-weight:700;font-display:swap}',
+    '#voteView{--p1:#ff4fb8;--p2:#ffb15e;--ink:#120a24;max-width:760px;font-family:VCraft,ui-monospace,monospace}',
+    '.vt-top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:0 0 6px}',
+    '.vt-title{margin:0;font-size:clamp(24px,6.4vw,40px);line-height:1;color:var(--bone)}',
+    '.vt-clock{font-size:clamp(24px,6.4vw,40px);line-height:1;font-weight:700;color:var(--p2);font-variant-numeric:tabular-nums;white-space:nowrap}',
+    '.vt-sub{margin:0 0 16px;color:var(--muted);font-size:14px;line-height:1.5}',
+    '.vt-arena{position:relative;padding:14px;border:3px solid var(--bone);background:radial-gradient(120% 80% at 50% 0%,#3a145e 0%,#160a2a 55%,#0b0614 100%);box-shadow:6px 6px 0 #000}',
+    '.vt-hud{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin:0 0 14px}',
+    '.vt-hp{position:relative;height:18px;border:2px solid var(--bone);background:#3b0a14;overflow:hidden}',
+    '.vt-hp i{position:absolute;inset:0;transform-origin:left center}',
+    '.vt-hp.p2 i{transform-origin:right center}',
+    '.vt-hp .lag{background:#ff2a55}',
+    '.vt-hp.p1 .cur{background:var(--p1)}',
+    '.vt-hp.p2 .cur{background:var(--p2)}',
+    '.vt-pos{font-size:12px;color:var(--bone);white-space:nowrap;text-align:center}',
+    '.vt-ring{display:grid;grid-template-columns:1fr;gap:8px;align-items:stretch}',
+    '.vt-fighter{position:relative;display:flex;flex-direction:column;justify-content:center;gap:10px;min-height:128px;padding:18px 14px;border:3px solid currentColor;background:rgba(0,0,0,.42);color:var(--p1);font:inherit;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none;-webkit-user-select:none;transition:background-color .15s ease,box-shadow .15s ease}',
+    '.vt-fighter.p2{color:var(--p2)}',
+    '.vt-fighter:disabled{cursor:default}',
+    '.vt-fighter:focus-visible{outline:3px solid #fff;outline-offset:3px}',
+    '.vt-fighter.picked{background:color-mix(in srgb,currentColor 22%,transparent);box-shadow:inset 0 0 0 3px currentColor,0 0 22px color-mix(in srgb,currentColor 55%,transparent)}',
+    '.vt-name{display:block;font-weight:700;font-size:clamp(22px,6.6vw,40px);line-height:1.12;color:var(--bone);overflow-wrap:anywhere;text-shadow:3px 3px 0 #000}',
+    '.vt-votes{font-size:13px;color:currentColor}',
+    '.vt-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}',
+    '.vt-vs{justify-self:center;font-weight:700;font-style:italic;font-size:28px;line-height:1;color:#fff200;text-shadow:3px 3px 0 #000,0 0 18px #ff4fb8}',
+    '.vt-fx{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index:3}',
+    '.vt-dmg{position:absolute;font-weight:700;font-size:26px;color:#fff;white-space:nowrap;text-shadow:3px 3px 0 #000,0 0 10px #ff2a55;will-change:transform,opacity}',
+    '.vt-dmg.big{font-size:38px;color:#fff200}',
+    '.vt-bit{position:absolute;left:50%;top:30%;width:9px;height:14px}',
+    '.vt-ko{position:absolute;inset:0;display:grid;place-items:center;visibility:hidden;z-index:4;pointer-events:none}',
+    '.vt-ko b{font-size:clamp(64px,22vw,150px);line-height:1;color:#ff2a2a;text-shadow:6px 6px 0 #000,0 0 30px #ff2a2a;white-space:nowrap}',
+    '.vt-ko b.long{font-size:clamp(40px,13vw,96px)}',
+    '.vt-nav{display:flex;align-items:center;gap:10px;margin:14px 0 0}',
+    '.vt-nav[hidden]{display:none}',
+    '.vt-step{flex:none;width:44px;height:44px;border:2px solid var(--bone);background:rgba(0,0,0,.4);color:var(--bone);font:inherit;font-size:16px;cursor:pointer;touch-action:manipulation}',
+    '.vt-step:disabled{opacity:.3;cursor:default}',
+    '.vt-strip{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none;flex:1;justify-content:center}',
+    '.vt-dot{display:block;width:26px;height:26px;border:2px solid rgba(241,227,200,.55);background:transparent;padding:0;cursor:pointer;touch-action:manipulation}',
+    '.vt-dot.v0{background:var(--p1);border-color:var(--p1)}',
+    '.vt-dot.v1{background:var(--p2);border-color:var(--p2)}',
+    '.vt-dot[aria-current="true"]{outline:2px solid #fff;outline-offset:2px}',
+    '.vt-status{min-height:1.5em;margin:12px 0 0;font-size:13px;color:var(--p2)}',
+    '.vt-grid{margin:18px 0 0;border:2px solid rgba(241,227,200,.3);padding:0 12px}',
+    '.vt-grid summary{cursor:pointer;padding:12px 0;font-weight:700;color:var(--bone)}',
+    '.vt-bracket{display:flex;gap:14px;overflow-x:auto;padding:4px 0 14px;-webkit-overflow-scrolling:touch}',
+    '.vt-col{flex:none;width:190px}',
+    '.vt-col h4{margin:0 0 8px;font-size:13px;color:var(--p2)}',
+    '.vt-pair{margin:0 0 8px;padding:4px 0 4px 8px;border-left:3px solid rgba(241,227,200,.35);font-size:12px;line-height:1.45}',
+    '.vt-pair span{display:flex;justify-content:space-between;gap:8px}',
+    '.vt-pair em{font-style:normal;color:var(--muted)}',
+    '.vt-pair .w{color:#fff;font-weight:700}',
+    '.vt-pair .l{opacity:.4;text-decoration:line-through}',
+    '.vt-pair.now{border-left-color:var(--p1)}',
+    '.vt-rule{margin:16px 0 0;font-size:12px;line-height:1.6;color:var(--muted)}',
+    '.vt-champ{display:none;padding:28px 8px 34px;text-align:center}',
+    '.vt-arena.done .vt-champ{display:block}',
+    '.vt-arena.done .vt-hud,.vt-arena.done .vt-ring{display:none}',
+    '.vt-champ small{display:block;font-size:14px;color:var(--p2);margin:0 0 14px}',
+    '.vt-champ strong{display:block;font-size:clamp(34px,10vw,72px);line-height:1.08;color:#fff;overflow-wrap:anywhere;text-shadow:4px 4px 0 #000,0 0 28px #ff4fb8;cursor:pointer}',
+    '.vt-champ p{margin:18px 0 0;font-size:13px;color:var(--muted)}',
+    '@media (min-width:640px){.vt-ring{grid-template-columns:1fr auto 1fr;align-items:center}.vt-fighter{min-height:190px}.vt-vs{font-size:40px}}',
+    '@media (hover:hover) and (pointer:fine){.vt-fighter:not(:disabled):hover{background:color-mix(in srgb,currentColor 14%,rgba(0,0,0,.42))}.vt-step:not(:disabled):hover,.vt-dot:hover{border-color:#fff}}'
+  ].join('\n');
+
+  function build() {
+    var style = document.createElement('style');
+    style.textContent = CSS;
+    document.head.appendChild(style);
+    var fighter = function (s) {
+      return '<button type="button" class="vt-fighter p' + (s + 1) + '" data-side="' + s + '"><i class="vt-flash"></i><span class="vt-name"></span><small class="vt-votes"></small></button>';
+    };
+    view.innerHTML =
+      '<header class="vt-top"><h2 class="vt-title" id="vtTitle">Новое название репа</h2><div class="vt-clock" id="vtClock"></div></header>' +
+      '<p class="vt-sub" id="vtSub">Загружаю бои…</p>' +
+      '<div class="vt-arena" id="vtArena">' +
+        '<div class="vt-hud"><div class="vt-hp p1"><i class="lag"></i><i class="cur"></i></div><b class="vt-pos" id="vtPos"></b><div class="vt-hp p2"><i class="lag"></i><i class="cur"></i></div></div>' +
+        '<div class="vt-ring">' + fighter(0) + '<div class="vt-vs" aria-hidden="true">VS</div>' + fighter(1) + '</div>' +
+        '<div class="vt-champ"><small>Новое название репа</small><strong id="vtChamp"></strong><p id="vtChampNote"></p></div>' +
+        '<div class="vt-fx" aria-hidden="true"></div>' +
+        '<div class="vt-ko" aria-hidden="true"><b></b></div>' +
+      '</div>' +
+      '<nav class="vt-nav" aria-label="Бои круга"><button type="button" class="vt-step" data-step="-1" aria-label="Предыдущий бой">&#9664;</button><ol class="vt-strip" id="vtStrip"></ol><button type="button" class="vt-step" data-step="1" aria-label="Следующий бой">&#9654;</button></nav>' +
+      '<p class="vt-status" id="vtStatus" role="status"></p>' +
+      '<details class="vt-grid" id="vtGrid"><summary>Вся сетка</summary><div class="vt-bracket" id="vtBracket"></div></details>' +
+      '<p class="vt-rule">Жми на название, за которое бьёшь. Голос можно поменять, пока круг не кончился. Каждая пара: кто набрал больше голосов, тот проходит дальше. При ничьей проходит название, которое дольше писали в форме.</p>';
+    var $ = function (s) { return view.querySelector(s); };
+    el = {
+      title: $('#vtTitle'), clock: $('#vtClock'), sub: $('#vtSub'), arena: $('#vtArena'), pos: $('#vtPos'),
+      ring: $('.vt-ring'), fighters: [$('.vt-fighter.p1'), $('.vt-fighter.p2')],
+      bars: [[$('.vt-hp.p1 .cur'), $('.vt-hp.p1 .lag')], [$('.vt-hp.p2 .cur'), $('.vt-hp.p2 .lag')]],
+      fx: $('.vt-fx'), ko: $('.vt-ko'), koText: $('.vt-ko b'), nav: $('.vt-nav'), strip: $('#vtStrip'),
+      steps: view.querySelectorAll('.vt-step'), status: $('#vtStatus'), grid: $('#vtGrid'), bracket: $('#vtBracket'),
+      champ: $('#vtChamp'), champNote: $('#vtChampNote')
+    };
+    el.fighters.forEach(function (f) { f.addEventListener('click', function () { vote(+f.dataset.side); }); });
+    el.steps.forEach(function (b) { b.addEventListener('click', function () { step(+b.dataset.step); }); });
+    el.strip.addEventListener('click', function (e) {
+      var d = e.target.closest('[data-i]');
+      if (d) go(+d.dataset.i, +d.dataset.i > cur ? 1 : -1);
+    });
+    el.grid.addEventListener('toggle', renderGrid);
+    el.champ.addEventListener('click', function () { confetti(40); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
+  }
+
+  function setFights() {
+    var r = arenaRound();
+    fights = [];
+    B.rounds[r].forEach(function (p, m) { if (p[0] >= 0 && p[1] >= 0) fights.push(m); });
+  }
+  function firstUnvoted(from) {
+    var r = arenaRound();
+    for (var k = 0; k < fights.length; k++) {
+      var i = (from + k) % fights.length;
+      if (mySide(r, fights[i]) === undefined) return i;
+    }
+    return -1;
+  }
+
+  function setBars(t, instant) {
+    [0, 1].forEach(function (s) {
+      var v = hp(t, s), bar = el.bars[s];
+      if (instant || !window.gsap) {
+        if (window.gsap) gsap.set(bar, { scaleX: v, overwrite: true });
+        else bar.forEach(function (b) { b.style.transform = 'scaleX(' + v + ')'; });
+        return;
+      }
+      gsap.to(bar[0], { scaleX: v, duration: 0.16, ease: 'power3.out', overwrite: true });
+      gsap.to(bar[1], { scaleX: v, duration: 0.5, delay: 0.35, ease: 'power2.inOut', overwrite: true });
+    });
+  }
+
+  function renderHead() {
+    if (round === 0) {
+      el.title.textContent = 'Скоро бой';
+      el.sub.textContent = 'Старт в ' + hhmm(snap.start) + ', победитель в ' + hhmm(snap.end) + '. Семь кругов, каждый около ' + Math.round((snap.end - snap.start) / ROUNDS / 60000) + ' минут. Пока можно посмотреть пары первого круга.';
+    } else if (isOpen()) {
+      el.title.textContent = STAGE[round];
+      el.sub.textContent = 'Круг ' + round + ' из ' + ROUNDS + ', закончится в ' + hhmm(boundary(round)) + '.';
+    } else {
+      el.title.textContent = 'Победитель';
+      el.sub.textContent = 'Голосование закончилось в ' + hhmm(snap.end) + '.';
+    }
+  }
+
+  function renderFight(instantBars) {
+    var r = arenaRound(), m = fights[cur], open = isOpen();
+    if (m === undefined) return;
+    var p = B.rounds[r][m], t = tallyOf(r, m), mine = mySide(r, m);
+    [0, 1].forEach(function (s) {
+      var f = el.fighters[s], name = NAMES[p[s]][0];
+      f.querySelector('.vt-name').textContent = name;
+      f.querySelector('.vt-votes').textContent = plural(t[s]) + (mine === s ? ', твой голос' : '');
+      f.classList.toggle('picked', mine === s);
+      f.disabled = !open;
+      f.setAttribute('aria-label', name + ', ' + plural(t[s]) + (mine === s ? ', твой голос' : '') + (open ? '. Голосовать' : ''));
+    });
+    el.pos.textContent = 'бой ' + (cur + 1) + ' из ' + fights.length;
+    setBars(t, instantBars);
+    renderStrip();
+  }
+
+  function renderStrip() {
+    var r = arenaRound(), html = '';
+    fights.forEach(function (m, i) {
+      var s = mySide(r, m);
+      html += '<li><button type="button" class="vt-dot' + (s === 0 ? ' v0' : s === 1 ? ' v1' : '') + '" data-i="' + i + '" aria-current="' + (i === cur) + '" aria-label="Бой ' + (i + 1) + (s === undefined ? '' : ', ты проголосовал') + '"></button></li>';
+    });
+    el.strip.innerHTML = html;
+    el.steps[0].disabled = fights.length < 2;
+    el.steps[1].disabled = fights.length < 2;
+  }
+
+  function renderGrid() {
+    if (!el.grid.open || !B) return;
+    var html = '';
+    for (var r = 1; r <= ROUNDS; r++) {
+      html += '<div class="vt-col"><h4>' + STAGE[r] + '</h4>';
+      B.rounds[r].forEach(function (p, m) {
+        if (p[1] === -1) return;
+        var w = B.rounds[r + 1][m >> 1][m & 1], t = B.tally[key(r, m)] || [0, 0];
+        html += '<div class="vt-pair' + (r === round ? ' now' : '') + '">' + [0, 1].map(function (s) {
+          var cls = w < 0 ? '' : w === p[s] ? 'w' : 'l';
+          return '<span class="' + cls + '"><b>' + (p[s] >= 0 ? esc(NAMES[p[s]][0]) : '—') + '</b><em>' + (r <= round && p[s] >= 0 ? t[s] : '') + '</em></span>';
+        }).join('') + '</div>';
+      });
+      html += '</div>';
+    }
+    el.bracket.innerHTML = html;
+  }
+
+  function renderAll(instantBars) {
+    renderHead();
+    var done = round > ROUNDS;
+    el.arena.classList.toggle('done', done);
+    el.nav.hidden = done;
+    if (!done) renderFight(instantBars);
+    renderGrid();
+  }
+
+  function go(i, dir) {
+    if (!fights.length) return;
+    clearTimeout(advanceTimer);
+    cur = (i + fights.length) % fights.length;
+    renderFight(true);
+    if (window.gsap && !reduce.matches) {
+      gsap.fromTo(el.ring, { x: 26 * (dir || 1), opacity: 0 }, { x: 0, opacity: 1, duration: 0.22, ease: 'power3.out', overwrite: true });
+    }
+  }
+  function step(dir) { go(cur + dir, dir); }
+  function scheduleAdvance() {
+    clearTimeout(advanceTimer);
+    var next = firstUnvoted(cur + 1);
+    if (next < 0 || next === cur) return;
+    advanceTimer = setTimeout(function () { go(next, 1); }, 650);
+  }
+
+  function spawnDamage(def, strong) {
+    var box = el.fx.getBoundingClientRect(), d = def.getBoundingClientRect(), n = document.createElement('b');
+    n.className = 'vt-dmg' + (strong ? ' big' : '');
+    n.textContent = DAMAGE[(Math.random() * DAMAGE.length) | 0];
+    n.style.left = d.left - box.left + d.width * (0.2 + Math.random() * 0.6) + 'px';
+    n.style.top = d.top - box.top + d.height * (0.15 + Math.random() * 0.3) + 'px';
+    el.fx.appendChild(n);
+    var gone = function () { n.remove(); };
+    if (reduce.matches) {
+      gsap.fromTo(n, { xPercent: -50, opacity: 1 }, { opacity: 0, duration: 0.6, delay: 0.3, ease: 'power1.out', onComplete: gone });
+      return;
+    }
+    gsap.timeline({ onComplete: gone })
+      .fromTo(n, { xPercent: -50, scale: 0.6, opacity: 0, rotation: gsap.utils.random(-14, 14) }, { scale: strong ? 1.2 : 1, opacity: 1, duration: 0.12, ease: 'back.out(3)' })
+      .to(n, { y: -70, opacity: 0, duration: 0.7, ease: 'power2.out' }, 0.2);
+  }
+
+  function hit(attacker, strong) {
+    if (!window.gsap || !el.fighters) return;
+    var att = el.fighters[attacker], def = el.fighters[1 - attacker];
+    spawnDamage(def, strong);
+    if (reduce.matches) return;
+    var a = att.getBoundingClientRect(), d = def.getBoundingClientRect();
+    var dx = d.left + d.width / 2 - (a.left + a.width / 2), dy = d.top + d.height / 2 - (a.top + a.height / 2);
+    var len = Math.hypot(dx, dy) || 1, k = strong ? 22 : 12;
+    gsap.fromTo(att, { x: 0, y: 0 }, { x: (dx / len) * k, y: (dy / len) * k, duration: 0.08, ease: 'power2.out', yoyo: true, repeat: 1, overwrite: 'auto' });
+    gsap.fromTo(def, { x: 0, rotation: 0 }, { x: strong ? 12 : 7, rotation: (attacker ? -1 : 1) * (strong ? 3 : 1.5), duration: 0.42, ease: 'vtShake', overwrite: 'auto' });
+    gsap.fromTo(def.querySelector('.vt-flash'), { opacity: strong ? 0.85 : 0.45 }, { opacity: 0, duration: 0.24, ease: 'power2.out', overwrite: true });
+    if (strong) gsap.fromTo(el.arena, { y: 0 }, { y: 5, duration: 0.3, ease: 'vtShake', overwrite: 'auto' });
+  }
+
+  function send(r, m, side, retried) {
+    var hello = token ? Promise.resolve() : fetch(API + '/hello', { method: 'POST' }).then(function (res) {
+      if (res.status === 429) throw new Error('С этого интернета уже голосует слишком много людей. Попробуй с мобильного интернета.');
+      if (!res.ok) throw new Error('Сервер голосования не ответил. Тапни ещё раз.');
+      return res.json().then(function (j) { token = j.token; localStorage.setItem(TOKEN_KEY, token); });
+    });
+    return hello.then(function () {
+      return fetch(API + '/vote', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+        body: JSON.stringify({ round: r, match: m, side: side })
+      });
+    }).then(function (res) {
+      if (res.status === 401 && !retried) {
+        token = null;
+        localStorage.removeItem(TOKEN_KEY);
+        return send(r, m, side, true);
+      }
+      if (res.status === 409) throw new Error('Этот круг уже закончился, голос не засчитан.');
+      if (!res.ok) throw new Error('Голос не засчитан. Тапни ещё раз.');
+    });
+  }
+
+  function vote(side) {
+    if (!isOpen() || !fights.length || cinematic) return;
+    var r = round, m = fights[cur], k = key(r, m), prev = mySide(r, m), t = tallyOf(r, m);
+    if (prev === side) {
+      hit(side, false);
+      scheduleAdvance();
+      return;
+    }
+    if (prev === 0 || prev === 1) t[prev]--;
+    t[side]++;
+    seen[k] = t.slice();
+    pending[k] = side;
+    inflight++;
+    status('');
+    hit(side, true);
+    renderFight(false);
+    scheduleAdvance();
+    send(r, m, side).then(function () {
+      B.mine[k] = side;
+    }, function (err) {
+      t[side]--;
+      if (prev === 0 || prev === 1) t[prev]++;
+      seen[k] = t.slice();
+      clearTimeout(advanceTimer);
+      status(err.message || 'Голос не засчитан. Тапни ещё раз.');
+    }).then(function () {
+      delete pending[k];
+      inflight--;
+      if (fights[cur] === m && round === r) renderFight(false);
+      else renderStrip();
+    });
+  }
+
+  function incomingHits() {
+    if (!isOpen() || cinematic || !fights.length) return;
+    var m = fights[cur], before = seen[key(round, m)] || [0, 0], now = tallyOf(round, m);
+    for (var i = 0; i < Math.min(now[0] - before[0], 3); i++) setTimeout(hit, i * 150, 0, false);
+    for (var j = 0; j < Math.min(now[1] - before[1], 3); j++) setTimeout(hit, 75 + j * 150, 1, false);
+  }
+  function rememberSeen() {
+    seen = {};
+    Object.keys(B.tally).forEach(function (k) { seen[k] = B.tally[k].slice(); });
+  }
+
+  function slam(text) {
+    el.koText.textContent = text;
+    el.koText.classList.toggle('long', text.length > 5);
+    var split = SplitText.create(el.koText, { type: 'chars' });
+    var tl = gsap.timeline({ onComplete: function () { split.revert(); } });
+    tl.set(el.ko, { autoAlpha: 1 });
+    if (reduce.matches) tl.from(el.koText, { opacity: 0, duration: 0.3 });
+    else tl.from(split.chars, { scale: 3, opacity: 0, rotation: function () { return gsap.utils.random(-30, 30); }, duration: 0.35, ease: 'power4.out', stagger: 0.08 });
+    tl.to(el.ko, { autoAlpha: 0, duration: 0.25, ease: 'power1.out' }, '+=0.7');
+    return tl;
+  }
+
+  function knockout(prevRound, m, then) {
+    var p = B.rounds[prevRound][m], winner = B.rounds[prevRound + 1][m >> 1][m & 1];
+    var loser = winner === p[0] ? 1 : 0;
+    cinematic = true;
+    setBars(tallyOf(prevRound, m), false);
+    var tl = gsap.timeline({ onComplete: function () { cinematic = false; then(); } });
+    if (!reduce.matches) {
+      var rnd = gsap.utils.random;
+      tl.to(el.bars[loser], { scaleX: 0, duration: 0.35, ease: 'power2.out' }, 0)
+        .fromTo(el.arena, { x: 0 }, { x: 10, duration: 0.5, ease: 'vtShake' }, 0.15);
+      SplitText.create(el.fighters[loser].querySelector('.vt-name'), { type: 'chars' }).chars.forEach(function (c) {
+        tl.to(c, { duration: 1.5, physics2D: { velocity: rnd(320, 760), angle: rnd(205, 335), gravity: 1300 }, rotation: rnd(-540, 540), opacity: 0, ease: 'none' }, 0.2);
+      });
+    }
+    tl.add(slam('K.O.'), 0.1).to({}, { duration: 0.3 });
+  }
+
+  function confetti(count) {
+    if (!window.gsap || reduce.matches) return;
+    for (var i = 0; i < count; i++) {
+      var bit = document.createElement('i');
+      bit.className = 'vt-bit';
+      bit.style.background = CONFETTI[i % CONFETTI.length];
+      el.fx.appendChild(bit);
+      gsap.to(bit, {
+        duration: gsap.utils.random(2.2, 3.4),
+        physics2D: { velocity: gsap.utils.random(380, 900), angle: gsap.utils.random(200, 340), gravity: 700 },
+        rotation: gsap.utils.random(-720, 720),
+        scaleX: gsap.utils.random(0.4, 1.2),
+        opacity: 0,
+        ease: 'power1.in',
+        onComplete: bit.remove.bind(bit)
+      });
+    }
+  }
+
+  function champion(animate) {
+    var w = B.rounds[ROUNDS + 1][0][0], t = tallyOf(ROUNDS, 0), ws = B.rounds[ROUNDS][0][0] === w ? 0 : 1;
+    el.champ.textContent = NAMES[w][0];
+    el.champNote.textContent = 'В финале ' + t[ws] + ':' + t[1 - ws] + '. Жми на название, чтобы отпраздновать ещё раз.';
+    if (!animate || reduce.matches) return;
+    var split = SplitText.create(el.champ, { type: 'chars' });
+    gsap.timeline({ onComplete: function () { split.revert(); } })
+      .add(slam('FATALITY'), 0)
+      .from(split.chars, { y: -140, opacity: 0, rotation: function () { return gsap.utils.random(-40, 40); }, duration: 0.9, ease: 'bounce.out', stagger: 0.05 }, 0.9)
+      .call(confetti, [90], 1.4);
+  }
+
+  function enterRound(prevRound) {
+    setFights();
+    cur = Math.max(0, firstUnvoted(0));
+    renderAll(true);
+    rememberSeen();
+    if (round > ROUNDS) {
+      champion(true);
+      return;
+    }
+    if (!reduce.matches) gsap.fromTo(el.ring, { scale: 0.94, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.3, ease: 'power3.out' });
+    if (prevRound === 0 && isOpen()) slam('FIGHT!');
+  }
+
+  function apply(s) {
+    offset = s.now - Date.now();
+    if (inflight || cinematic) return;
+    var first = !snap, prevRound = round, viewing = fights[cur];
+    snap = s;
+    B = bracket(s);
+    round = roundAt(s.now);
+    if (first) {
+      setFights();
+      cur = Math.max(0, firstUnvoted(0));
+      renderAll(true);
+      rememberSeen();
+      if (round > ROUNDS) champion(true);
+      return;
+    }
+    if (round === prevRound) {
+      incomingHits();
+      renderAll(false);
+      rememberSeen();
+      return;
+    }
+    clearTimeout(advanceTimer);
+    if (prevRound >= 1 && prevRound <= ROUNDS && viewing !== undefined && !view.hidden) knockout(prevRound, viewing, function () { enterRound(prevRound); });
+    else enterRound(prevRound);
+  }
+
+  function poll() {
+    if (fetching) return;
+    clearTimeout(pollTimer);
+    if (view.hidden) return;
+    if (document.hidden) {
+      pollTimer = setTimeout(poll, POLL_MS);
+      return;
+    }
+    fetching = true;
+    fetch(API + '/state', { headers: token ? { authorization: 'Bearer ' + token } : {}, cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (s) {
+        apply(s);
+        if (el.status.dataset.offline) { status(''); delete el.status.dataset.offline; }
+      })
+      .catch(function () {
+        el.status.dataset.offline = '1';
+        status('Нет связи с сервером голосования, переподключаюсь…');
+      })
+      .then(function () {
+        fetching = false;
+        if (!view.hidden) pollTimer = setTimeout(poll, POLL_MS);
+      });
+  }
+
+  function tick() {
+    if (view.hidden || !snap) return;
+    var now = Date.now() + offset;
+    var target = round === 0 ? snap.start : isOpen() ? boundary(round) : 0;
+    el.clock.textContent = target ? clock(target - now) : '';
+    if (target && now >= target && !inflight && !cinematic) poll();
+  }
+
+  function start() {
+    if (!started) {
+      started = true;
+      build();
+      loadGsap().catch(function () { status('Анимации не загрузились, но голосовать можно.'); }).then(poll);
+    } else {
+      poll();
+    }
+    clearInterval(clockTimer);
+    clockTimer = setInterval(tick, 250);
+  }
+
+  addEventListener('view:open', function (e) { if (e.detail === 'voteView') start(); });
+  if (location.hash === '#vote') {
+    var btn = document.querySelector('[data-view="voteView"]');
+    if (btn) btn.click();
+    view.scrollIntoView();
+  }
+})();

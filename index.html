@@ -222,6 +222,7 @@ body{overflow-x:clip}
 /* Меню разделов, фото, вход админов */
 .menu{position:relative;z-index:1;max-width:980px;margin:0 auto;padding:60px 20px 20px}
 .menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.menu-vote{grid-column:1/-1}
 .menu-btn{display:flex;align-items:center;gap:16px;text-align:left;padding:18px;border-radius:12px;border:1px solid rgba(241,227,200,.12);background:rgba(0,0,0,.38);color:var(--bone);font:inherit;cursor:pointer;transition:border-color .2s,box-shadow .2s,transform .2s}
 .menu-btn img{width:72px;height:72px;flex:none;object-fit:cover;border-radius:10px;border:2px solid rgba(241,227,200,.3)}
 .menu-btn b{display:block;font:700 1.7rem Georgia,serif}
@@ -288,6 +289,7 @@ body{overflow-x:clip}
 
 <section class="menu" id="menu" aria-label="Разделы сайта">
   <div class="menu-grid">
+    <button type="button" class="menu-btn menu-vote" data-view="voteView" aria-controls="voteView" aria-expanded="false"><img src="img/ubil_troih.webp" alt=""><span><b>Новое название репа</b><small>Бои один на один до победителя, голосуют все</small></span></button>
     <button type="button" class="menu-btn" data-view="heroesView" aria-controls="heroesView" aria-expanded="false"><img src="img/beastmaster.webp" alt=""><span><b>Герои</b><small>Способности и изменения патчей</small></span></button>
     <button type="button" class="menu-btn" data-view="photosView" aria-controls="photosView" aria-expanded="false"><img src="avatar.webp" alt=""><span><b>Фото</b><small>Галерея, которую пополняют админы</small></span></button>
   </div>
@@ -1972,6 +1974,8 @@ body{overflow-x:clip}
 
 </div>
 
+<section class="view" id="voteView" aria-label="Голосование за название" hidden></section>
+
 <section class="view" id="photosView" aria-label="Фото" hidden>
   <div class="ph-head">
     <h3 class="sec">Фото</h3>
@@ -2475,6 +2479,7 @@ body{overflow-x:clip}
 })();
 </script>
 <script src="js/photos.js" defer></script>
+<script src="js/vote.js?v=2" defer></script>
 <script src="js/music.js?v=1" defer></script>
 </body>
 </html>
