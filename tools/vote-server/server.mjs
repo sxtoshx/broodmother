@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
-import { createHmac, createPublicKey, timingSafeEqual, verify } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { telegramVerifier, TELEGRAM_JWKS_URL } from '../telegram-login.mjs';
 
 const env = process.env;
 const PORT = Number(env.PORT) || 8080;
@@ -12,8 +13,7 @@ const BOT_TOKEN = env.BOT_TOKEN || '';
 const CHANNEL_ID = (env.CHANNEL_ID || '').trim();
 const SITE_URL = env.SITE_URL || 'https://broodmother.ru/#vote';
 const TG_API = env.TG_API || 'https://api.telegram.org';
-const ISSUER = 'https://oauth.telegram.org';
-const JWKS_URL = env.JWKS_URL || `${ISSUER}/.well-known/jwks.json`;
+const JWKS_URL = env.JWKS_URL || TELEGRAM_JWKS_URL;
 const SESSION_GRACE = 3600000;
 const MEMBER_TTL = 60000;
 const MEMBER_STATUSES = ['creator', 'administrator', 'member'];
@@ -55,36 +55,10 @@ const matchesIn = (round) => 1 << (ROUNDS - round);
 const BOT_ID = BOT_TOKEN.split(':')[0];
 const voterKey = (userId) => createHmac('sha256', BOT_TOKEN).update(`voter:${userId}`).digest('hex');
 
-let jwks = { keys: new Map(), at: 0 };
-const signingKey = async (kid) => {
-  if (!jwks.keys.has(kid) && Date.now() - jwks.at > 60000) {
-    const r = await fetch(JWKS_URL, { signal: AbortSignal.timeout(10000) }).then((res) => res.json());
-    jwks = {
-      keys: new Map(r.keys.filter((k) => k.kty === 'RSA').map((k) => [k.kid, createPublicKey({ key: k, format: 'jwk' })])),
-      at: Date.now(),
-    };
-  }
-  return jwks.keys.get(kid);
-};
-
-const decodePart = (part) => JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
-const verifyIdToken = async (token) => {
-  const [head, body, sig] = String(token || '').split('.');
-  if (!sig) return null;
-  let header, claims;
-  try {
-    header = decodePart(head);
-    claims = decodePart(body);
-  } catch {
-    return null;
-  }
-  if (header.alg !== 'RS256') return null;
-  const key = await signingKey(header.kid);
-  if (!key || !verify('sha256', Buffer.from(`${head}.${body}`), key, Buffer.from(sig, 'base64url'))) return null;
-  if (claims.iss !== ISSUER || ![].concat(claims.aud).map(String).includes(BOT_ID)) return null;
-  if (!(claims.exp * 1000 > Date.now()) || !Number.isSafeInteger(claims.id)) return null;
-  return claims;
-};
+const verifyIdToken = telegramVerifier({
+  botId: BOT_ID,
+  jwks: () => fetch(JWKS_URL, { signal: AbortSignal.timeout(10000) }).then((r) => r.json()),
+});
 
 const sessionSig = (id, exp) => createHmac('sha256', BOT_TOKEN).update(`session:${id}.${exp}`).digest('base64url');
 const issueSession = (id) => {
@@ -204,7 +178,8 @@ const readJson = (req, limit = 512) =>
 const routes = {
   'POST /api/login': async (req, res) => {
     const body = await readJson(req, 8192);
-    const claims = await verifyIdToken(body?.id_token).catch(() => null);
+    const claims = await verifyIdToken(body?.id_token).catch(() => 'telegram_down');
+    if (claims === 'telegram_down') return send(res, 503, { error: 'telegram_down' });
     if (!claims) return send(res, 401, { error: 'bad_auth' });
     send(res, 200, { session: issueSession(claims.id), name: claims.name || claims.preferred_username || '' });
   },
