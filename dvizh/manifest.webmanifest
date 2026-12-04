@@ -1,0 +1,11 @@
+{
+  "name": "ДВИЖ — Добрянка",
+  "short_name": "ДВИЖ",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#151518",
+  "theme_color": "#151518",
+  "icons": [{ "src": "../favicon.png", "sizes": "64x64", "type": "image/png" }]
+}

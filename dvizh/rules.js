@@ -1,0 +1,217 @@
+export const VERSION = 2;
+
+export const DAY = 86400000;
+const PERM = 5 * 3600000;
+const FIRST_MONDAY = 4;
+
+export const dayOf = (t) => Math.floor((t + PERM) / DAY);
+export const weekOf = (t) => Math.floor((dayOf(t) - FIRST_MONDAY) / 7);
+export const dayStart = (day) => day * DAY - PERM;
+export const weekStart = (week) => dayStart(week * 7 + FIRST_MONDAY);
+
+export const levelOf = (xp) => Math.floor(Math.sqrt(Math.max(0, xp) / 40)) + 1;
+export const xpFor = (level) => 40 * (level - 1) ** 2;
+
+export const ENERGY_MS = 12 * 60000;
+export const energyCap = (level) => Math.min(60, 30 + 2 * (level - 1));
+export const energyNow = (stored, at, cap, now) =>
+  stored >= cap ? stored : Math.min(cap, stored + Math.max(0, now - at) / ENERGY_MS);
+
+export const NAME = /^[\p{L}\p{N}_\- ]{2,16}$/u;
+export const cleanName = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+
+export const DISTRICTS = [
+  {
+    id: 'center', name: 'Центр', reps: 4, gold: 300, auth: 15,
+    tasks: [
+      { id: 'seeds', name: 'Толкнуть семки у «Янтаря»', icon: 'amber', energy: 1, gold: [6, 14], auth: 1 },
+      { id: 'polo', name: 'Помыть Поло Азиза', icon: 'license', energy: 2, gold: [14, 26], auth: 2 },
+      { id: 'bottles', name: 'Сдать бутылки за «Дружбой»', icon: 'bottle', energy: 2, gold: [12, 30], auth: 2 },
+      { id: 'shuher', name: 'Постоять на шухере у ларька', icon: 'hourglass', energy: 3, gold: [20, 40], auth: 3 },
+      { id: 'ozon', name: 'Перепутать посылки на ПВЗ Ozon', icon: 'ozon', energy: 3, gold: [24, 44], auth: 3 },
+    ],
+  },
+  {
+    id: 'kama', name: 'Набережная Камы', reps: 6, gold: 900, auth: 40,
+    tasks: [
+      { id: 'som', name: 'Поймать сома в Каме', icon: 'pin', energy: 3, gold: [30, 60], auth: 4 },
+      { id: 'shawarma', name: 'Крутить шаурму в «Шаурме 24»', icon: 'shawarma', energy: 4, gold: [45, 80], auth: 5 },
+      { id: 'palych', name: 'Перебить номера у Палыча', icon: 'tire', energy: 4, gold: [50, 90], auth: 5 },
+      { id: 'wb', name: 'Крышевать ПВЗ Wildberries', icon: 'wb', energy: 5, gold: [60, 110], auth: 7 },
+      { id: 'gres', name: 'Отжать медь на ГРЭС', icon: 'gres', energy: 5, gold: [70, 120], auth: 7 },
+    ],
+  },
+  {
+    id: 'triada', name: 'Территория Триады', reps: 8, gold: 3000, auth: 120,
+    tasks: [
+      { id: 'parcel', name: 'Отвезти посылку Триады', icon: 'chest', energy: 5, gold: [90, 150], auth: 9 },
+      { id: 'uchastkovy', name: 'Развести участкового', icon: 'mvd', energy: 6, gold: [110, 180], auth: 11 },
+      { id: 'crypto', name: 'Подмять казино «Крипта»', icon: 'cards', energy: 6, gold: [120, 200], auth: 12 },
+      { id: 'bridge', name: 'Устроить гонку на мосту', icon: 'race', energy: 7, gold: [140, 240], auth: 14 },
+      { id: 'statue', name: 'Помолиться на статую создателю', icon: 'statue', energy: 8, gold: [160, 280], auth: 17 },
+    ],
+  },
+];
+
+export const TASKS = Object.fromEntries(DISTRICTS.flatMap((d) => d.tasks.map((t) => [t.id, { ...t, district: d.id, reps: d.reps }])));
+
+export const districtDone = (d, mastery) => d.tasks.every((t) => (mastery[t.id] || 0) >= d.reps);
+export const openDistricts = (mastery) => {
+  const open = [];
+  for (const d of DISTRICTS) {
+    open.push(d.id);
+    if (!districtDone(d, mastery)) break;
+  }
+  return open;
+};
+
+export const ITEMS = [
+  { id: 'bahily', name: 'Бахилы из ЦРБ', icon: 'cross', def: 1, price: 15, level: 1, note: 'ЦРБ уважает' },
+  { id: 'shiv', name: 'Заточка из ложки', icon: 'target', atk: 2, price: 150, level: 1, note: 'столовая школы №2 недосчиталась' },
+  { id: 'olimpiyka', name: 'Олимпийка с рынка', icon: 'star', def: 3, price: 300, level: 1, note: 'три полоски, как у взрослых' },
+  { id: 'kastet', name: 'Кастет', icon: 'skull', atk: 4, price: 450, level: 2, note: 'с гравировкой «Добрянка»' },
+  { id: 'puhovik', name: 'Пуховик до пяток', icon: 'snow', def: 5, price: 800, level: 2, note: 'в нём не страшно даже на ГРЭС' },
+  { id: 'bita', name: 'Бита «Триада»', icon: 'flag', atk: 7, price: 1100, level: 3, note: 'бейсбол в Добрянке никто не видел' },
+  { id: 'ksiva', name: 'Ксива помощника участкового', icon: 'passport', def: 8, price: 1800, level: 4, note: 'печать кривая, но настоящая' },
+  { id: 'obrez', name: 'Обрез', icon: 'gun', atk: 11, price: 2600, level: 5, note: 'из «Охоты и рыбалки», без вопросов' },
+  { id: 'bronik', name: 'Бронежилет МВД', icon: 'mvd', def: 12, price: 4200, level: 6, note: 'на спине написано «НЕ СТРЕЛЯТЬ»' },
+  { id: 'travmat', name: 'Травмат', icon: 'bolt', atk: 16, price: 5500, level: 7, note: 'стреляет резинкой, бьёт по самолюбию' },
+  { id: 'krysha', name: 'Крыша Триады', icon: 'crown', def: 20, price: 9000, level: 9, note: 'тебя трогать себе дороже' },
+  { id: 'kalash', name: 'Калаш', icon: 'gun', atk: 24, price: 12000, level: 10, note: 'дедовский, с картошкой в прикладе' },
+];
+export const ITEM = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
+
+export const DRINK = { id: 'drink', name: 'Энергетик «Триада»', icon: 'bolt', energy: 15, price: 228, perDay: 2, note: 'сердце стучит как саб в девятке' };
+
+export const statsOf = (items) => items.reduce((s, id) => ({ atk: s.atk + (ITEM[id]?.atk || 0), def: s.def + (ITEM[id]?.def || 0) }), { atk: 0, def: 0 });
+export const atkMult = (atk) => 1 + atk / 40;
+
+export const BOSSES = [
+  { name: 'Участковый Петрович', icon: 'mvd', line: 'Документики предъявляем' },
+  { name: 'Азиз на Гранте', icon: 'license', line: 'Права купил? Сдавай заново' },
+  { name: 'Сом-мутант из Камы', icon: 'pin', line: 'Вырос на стоках ГРЭС' },
+  { name: 'Метеорит Беписа', icon: 'meteor', line: 'Прилетел за своим' },
+  { name: 'Главврач ЦРБ', icon: 'cross', line: 'Бахилы надел?' },
+  { name: 'Вахтёрша «Дружбы»', icon: 'kb', line: 'После одиннадцати не пускаем' },
+];
+export const bossOf = (week) => BOSSES[((week % BOSSES.length) + BOSSES.length) % BOSSES.length];
+export const bossHp = (players) => 2000 * Math.max(3, players);
+
+export const bonusFor = (streak) => {
+  const s = Math.min(streak, 7);
+  return { gold: 50 * s, auth: s, energy: 10 };
+};
+
+export const COST = { raid: 5, boss: 8, daily: 0, revenge: 0 };
+export const RAID_PER_PAIR_PER_DAY = 1;
+export const PROTECT_MS = 3600000;
+export const REVENGE_MS = DAY;
+
+export const raidDiff = (targetLevel) => Math.min(0.8, 0.2 + (targetLevel - 1) * 0.04);
+export const DAILY_DIFF = 0.5;
+export const defenderHp = (def, level) => 120 + def * 5 + (level - 1) * 10;
+
+export const raidLoot = (victim, revenge) => {
+  const k = revenge ? 1.5 : 1;
+  return {
+    gold: Math.floor(Math.min(victim.gold * 0.1, 100 + 50 * victim.level) * k),
+    auth: Math.min(Math.floor((10 + 2 * victim.level) * k), Math.max(0, victim.week)),
+  };
+};
+export const defendedAuth = (attacker) => Math.min(3, Math.max(0, attacker.week));
+
+export const dailyReward = (skill) => ({ gold: Math.floor(skill / 2), auth: Math.floor(skill / 6) });
+export const bossHitReward = (damage) => ({ gold: Math.floor(damage / 4), auth: 0 });
+export const bossKillReward = (share) => ({ gold: Math.floor(share * 4000), auth: Math.floor(share * 300) });
+
+export const FIGHT = { ms: 12000, lead: 900, window: 150, perfect: 45, good: 95, fall: 1100, maxTaps: 240, minGap: 220 };
+export const GRADE = { perfect: 10, good: 6, ok: 3 };
+export const WILD_PENALTY = 2;
+export const comboMult = (combo) => 1 + Math.min(combo, 20) * 0.05;
+
+export function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function beats(seed, diff) {
+  const r = rng(seed);
+  const out = [];
+  let t = FIGHT.lead;
+  while (t <= FIGHT.ms - 300) {
+    out.push({ t, lane: r() < 0.5 ? 0 : 1 });
+    const p = t / FIGHT.ms;
+    const gap = (620 - 260 * p) * (1 - 0.45 * diff) * (0.8 + 0.4 * r());
+    t += Math.max(FIGHT.minGap, Math.round(gap));
+  }
+  return out;
+}
+
+export function createJudge(list) {
+  const hit = new Uint8Array(list.length);
+  const n = { perfect: 0, good: 0, ok: 0, miss: 0, wild: 0 };
+  let next = 0, combo = 0, maxCombo = 0, score = 0, offset = 0;
+  const expire = (t) => {
+    const gone = [];
+    while (next < list.length && list[next].t + FIGHT.window < t) {
+      if (!hit[next]) { n.miss++; combo = 0; gone.push(next); }
+      next++;
+    }
+    return gone;
+  };
+  return {
+    expire,
+    live: () => Math.round(score),
+    tap(t, lane) {
+      const missed = expire(t);
+      for (let j = next; j < list.length && list[j].t - FIGHT.window <= t; j++) {
+        const dt = Math.abs(t - list[j].t);
+        if (hit[j] || list[j].lane !== lane || dt > FIGHT.window) continue;
+        const grade = dt <= FIGHT.perfect ? 'perfect' : dt <= FIGHT.good ? 'good' : 'ok';
+        hit[j] = 1;
+        n[grade]++;
+        offset += dt;
+        combo++;
+        maxCombo = Math.max(maxCombo, combo);
+        const gained = GRADE[grade] * comboMult(combo);
+        score += gained;
+        return { grade, beat: j, combo, gained, missed };
+      }
+      n.wild++;
+      combo = 0;
+      score = Math.max(0, score - WILD_PENALTY);
+      return { grade: 'wild', beat: -1, combo, gained: 0, missed };
+    },
+    result() {
+      expire(Infinity);
+      const hits = n.perfect + n.good + n.ok;
+      return { skill: Math.round(score), ...n, maxCombo, beats: list.length, offset: hits ? Math.round((offset / hits) * 10) / 10 : 0 };
+    },
+  };
+}
+
+export const tooClean = (r) => r.perfect + r.good + r.ok >= 10 && r.offset < 4;
+
+export function validTaps(taps) {
+  if (!Array.isArray(taps) || taps.length > FIGHT.maxTaps) return false;
+  let last = -1;
+  for (const tap of taps) {
+    if (!Array.isArray(tap) || tap.length !== 2) return false;
+    const [t, lane] = tap;
+    if (!Number.isInteger(t) || t < last || t < 0 || t > FIGHT.ms + 1000 || (lane !== 0 && lane !== 1)) return false;
+    last = t;
+  }
+  return true;
+}
+
+export function judge(seed, diff, taps) {
+  const j = createJudge(beats(seed, diff));
+  for (const [t, lane] of taps) j.tap(t, lane);
+  return j.result();
+}

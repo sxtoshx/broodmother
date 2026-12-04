@@ -223,7 +223,8 @@ body{overflow-x:clip}
 /* Меню разделов, фото, вход админов */
 .menu{position:relative;z-index:1;max-width:980px;margin:0 auto;padding:60px 20px 20px}
 .menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.menu-vote{grid-column:1/-1}
+.menu-vote,.menu-dvizh{grid-column:1/-1}
+a.menu-btn{text-decoration:none}
 .odin{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:12px;z-index:62;display:flex;align-items:center;gap:10px}
 .odin-title,.order-head,.order-sign,.odin-print{display:none}
 .odin-btn{padding:6px 9px;border:1px solid #b38f00;border-radius:3px;background:#ffd84a;color:#c4001a;font:700 14px/1 Arial,sans-serif;cursor:pointer}
@@ -372,6 +373,7 @@ html.serious #voteView .vt-pair .w{color:#111}
 <section class="menu" id="menu" aria-label="Разделы сайта">
   <div class="menu-grid">
     <button type="button" class="menu-btn menu-vote" data-view="voteView" aria-controls="voteView" aria-expanded="false"><img src="img/ubil_troih.webp" alt=""><span><b>Новое название репа</b><small>Бои один на один до победителя, голосуют все</small></span></button>
+    <a class="menu-btn menu-dvizh" href="dvizh/"><img src="img/item_brick.webp" alt=""><span><b>ДВИЖ</b><small>Игра на каждый день: движухи, махачи с кентами, босс недели. Кто смотрящий?</small></span></a>
     <button type="button" class="menu-btn" data-view="heroesView" aria-controls="heroesView" aria-expanded="false"><img src="img/beastmaster.webp" alt=""><span><b>Герои</b><small>Способности и изменения патчей</small></span></button>
     <button type="button" class="menu-btn" data-view="photosView" aria-controls="photosView" aria-expanded="false"><img src="avatar.webp" alt=""><span><b>Фото</b><small>Галерея, которую пополняют админы</small></span></button>
   </div>
@@ -2546,7 +2548,7 @@ html.serious #voteView .vt-pair .w{color:#111}
   var LOUD=['win95','neon','brutal','chrome','comic','pixel','bsod','vapor','caution','gold'];
   window.loudBtn=function(el){if(!document.documentElement.classList.contains('serious'))el.classList.add('loud-'+LOUD[Math.floor(Math.random()*LOUD.length)])};
   [].forEach.call(document.querySelectorAll('.menu-btn,#photosView .ui-btn,#loginForm .ui-btn'),window.loudBtn);
-  var btns=[].slice.call(document.querySelectorAll('.menu-btn')),menu=document.getElementById('menu');
+  var btns=[].slice.call(document.querySelectorAll('.menu-btn[data-view]')),menu=document.getElementById('menu');
   btns.forEach(function(b){
     b.addEventListener('click',function(){
       var id=b.dataset.view,view=document.getElementById(id),opening=view.hidden;

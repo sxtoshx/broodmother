@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#151518">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ДВИЖ">
+<title>ДВИЖ — Добрянка</title>
+<meta name="description" content="Поднимай авторитет в Добрянке: движухи, махачи с кентами, босс недели и рейтинг.">
+<meta property="og:title" content="ДВИЖ — Добрянка">
+<meta property="og:description" content="Движухи, махачи с кентами, босс недели. Кто смотрящий на районе?">
+<meta property="og:image" content="https://broodmother.ru/avatar.png">
+<link rel="icon" href="../favicon.png">
+<link rel="apple-touch-icon" href="../favicon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="../fonts/monocraft-regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/monocraft-bold.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Monocraft;src:url(../fonts/monocraft-regular.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Monocraft;src:url(../fonts/monocraft-bold.woff2) format("woff2");font-weight:700;font-display:swap}
+:root{--bg:#151518;--card:#232329;--card2:#2c2c34;--line:#000;--text:#f2f2f5;--muted:#9a9aa6;--pink:#ff4fb8;--gold:#ffd23f;--green:#39d353;--red:#ff4a4a;--blue:#4aa3ff;--safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.35 Monocraft,ui-monospace,monospace;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+body{min-height:100dvh}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+button:disabled{cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#app{max-width:520px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
+.gi{display:inline-block;width:1.2em;height:1.2em;vertical-align:-.25em;background:url(../img/gta-icons.png) 0 0/var(--icons,5200%) 100% no-repeat;image-rendering:pixelated;flex:none}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(8px + var(--safe-t)) 12px 8px;border-bottom:3px solid var(--line)}
+.top-row{display:flex;align-items:center;gap:8px}
+.who{font-weight:700;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lvl{color:var(--gold)}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;background:var(--card);border:3px solid var(--line);box-shadow:3px 3px 0 var(--line);white-space:nowrap}
+.odin{padding:2px 8px;background:#fbe28b;color:#333;border:3px solid var(--line);font-weight:700;box-shadow:3px 3px 0 var(--line)}
+.stats{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.energy{flex:1;min-width:150px;position:relative;height:28px;background:#000;border:3px solid var(--line);box-shadow:3px 3px 0 var(--line)}
+.energy>i{position:absolute;inset:0 auto 0 0;background:var(--blue)}
+.energy span{position:relative;display:flex;align-items:center;gap:4px;height:100%;padding:0 6px;font-size:13px;white-space:nowrap}
+.energy small{margin-left:auto;color:#d8e8ff}
+main{flex:1;padding:12px 12px calc(86px + var(--safe-b))}
+body.coached main{padding-bottom:calc(190px + var(--safe-b))}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;justify-content:center;background:var(--bg);border-top:3px solid var(--line);padding:0 0 var(--safe-b)}
+.tabs-in{display:flex;width:100%;max-width:520px}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px 9px;background:none;border:0;color:var(--muted);font-size:12px;position:relative}
+.tab .gi{width:22px;height:22px}
+.tab[aria-current=page]{color:var(--text);background:var(--card)}
+.tab .dot{position:absolute;top:5px;right:calc(50% - 20px);width:9px;height:9px;background:var(--red);border:2px solid var(--line)}
+h2{margin:18px 0 8px;font-size:16px;display:flex;align-items:center;gap:8px}
+h2:first-child{margin-top:4px}
+h2 small{margin-left:auto;color:var(--muted);font-weight:400;font-size:12px}
+.card{background:var(--card);border:3px solid var(--line);box-shadow:4px 4px 0 var(--line);padding:10px;margin:0 0 10px}
+.card.hot{background:#3a2440;border-color:var(--line)}
+.card.red{background:#3c1f22}
+.card.lock{opacity:.55}
+.row{display:flex;align-items:center;gap:10px}
+.row .grow{flex:1;min-width:0}
+.title{font-weight:700}
+.muted{color:var(--muted);font-size:13px}
+.big-ico .gi{width:40px;height:40px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 12px;background:var(--pink);color:#000;font-weight:700;border:3px solid var(--line);box-shadow:4px 4px 0 var(--line);white-space:nowrap}
+.btn:active:not(:disabled){transform:translate(3px,3px);box-shadow:1px 1px 0 var(--line)}
+.btn:disabled{background:#4a4a52;color:#9a9aa6}
+.btn.gold{background:var(--gold)}
+.btn.green{background:var(--green)}
+.btn.red{background:var(--red)}
+.btn.ghost{background:var(--card2);color:var(--text)}
+.btn.wide{width:100%}
+.btn.small{min-height:36px;padding:4px 10px;font-size:13px}
+.bar{display:block;height:10px;background:#000;border:2px solid var(--line);margin-top:6px;position:relative}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--gold)}
+.bar.red i{background:var(--red)}
+.bar.green i{background:var(--green)}
+.task{display:flex;align-items:center;gap:10px;width:100%;padding:10px;margin:0 0 8px;background:var(--card);border:3px solid var(--line);box-shadow:4px 4px 0 var(--line);text-align:left}
+.task:active:not(:disabled){transform:translate(3px,3px);box-shadow:1px 1px 0 var(--line)}
+.task:disabled{opacity:.6}
+.task .gi{width:30px;height:30px}
+.task .grow{display:block}
+.task .cost{display:flex;align-items:center;gap:2px;font-weight:700;color:var(--blue)}
+.done-mark{color:var(--green)}
+.seg{display:flex;margin:0 0 10px;border:3px solid var(--line);box-shadow:3px 3px 0 var(--line)}
+.seg button{flex:1;padding:8px 4px;background:var(--card);border:0;color:var(--muted);font-size:13px}
+.seg button[aria-pressed=true]{background:var(--gold);color:#000;font-weight:700}
+.board{list-style:none;margin:0;padding:0}
+.board li{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:2px solid #000;background:var(--card)}
+.board li.me{background:#3a2440}
+.board .pos{width:28px;color:var(--muted);font-weight:700}
+.board .pts{margin-left:auto;font-weight:700;color:var(--gold)}
+.crown{background:linear-gradient(#4a3a10,#2f260b)}
+.feed{list-style:none;margin:0;padding:0}
+.feed li{padding:8px 0;border-bottom:2px solid #000;font-size:13px}
+.feed time{color:var(--muted);margin-right:6px}
+.join{flex:1;display:flex;flex-direction:column;justify-content:center;padding:24px 18px calc(24px + var(--safe-b))}
+.logo{font-size:56px;font-weight:700;letter-spacing:.06em;margin:0;color:var(--pink);text-shadow:4px 4px 0 #000}
+.logo small{display:block;font-size:15px;letter-spacing:0;color:var(--gold);text-shadow:none}
+.join p{color:var(--muted)}
+.field{width:100%;min-height:48px;padding:10px;font-size:16px;background:#000;border:3px solid var(--line);box-shadow:inset 0 0 0 2px #333;color:var(--text)}
+.stack>*+*{margin-top:10px}
+.linkish{background:none;border:0;color:var(--muted);text-decoration:underline;padding:8px 0}
+#toast{position:fixed;left:50%;top:calc(92px + var(--safe-t));z-index:50;transform:translateX(-50%);width:min(92vw,480px);pointer-events:none;display:flex;flex-direction:column;gap:6px}
+.toast{padding:10px 12px;background:#000;border:3px solid var(--gold);box-shadow:4px 4px 0 #000;color:var(--text);font-size:14px;animation:pop .18s ease-out}
+.toast.err{border-color:var(--red)}
+@keyframes pop{from{transform:translateY(-8px);opacity:0}}
+.float{position:fixed;z-index:31;pointer-events:none;font-weight:700;color:var(--gold);text-shadow:2px 2px 0 #000;animation:rise .9s ease-out forwards}
+@keyframes rise{to{transform:translateY(-50px);opacity:0}}
+#fight{position:fixed;inset:0;z-index:40;background:#151518;touch-action:none;-webkit-user-select:none;user-select:none}
+#fight canvas{touch-action:none}
+.modal{position:fixed;inset:0;z-index:45;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.6)}
+.sheet{width:100%;max-width:520px;max-height:88dvh;overflow:auto;background:var(--card);border-top:3px solid var(--line);padding:16px 14px calc(16px + var(--safe-b));animation:sheet .2s ease-out}
+@keyframes sheet{from{transform:translateY(30px);opacity:.4}}
+.sheet h3{margin:0 0 6px;font-size:22px}
+.grades{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0}
+.grades div{background:#000;border:2px solid var(--line);padding:6px;text-align:center;font-size:12px}
+.grades b{display:block;font-size:18px}
+.coach{position:fixed;left:50%;bottom:calc(76px + var(--safe-b));z-index:20;transform:translateX(-50%);width:min(94vw,500px);display:flex;gap:10px;align-items:center;padding:10px;background:var(--gold);color:#000;border:3px solid var(--line);box-shadow:4px 4px 0 var(--line);font-size:14px}
+.coach b{display:block}
+.coach button{flex:none;background:#000;color:var(--gold);border:0;padding:8px 10px;font-weight:700}
+.coach-target{outline:3px dashed var(--gold);outline-offset:3px;animation:blink 1.1s steps(2) infinite}
+@keyframes blink{50%{outline-color:transparent}}
+.code{word-break:break-all;background:#000;padding:8px;border:2px solid #333;font-size:13px;-webkit-user-select:all;user-select:all}
+#cover{position:fixed;inset:0;z-index:100;background:#fff;color:#111;font:16px/1.5 "Times New Roman",Times,serif;padding:calc(24px + var(--safe-t)) 22px 24px;overflow:auto}
+#cover .doc{max-width:640px;margin:0 auto}
+#cover h1{font-size:20px;text-align:center;letter-spacing:.1em;margin:18px 0 4px}
+#cover .meta{display:flex;justify-content:space-between;margin:8px 0 16px}
+#cover ol{padding-left:22px}
+#cover .sign{margin-top:28px;display:flex;justify-content:space-between}
+.loading{padding:40px 0;text-align:center;color:var(--muted)}
+@media (max-width:380px){.coach{font-size:12px;padding:8px}.coach button{padding:6px 8px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"><div class="loading">Грузим район…</div></div>
+<div id="toast" aria-live="polite"></div>
+<script type="module" src="app.js?v=1"></script>
+</body>
+</html>
