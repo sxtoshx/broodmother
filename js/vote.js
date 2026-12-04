@@ -549,7 +549,7 @@
     if (!started) {
       started = true;
       build();
-      loadGsap().catch(function () { status('Анимации не загрузились, но голосовать можно.'); }).then(poll);
+      (document.documentElement.classList.contains('serious') ? Promise.resolve() : loadGsap().catch(function () { status('Анимации не загрузились, но голосовать можно.'); })).then(poll);
     } else {
       poll();
     }
