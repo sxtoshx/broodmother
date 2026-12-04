@@ -391,7 +391,7 @@ const VIEWS = {
       ? `<ol class="board">${rows.map((r, i) => `<li class="${r.name === S.st.me.name ? 'me' : ''}"><span class="pos">${i + 1}</span><span>${esc(r.name)}</span><span class="pts">${fmt(r.score)}${unit}</span></li>`).join('')}</ol>`
       : '<div class="card">Пока пусто. Будь первым.</div>');
     if (S.topTab === 'chronicle') {
-      out.push('<p class="muted">Заметные события района. Время примерное, чтобы никого не спалить на уроке.</p>');
+      out.push('<p class="muted">Заметные события района. Время примерное — до части дня.</p>');
       if (!S.chronicle) out.push('<div class="loading">Листаем хронику…</div>');
       else out.push(S.chronicle.length ? `<ul class="feed">${S.chronicle.map((e) => `<li><time>${esc(e.when)}</time>${chronicleLine(e)}</li>`).join('')}</ul>` : '<div class="card">Пока тихо.</div>');
     } else if (S.topTab === 'day') {

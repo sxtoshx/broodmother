@@ -32,16 +32,19 @@ async (page) => {
     await p.waitForTimeout(800);
     out.offlineTitle = await p.title();
     out.offlineJoin = !!(await p.$('#join-form'));
+    await p.goto(BASE + '?from=link').catch(() => null);
+    await p.waitForTimeout(800);
+    out.offlineWithQuery = !!(await p.$('#join-form'));
     await ctx.setOffline(false);
     await p.reload();
     await p.waitForSelector('#join-form');
     out.oneVersionPerFile = await p.evaluate(async () => {
       await fetch('rules.js?v=old-a');
       await fetch('rules.js?v=old-b');
-      await fetch('/api/probe.json');
+      const apiStatus = (await fetch('/api/probe.json')).status;
       await new Promise((r) => setTimeout(r, 300));
       const keys = (await (await caches.open('dvizh-shell')).keys()).map((r) => new URL(r.url));
-      return { rules: keys.filter((u) => u.pathname === '/dvizh/rules.js').map((u) => u.search), api: keys.filter((u) => u.pathname.startsWith('/api/')).length, names: await caches.keys() };
+      return { rules: keys.filter((u) => u.pathname === '/dvizh/rules.js').map((u) => u.search), apiStatus, api: keys.filter((u) => u.pathname.startsWith('/api/')).length, names: await caches.keys() };
     });
     await p.goto(BASE + 'nope-' + Date.now());
     out.notFoundStatus = await p.evaluate(() => document.title);
@@ -56,7 +59,9 @@ async (page) => {
     out.icons.length !== 4 && 'icons',
     !out.probeOffline.startsWith('200') && 'offline cache fallback',
     !(out.offlineTitle === 'ДВИЖ — Добрянка' && out.offlineJoin) && 'app opens offline',
+    !out.offlineWithQuery && 'app opens offline from a link with a query string',
     !(out.oneVersionPerFile.rules.length === 1 && out.oneVersionPerFile.rules[0] === '?v=old-b') && 'one cached version per file',
+    out.oneVersionPerFile.apiStatus !== 200 && 'fixture api/probe.json must exist in the served root for this run',
     out.oneVersionPerFile.api !== 0 && 'api is never cached',
   ].filter(Boolean);
   if (fails.length) throw new Error(`${fails.join('; ')} :: ${JSON.stringify(out)}`);
