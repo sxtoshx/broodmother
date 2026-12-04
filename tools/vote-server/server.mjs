@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, createPublicKey, timingSafeEqual, verify } from 'node:crypto';
 
 const env = process.env;
 const PORT = Number(env.PORT) || 8080;
@@ -10,9 +10,11 @@ const CUTOFF = Date.parse(env.VOTE_CUTOFF);
 const ROUNDS = Number(env.VOTE_ROUNDS) || 7;
 const BOT_TOKEN = env.BOT_TOKEN || '';
 const CHANNEL_ID = (env.CHANNEL_ID || '').trim();
-const APP_URL = env.APP_URL || 'https://broodmother.ru/?tg=vote';
+const SITE_URL = env.SITE_URL || 'https://broodmother.ru/#vote';
 const TG_API = env.TG_API || 'https://api.telegram.org';
-const DAY = 86400000;
+const ISSUER = 'https://oauth.telegram.org';
+const JWKS_URL = env.JWKS_URL || `${ISSUER}/.well-known/jwks.json`;
+const SESSION_GRACE = 3600000;
 const MEMBER_TTL = 60000;
 const MEMBER_STATUSES = ['creator', 'administrator', 'member'];
 
@@ -50,26 +52,50 @@ const q = {
 const roundAt = (t) => (t < START ? 0 : t >= END ? ROUNDS + 1 : Math.floor(((t - START) * ROUNDS) / (END - START)) + 1);
 const matchesIn = (round) => 1 << (ROUNDS - round);
 
-const webAppKey = createHmac('sha256', 'WebAppData').update(BOT_TOKEN).digest();
+const BOT_ID = BOT_TOKEN.split(':')[0];
 const voterKey = (userId) => createHmac('sha256', BOT_TOKEN).update(`voter:${userId}`).digest('hex');
 
-const telegramUser = (req) => {
-  const raw = /^tma (.+)$/.exec(req.headers.authorization || '')?.[1];
-  if (!raw) return null;
-  const fields = new URLSearchParams(raw);
-  const hash = fields.get('hash') || '';
-  if (!/^[0-9a-f]{64}$/.test(hash)) return null;
-  fields.delete('hash');
-  const check = [...fields].map(([k, v]) => `${k}=${v}`).sort().join('\n');
-  const expected = createHmac('sha256', webAppKey).update(check).digest();
-  if (!timingSafeEqual(Buffer.from(hash, 'hex'), expected)) return null;
-  if (Date.now() - Number(fields.get('auth_date')) * 1000 > DAY) return null;
+let jwks = { keys: new Map(), at: 0 };
+const signingKey = async (kid) => {
+  if (!jwks.keys.has(kid) && Date.now() - jwks.at > 60000) {
+    const r = await fetch(JWKS_URL, { signal: AbortSignal.timeout(10000) }).then((res) => res.json());
+    jwks = {
+      keys: new Map(r.keys.filter((k) => k.kty === 'RSA').map((k) => [k.kid, createPublicKey({ key: k, format: 'jwk' })])),
+      at: Date.now(),
+    };
+  }
+  return jwks.keys.get(kid);
+};
+
+const decodePart = (part) => JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
+const verifyIdToken = async (token) => {
+  const [head, body, sig] = String(token || '').split('.');
+  if (!sig) return null;
+  let header, claims;
   try {
-    const user = JSON.parse(fields.get('user'));
-    return Number.isInteger(user?.id) ? user : null;
+    header = decodePart(head);
+    claims = decodePart(body);
   } catch {
     return null;
   }
+  if (header.alg !== 'RS256') return null;
+  const key = await signingKey(header.kid);
+  if (!key || !verify('sha256', Buffer.from(`${head}.${body}`), key, Buffer.from(sig, 'base64url'))) return null;
+  if (claims.iss !== ISSUER || ![].concat(claims.aud).map(String).includes(BOT_ID)) return null;
+  if (!(claims.exp * 1000 > Date.now()) || !Number.isSafeInteger(claims.id)) return null;
+  return claims;
+};
+
+const sessionSig = (id, exp) => createHmac('sha256', BOT_TOKEN).update(`session:${id}.${exp}`).digest('base64url');
+const issueSession = (id) => {
+  const exp = END + SESSION_GRACE;
+  return `${id}.${exp}.${sessionSig(id, exp)}`;
+};
+const sessionUser = (req) => {
+  const m = /^Session (\d+)\.(\d+)\.([\w-]{43})$/.exec(req.headers.authorization || '');
+  if (!m || Number(m[2]) < Date.now()) return null;
+  const ok = timingSafeEqual(Buffer.from(m[3], 'base64url'), Buffer.from(sessionSig(m[1], m[2]), 'base64url'));
+  return ok ? { id: Number(m[1]) } : null;
 };
 
 const tg = async (method, body, ms = 10000) => {
@@ -120,23 +146,18 @@ const handleUpdate = (u) => {
   if (/^\/start\b/.test(msg.text || '')) {
     tg('sendMessage', {
       chat_id: msg.chat.id,
-      text: 'Перевыборы названия репа. Голосуют подписчики канала, один аккаунт — один голос.',
-      reply_markup: { inline_keyboard: [[{ text: 'Открыть голосование', web_app: { url: APP_URL } }]] },
+      text: `Перевыборы названия репа: ${SITE_URL}\nВойди на сайте через Telegram. Голосуют подписчики канала, один аккаунт — один голос.`,
     }).catch(() => {});
   }
 };
 
 const pollTelegram = async () => {
-  let offset = 0, menuSet = false;
+  let offset = 0;
   for (;;) {
     try {
       if (!botUsername) {
         const me = await tg('getMe');
         if (me.ok) botUsername = me.result.username;
-      }
-      if (!menuSet) {
-        const r = await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Голосовать', web_app: { url: APP_URL } } });
-        menuSet = r.ok;
       }
       const r = await tg('getUpdates', { offset, timeout: 50, allowed_updates: ['message', 'chat_member', 'my_chat_member'] }, 60000);
       if (!r.ok) throw new Error(r.description);
@@ -163,13 +184,13 @@ const send = (res, status, body) => {
   res.end(body === undefined ? '' : JSON.stringify(body));
 };
 
-const readJson = (req) =>
+const readJson = (req, limit = 512) =>
   new Promise((resolve) => {
     let raw = '';
     req.setEncoding('utf8');
     req.on('data', (chunk) => {
       raw += chunk;
-      if (raw.length > 512) {
+      if (raw.length > limit) {
         resolve(null);
         req.destroy();
       }
@@ -181,14 +202,21 @@ const readJson = (req) =>
   });
 
 const routes = {
+  'POST /api/login': async (req, res) => {
+    const body = await readJson(req, 8192);
+    const claims = await verifyIdToken(body?.id_token).catch(() => null);
+    if (!claims) return send(res, 401, { error: 'bad_auth' });
+    send(res, 200, { session: issueSession(claims.id), name: claims.name || claims.preferred_username || '' });
+  },
   'GET /api/state': async (req, res) => {
-    const user = telegramUser(req);
+    const user = sessionUser(req);
     const body = {
       now: Date.now(),
       start: START,
       end: END,
       rounds: ROUNDS,
       bot: botUsername,
+      client_id: BOT_ID,
       tally: q.tally.all().map((r) => [r.round, r.match, r.side, r.n]),
       mine: user ? q.mine.all(voterKey(user.id)).map((r) => [r.round, r.match, r.side]) : [],
     };
@@ -197,7 +225,7 @@ const routes = {
   },
   'GET /healthz': (req, res) => send(res, 200, { ok: true }),
   'POST /api/vote': async (req, res) => {
-    const user = telegramUser(req);
+    const user = sessionUser(req);
     if (!user) return send(res, 401, { error: 'bad_auth' });
     const verdict = await eligibility(user.id);
     if (verdict !== 'ok') return send(res, 403, { error: verdict });

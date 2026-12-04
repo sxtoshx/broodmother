@@ -3,13 +3,13 @@
   var NAMES = [["В черкашино нет интернета", 19], ["реп", 14], ["реп 2", 5], ["реп начало", 6], ["репка", 5], ["ре", 2], ["п", 2], ["ремп", 4], ["1", 3], ["а", 2], ["12", 3], ["123", 3], ["реп123", 4], ["хуйка реп", 24], ["реп хуйка", 4], ["вох реп мянин", 10], ["смыш реп ляев", 7], ["рэмб", 8], ["рѥп", 17], ["Иди нахуй", 9], ["Втузгородок", 671], ["педигри", 14], ["хуйкин реп", 102], ["Хуйка на миде", 45], ["Рошан забрал Попова", 11], ["ПВХ (Попов, Вохмянин, Хуйка)", 26], ["Туз 322", 28], ["Поповский общак", 1], ["ХУЙКА И КОМПАНИЯ", 1], ["Добрянка RolePlay", 1], ["Поповский институт хуеглотологии", 1], ["кал", 5], ["капкан", 3], ["кола коала", 6], ["коала кола", 3], ["беспредел", 3], ["парни сони кировой", 4], ["Минетомет", 26], ["Письки пезды сиськи", 11], ["отряд", 9], ["каждый день делаем обрезание новым способом", 11], ["мастера на все руки", 11], ["все инструкции", 6], ["переплеты друзей", 11], ["топ способов как бросить курить", 8], ["неожиданные концовки фильмов", 10], ["Денис Филипов частное!", 49], ["ChatGPT | Nano Banana | Seedance", 28], ["твари  и их дети", 7], ["Альберт, Морепродукты, доставка, киров", 28], ["1000 друзей", 7], ["1000 дней смотрю одну песню Семена Слепакова", 25], ["rap", 32], ["рэп", 15], ["popov заебало, хуйка заебало", 25], ["grishapidoras", 11], ["гриша пидорас", 8], ["_ГрИшА_пИдОрАс_", 26], ["Grigoriy-Пидор", 20], ["обьемный хуй", 6], ["MonkeyGrinder", 18], ["новое название репа", 7], ["напиши на ваш взгляд лучшее название репа", 4], ["Создано пользователем с помощью Яндекс Форм", 8], ["© 2026 Яндекс", 3], ["реп new year 2027", 19], ["уошники", 6], ["Выпердина", 3448], ["Жопобой", 5], ["Жопотрах", 7], ["забивные перцы", 4], ["Ебем и не ебем", 17], ["Щелкаем еблом", 6], ["срущие тузы", 13], ["свежие мастурбации", 24], ["соберем и по ебем", 7], ["учены подсчитали что в день надо кушать 4 голубца", 98], ["реп новый путь", 23], ["реп никита какашкин насрал в штанишки", 16], ["реп: жизнь с нуля", 9], ["поповедение репа", 13], ["жизни много - реп такой один", 13], ["реп и какая то соня кирова", 7], ["грамотеи", 4], ["жидкий реп", 6], ["Григорий Ильиных", 11], ["Вохмянин, нееее, Леха Попов)", 14], ["вика симпатова эйкей михал гром", 17], ["оля вантуз и реп", 6]];
   var FIELD = [[63], [5, 24], [29], [27, 30], [25, 62], [0, 69], [45, 21], [38, 48], [18], [22, 76], [37, 26], [77], [17], [72], [54], [85], [74], [42], [51], [52], [49, 16], [86, 14], [8, 58], [61], [13], [19, 28], [3], [35, 59], [70], [68, 10], [12], [9], [81], [36], [50], [66], [84], [78, 31], [83, 44], [64], [32], [33], [11, 73], [55], [47], [79], [6, 88], [71], [20], [56], [46, 87], [7, 40], [65, 41], [23], [57, 80], [4, 15], [53], [82], [2], [1], [75, 60], [43], [39, 34], [67]];
   var API = 'https://broodmother.nouten.ru/api';
-  var TG_SCRIPT = 'https://telegram.org/js/telegram-web-app.js';
-  var IN_TELEGRAM = /[?&]tg=vote\b/.test(location.search);
+  var LOGIN_SCRIPT = 'https://oauth.telegram.org/js/telegram-login.js?6';
+  var SESSION_KEY = 'bm-vote-session', NAME_KEY = 'bm-vote-name';
   var POLL_MS = 2000;
   var ROUNDS = 7;
   var GSAP_V = '3.15.1';
   var DENIED = {
-    bad_auth: 'Telegram не подтвердил, что это ты. Закрой голосование и открой заново через бота.',
+    bad_auth: 'Вход устарел. Войди через Telegram ещё раз.',
     not_subscribed: 'Голосуют только подписчики канала.',
     late: 'Ты подписался на канал после объявления перевыборов, голосовать нельзя.',
     not_ready: 'Голосование ещё не подключено к каналу.',
@@ -20,7 +20,7 @@
 
   var view = document.getElementById('voteView');
   var reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  var initData = '';
+  var session = localStorage.getItem(SESSION_KEY) || '', loginReady = null;
   var snap = null, B = null, offset = 0, round = -1, fights = [], cur = 0;
   var seen = {}, pending = {}, inflight = 0, pollTimer = 0, advanceTimer = 0, clockTimer = 0;
   var started = false, cinematic = false, fetching = false, el = {};
@@ -33,7 +33,17 @@
   function boundary(r) { return snap.start + Math.ceil((r * (snap.end - snap.start)) / ROUNDS); }
   function arenaRound() { return Math.min(Math.max(round, 1), ROUNDS); }
   function isOpen() { return round >= 1 && round <= ROUNDS; }
-  function canVote() { return isOpen() && !!initData && snap.eligible === 'ok'; }
+  function canVote() { return isOpen() && !!session && snap.eligible === 'ok'; }
+  function auth() { return session ? { authorization: 'Session ' + session } : {}; }
+  function forget() {
+    session = '';
+    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(NAME_KEY);
+  }
+  function logout() {
+    forget();
+    if (snap) { snap.eligible = undefined; renderAll(false); }
+  }
   function stage(r) {
     var n = 1 << (ROUNDS - r);
     return n === 1 ? 'Финал' : n === 2 ? 'Полуфинал' : n === 4 ? 'Четвертьфинал' : '1/' + n + ' финала';
@@ -159,7 +169,10 @@
     '.vt-rule{margin:16px 0 0;font-size:12px;line-height:1.6;color:var(--muted)}',
     '.vt-gate{margin:-6px 0 16px;font-size:14px;line-height:1.5;color:var(--p2)}',
     '.vt-gate:empty{display:none}',
-    '.vt-gate a{color:#fff;text-decoration:underline;text-underline-offset:3px}',
+    '.vt-gate button{font:inherit;cursor:pointer}',
+    '.vt-login{display:inline-flex;align-items:center;gap:8px;margin:6px 0 0;padding:10px 16px;border:0;border-radius:6px;background:#2aabee;color:#fff;font-weight:700}',
+    '.vt-login:disabled{opacity:.6;cursor:default}',
+    '.vt-logout{margin-left:6px;padding:0;border:0;background:none;color:#fff;text-decoration:underline;text-underline-offset:3px}',
     '.vt-champ{display:none;padding:28px 8px 34px;text-align:center}',
     '.vt-arena.done .vt-champ{display:block}',
     '.vt-arena.done .vt-hud,.vt-arena.done .vt-ring{display:none}',
@@ -208,6 +221,11 @@
       if (d) go(+d.dataset.i, +d.dataset.i > cur ? 1 : -1);
     });
     el.grid.addEventListener('toggle', renderGrid);
+    el.gate.addEventListener('click', function (e) {
+      var act = e.target.closest('[data-act]');
+      if (act && act.dataset.act === 'login') login();
+      if (act && act.dataset.act === 'logout') logout();
+    });
     el.champ.addEventListener('click', function () { confetti(40); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
   }
@@ -254,10 +272,44 @@
   }
 
   function renderGate() {
-    if (round > ROUNDS) el.gate.textContent = '';
-    else if (!initData) el.gate.innerHTML = 'Голосуют подписчики канала через Telegram' + (snap.bot ? ': <a href="https://t.me/' + esc(snap.bot) + '?start=vote" target="_blank" rel="noopener">открыть голосование в Telegram</a>.' : '.');
-    else el.gate.textContent = snap.eligible && snap.eligible !== 'ok' ? DENIED[snap.eligible] || '' : '';
+    if (round > ROUNDS) { el.gate.textContent = ''; return; }
+    if (!session) {
+      el.gate.innerHTML = 'Голосуют подписчики канала, один Telegram-аккаунт — один голос.<br><button type="button" class="vt-login" data-act="login">Войти через Telegram</button>';
+      return;
+    }
+    var who = localStorage.getItem(NAME_KEY);
+    var deny = snap.eligible && snap.eligible !== 'ok' ? ' ' + (DENIED[snap.eligible] || '') : '';
+    el.gate.innerHTML = 'Ты вошёл' + (who ? ' как <b>' + esc(who) + '</b>' : '') + '.' + esc(deny) + ' <button type="button" class="vt-logout" data-act="logout">Выйти</button>';
   }
+
+  function loadLogin() {
+    loginReady = loginReady || script(LOGIN_SCRIPT).catch(function () { loginReady = null; });
+    return loginReady;
+  }
+  function login() {
+    if (!window.Telegram || !Telegram.Login || !snap) {
+      status('Вход через Telegram ещё загружается, нажми через секунду.');
+      loadLogin();
+      return;
+    }
+    Telegram.Login.auth({ client_id: Number(snap.client_id), scope: ['profile'] }, function (data) {
+      if (!data || data.error || !data.id_token) {
+        status(data && data.error ? 'Вход не удался: ' + data.error : 'Вход отменён.');
+        return;
+      }
+      fetch(API + '/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id_token: data.id_token }), signal: timeout() })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (j) {
+          session = j.session;
+          localStorage.setItem(SESSION_KEY, session);
+          localStorage.setItem(NAME_KEY, j.name || '');
+          status('');
+          poll();
+        })
+        .catch(function () { status('Сервер не принял вход. Попробуй ещё раз.'); });
+    });
+  }
+
 
   function renderFight(instantBars) {
     var r = arenaRound(), m = fights[cur], open = isOpen();
@@ -365,12 +417,13 @@
   function send(r, m, side) {
     return fetch(API + '/vote', {
       method: 'POST',
-      headers: { authorization: 'tma ' + initData, 'content-type': 'application/json' },
+      headers: { authorization: 'Session ' + session, 'content-type': 'application/json' },
       body: JSON.stringify({ round: r, match: m, side: side }),
       signal: timeout()
     }).then(function (res) {
       if (res.ok) return;
       if (res.status === 409) throw new Error('Этот круг уже закончился, голос не засчитан.');
+      if (res.status === 401) logout();
       return res.json().catch(function () { return {}; }).then(function (j) {
         throw new Error(DENIED[j.error] || 'Голос не засчитан. Тапни ещё раз.');
       });
@@ -500,6 +553,7 @@
     offset = s.now - Date.now();
     if (inflight || cinematic) return;
     var first = !snap, prevRound = round, viewing = fights[cur];
+    if (session && s.eligible === undefined) forget();
     snap = s;
     B = bracket(s);
     round = roundAt(s.now);
@@ -531,7 +585,7 @@
       return;
     }
     fetching = true;
-    fetch(API + '/state', { headers: initData ? { authorization: 'tma ' + initData } : {}, cache: 'no-store', signal: timeout() })
+    fetch(API + '/state', { headers: auth(), cache: 'no-store', signal: timeout() })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (s) {
         apply(s);
@@ -555,23 +609,12 @@
     if (target && now >= target && !inflight && !cinematic) poll();
   }
 
-  function telegram() {
-    if (!IN_TELEGRAM) return Promise.resolve();
-    return script(TG_SCRIPT).then(function () {
-      var app = window.Telegram && Telegram.WebApp;
-      if (!app) return;
-      initData = app.initData || '';
-      app.ready();
-      app.expand();
-    }).catch(function () {});
-  }
-
   function start() {
     if (!started) {
       started = true;
       build();
+      loadLogin();
       Promise.all([
-        telegram(),
         document.documentElement.classList.contains('serious') ? null : loadGsap().catch(function () { status('Анимации не загрузились, но голосовать можно.'); })
       ]).then(poll);
     } else {
@@ -582,7 +625,7 @@
   }
 
   addEventListener('view:open', function (e) { if (e.detail === 'voteView') start(); });
-  if (location.hash === '#vote' || IN_TELEGRAM) {
+  if (location.hash === '#vote') {
     var btn = document.querySelector('[data-view="voteView"]');
     if (btn) btn.click();
     view.scrollIntoView();
