@@ -225,12 +225,13 @@ body{overflow-x:clip}
 .menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .menu-vote{grid-column:1/-1}
 .odin{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:12px;z-index:62;display:flex;align-items:center;gap:10px}
-.odin-title,.order-head,.order-sign{display:none}
+.odin-title,.order-head,.order-sign,.odin-print{display:none}
 .odin-btn{padding:6px 9px;border:1px solid #b38f00;border-radius:3px;background:#ffd84a;color:#c4001a;font:700 14px/1 Arial,sans-serif;cursor:pointer}
 .odin-btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
 html.serious{background:#d5d5d0}
 html.serious .odin{left:0;right:0;top:0;justify-content:space-between;padding:calc(7px + env(safe-area-inset-top,0px)) 12px 7px;background:#fbe28b;border-bottom:1px solid #d6b445;color:#333;font:14px/1.2 Arial,sans-serif}
-html.serious .odin-title{display:block}
+html.serious .odin-title{display:block;margin-right:auto}
+html.serious .odin-print{display:block}
 html.serious .odin-title b{color:#c4001a}
 html.serious .odin-btn{background:#fff;border-color:#9a9a9a;color:#333;font-weight:400}
 html.serious .odin-btn:focus-visible{outline-color:#333}
@@ -294,6 +295,7 @@ html.serious #voteView .vt-vs,html.serious #voteView .vt-clock,html.serious #vot
 html.serious #voteView .vt-grid{border:1px solid #111}
 html.serious #voteView .vt-dot{border:1px solid #111}
 html.serious #voteView .vt-pair .w{color:#111}
+@media print{@page{margin:16mm 14mm}html.serious{background:#fff}html.serious body{max-width:none;padding:0;box-shadow:none;font-size:13pt}html.serious .odin,html.serious .hero-switch button,html.serious .leak button,html.serious .vt-nav,html.serious .vt-status,html.serious .vt-grid summary{display:none!important}html.serious .order-head,html.serious .hero,html.serious .menu,html.serious .hero-panel,html.serious .view,html.serious .leak,html.serious .neutrals,html.serious footer,html.serious #heroesView::before{padding-left:0;padding-right:0}html.serious .card,html.serious .patch,html.serious .vt-pair{break-inside:avoid}html.serious a{color:#111}}
 @media(max-width:600px){html.serious .order-head,html.serious .hero,html.serious .menu,html.serious .hero-panel,html.serious .view,html.serious .leak,html.serious .neutrals,html.serious footer,html.serious #heroesView::before{padding-left:18px;padding-right:18px}}
 .menu-btn{display:flex;align-items:center;gap:16px;text-align:left;padding:18px;border-radius:12px;border:1px solid rgba(241,227,200,.12);background:rgba(0,0,0,.38);color:var(--bone);font:inherit;cursor:pointer;transition:border-color .2s,box-shadow .2s,transform .2s}
 .menu-btn img{width:72px;height:72px;flex:none;object-fit:cover;border-radius:10px;border:2px solid rgba(241,227,200,.3)}
@@ -342,7 +344,7 @@ html.serious #voteView .vt-pair .w{color:#111}
 </style>
 </head>
 <body>
-<div class="odin"><span class="odin-title"><b>1С</b>:Добрянка, редакция 8.3</span><button type="button" class="odin-btn" id="odinBtn" aria-pressed="false">1С</button></div>
+<div class="odin"><span class="odin-title"><b>1С</b>:Добрянка, редакция 8.3</span><button type="button" class="odin-btn odin-print" id="odinPrint">Печать</button><button type="button" class="odin-btn" id="odinBtn" aria-pressed="false">1С</button></div>
 <header class="order-head">
   <p class="order-org">Администрация сайта broodmother.ru<br>Триада Добрянка МВД</p>
   <p class="order-title">ПРИКАЗ № 228</p>
@@ -2568,6 +2570,7 @@ html.serious #voteView .vt-pair .w{color:#111}
   btn.setAttribute('aria-pressed',on);
   btn.setAttribute('aria-label',on?'Закрыть квартал: вернуть все эффекты':'Включить 1С:Добрянка: строгий режим без эффектов');
   btn.title=btn.getAttribute('aria-label');
+  document.getElementById('odinPrint').addEventListener('click',function(){window.print()});
   btn.addEventListener('click',function(){
     try{on?localStorage.removeItem('bmSerious'):localStorage.setItem('bmSerious','1')}catch(e){}
     if(!document.getElementById('voteView').hidden)location.hash='vote';
