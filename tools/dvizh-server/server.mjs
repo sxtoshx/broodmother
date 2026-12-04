@@ -71,7 +71,7 @@ const SCHEMA = `
   create table if not exists boss_kills (week integer primary key, hp integer not null, at integer not null);
 `;
 
-export function createApp({ file, secret, now = Date.now, joinsPerIp = 10 }) {
+export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
   if (!secret) throw new Error('DVIZH_SECRET is required');
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);
@@ -478,6 +478,6 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 10 }) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const app = createApp({ file: process.env.DVIZH_DB || '/data/dvizh.db', secret: process.env.DVIZH_SECRET });
+  const app = createApp({ file: process.env.DVIZH_DB || '/data/dvizh.db', secret: process.env.DVIZH_SECRET, joinsPerIp: Number(process.env.DVIZH_JOINS_PER_IP) || undefined });
   createServer(app.handle).listen(Number(process.env.PORT) || 8080, () => console.log('dvizh up'));
 }

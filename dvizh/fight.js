@@ -17,14 +17,15 @@ export function runFight({ R, Phaser, mount, fight, iconFrame, iconsUrl, sfx = (
 
     const clockOf = (stamp) => {
       const now = performance.now();
-      const at = stamp > 0 && stamp <= now + 50 ? stamp : now;
+      const at = stamp > 0 && stamp <= now + 50 && now - stamp < 250 ? stamp : now;
       return Math.round(at - t0);
     };
 
     const press = (lane, stamp) => {
       if (done || !scene || taps.length >= R.FIGHT.maxTaps) return;
-      const t = Math.max(lastT, clockOf(stamp));
-      if (t < 0 || t > R.FIGHT.ms + 1000) return;
+      const raw = clockOf(stamp);
+      if (raw < 0 || raw > R.FIGHT.ms + 1000) return;
+      const t = Math.max(lastT, raw);
       lastT = t;
       taps.push([t, lane]);
       scene.onTap(lane, judge.tap(t, lane));
