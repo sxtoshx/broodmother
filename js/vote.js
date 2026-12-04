@@ -1,22 +1,29 @@
 (function () {
   'use strict';
   var NAMES = [["В черкашино нет интернета", 19], ["реп", 14], ["реп 2", 5], ["реп начало", 6], ["репка", 5], ["ре", 2], ["п", 2], ["ремп", 4], ["1", 3], ["а", 2], ["12", 3], ["123", 3], ["реп123", 4], ["хуйка реп", 24], ["реп хуйка", 4], ["вох реп мянин", 10], ["смыш реп ляев", 7], ["рэмб", 8], ["рѥп", 17], ["Иди нахуй", 9], ["Втузгородок", 671], ["педигри", 14], ["хуйкин реп", 102], ["Хуйка на миде", 45], ["Рошан забрал Попова", 11], ["ПВХ (Попов, Вохмянин, Хуйка)", 26], ["Туз 322", 28], ["Поповский общак", 1], ["ХУЙКА И КОМПАНИЯ", 1], ["Добрянка RolePlay", 1], ["Поповский институт хуеглотологии", 1], ["кал", 5], ["капкан", 3], ["кола коала", 6], ["коала кола", 3], ["беспредел", 3], ["парни сони кировой", 4], ["Минетомет", 26], ["Письки пезды сиськи", 11], ["отряд", 9], ["каждый день делаем обрезание новым способом", 11], ["мастера на все руки", 11], ["все инструкции", 6], ["переплеты друзей", 11], ["топ способов как бросить курить", 8], ["неожиданные концовки фильмов", 10], ["Денис Филипов частное!", 49], ["ChatGPT | Nano Banana | Seedance", 28], ["твари  и их дети", 7], ["Альберт, Морепродукты, доставка, киров", 28], ["1000 друзей", 7], ["1000 дней смотрю одну песню Семена Слепакова", 25], ["rap", 32], ["рэп", 15], ["popov заебало, хуйка заебало", 25], ["grishapidoras", 11], ["гриша пидорас", 8], ["_ГрИшА_пИдОрАс_", 26], ["Grigoriy-Пидор", 20], ["обьемный хуй", 6], ["MonkeyGrinder", 18], ["новое название репа", 7], ["напиши на ваш взгляд лучшее название репа", 4], ["Создано пользователем с помощью Яндекс Форм", 8], ["© 2026 Яндекс", 3], ["реп new year 2027", 19], ["уошники", 6], ["Выпердина", 3448], ["Жопобой", 5], ["Жопотрах", 7], ["забивные перцы", 4], ["Ебем и не ебем", 17], ["Щелкаем еблом", 6], ["срущие тузы", 13], ["свежие мастурбации", 24], ["соберем и по ебем", 7], ["учены подсчитали что в день надо кушать 4 голубца", 98], ["реп новый путь", 23], ["реп никита какашкин насрал в штанишки", 16], ["реп: жизнь с нуля", 9], ["поповедение репа", 13], ["жизни много - реп такой один", 13], ["реп и какая то соня кирова", 7], ["грамотеи", 4], ["жидкий реп", 6], ["Григорий Ильиных", 11], ["Вохмянин, нееее, Леха Попов)", 14], ["вика симпатова эйкей михал гром", 17], ["оля вантуз и реп", 6]];
-  var FIELD = [[44, 72], [0], [61, 58], [80, 66], [68], [40, 32], [8, 14], [59], [9], [73], [2], [74], [31], [11, 7], [84], [51], [36], [64], [6, 77], [17], [50], [83], [87], [47], [43, 20], [42], [86], [45], [52, 37], [48], [53, 29], [12], [81, 30], [82], [46, 24], [23], [78], [22], [13, 21], [27, 55], [25], [62], [28, 3], [4, 63], [34, 38], [54, 16], [85], [75, 69], [71], [35, 19], [49, 33], [70], [79, 60], [1], [26], [10], [65, 56], [18], [57], [41, 15], [5], [76, 39], [67], [88]];
+  var FIELD = [[63], [5, 24], [29], [27, 30], [25, 62], [0, 69], [45, 21], [38, 48], [18], [22, 76], [37, 26], [77], [17], [72], [54], [85], [74], [42], [51], [52], [49, 16], [86, 14], [8, 58], [61], [13], [19, 28], [3], [35, 59], [70], [68, 10], [12], [9], [81], [36], [50], [66], [84], [78, 31], [83, 44], [64], [32], [33], [11, 73], [55], [47], [79], [6, 88], [71], [20], [56], [46, 87], [7, 40], [65, 41], [23], [57, 80], [4, 15], [53], [82], [2], [1], [75, 60], [43], [39, 34], [67]];
   var API = 'https://broodmother.nouten.ru/api';
-  var TOKEN_KEY = 'bm-vote-token';
+  var TG_SCRIPT = 'https://telegram.org/js/telegram-web-app.js';
+  var IN_TELEGRAM = /[?&]tg=vote\b/.test(location.search);
   var POLL_MS = 2000;
   var ROUNDS = 7;
   var GSAP_V = '3.15.1';
-  var STAGE = ['', '1/64 финала', '1/32 финала', '1/16 финала', '1/8 финала', 'Четвертьфинал', 'Полуфинал', 'Финал'];
+  var DENIED = {
+    bad_auth: 'Telegram не подтвердил, что это ты. Закрой голосование и открой заново через бота.',
+    not_subscribed: 'Голосуют только подписчики канала.',
+    late: 'Ты подписался на канал после объявления перевыборов, голосовать нельзя.',
+    not_ready: 'Голосование ещё не подключено к каналу.',
+    telegram_down: 'Telegram не ответил, подписку проверить не вышло. Попробуй через минуту.'
+  };
   var DAMAGE = ['-228', '-1337', '-322', '-69', '-420', '-777', '-666', '-9000', '-100500'];
   var CONFETTI = ['#ff4fb8', '#ffb15e', '#9b4dff', '#f1e3c8', '#fff200', '#39ff14'];
 
   var view = document.getElementById('voteView');
   var reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  var token = localStorage.getItem(TOKEN_KEY);
+  var initData = '';
   var snap = null, B = null, offset = 0, round = -1, fights = [], cur = 0;
   var seen = {}, pending = {}, inflight = 0, pollTimer = 0, advanceTimer = 0, clockTimer = 0;
-  var started = false, cinematic = false, fetching = false, hello = null, el = {};
+  var started = false, cinematic = false, fetching = false, el = {};
 
   function roundAt(t) {
     if (t < snap.start) return 0;
@@ -26,6 +33,11 @@
   function boundary(r) { return snap.start + Math.ceil((r * (snap.end - snap.start)) / ROUNDS); }
   function arenaRound() { return Math.min(Math.max(round, 1), ROUNDS); }
   function isOpen() { return round >= 1 && round <= ROUNDS; }
+  function canVote() { return isOpen() && !!initData && snap.eligible === 'ok'; }
+  function stage(r) {
+    var n = 1 << (ROUNDS - r);
+    return n === 1 ? 'Финал' : n === 2 ? 'Полуфинал' : n === 4 ? 'Четвертьфинал' : '1/' + n + ' финала';
+  }
   function key(r, m) { return r + ':' + m; }
 
   function decide(pair, t) {
@@ -145,6 +157,9 @@
     '.vt-pair .l{opacity:.4;text-decoration:line-through}',
     '.vt-pair.now{border-left-color:var(--p1)}',
     '.vt-rule{margin:16px 0 0;font-size:12px;line-height:1.6;color:var(--muted)}',
+    '.vt-gate{margin:-6px 0 16px;font-size:14px;line-height:1.5;color:var(--p2)}',
+    '.vt-gate:empty{display:none}',
+    '.vt-gate a{color:#fff;text-decoration:underline;text-underline-offset:3px}',
     '.vt-champ{display:none;padding:28px 8px 34px;text-align:center}',
     '.vt-arena.done .vt-champ{display:block}',
     '.vt-arena.done .vt-hud,.vt-arena.done .vt-ring{display:none}',
@@ -163,22 +178,23 @@
       return '<button type="button" class="vt-fighter p' + (s + 1) + '" data-side="' + s + '"><i class="vt-flash"></i><span class="vt-name"></span><small class="vt-votes"></small></button>';
     };
     view.innerHTML =
-      '<header class="vt-top"><h2 class="vt-title" id="vtTitle">Новое название репа</h2><div class="vt-clock" id="vtClock"></div></header>' +
+      '<header class="vt-top"><h2 class="vt-title" id="vtTitle">Перевыборы названия репа</h2><div class="vt-clock" id="vtClock"></div></header>' +
       '<p class="vt-sub" id="vtSub">Загружаю бои…</p>' +
+      '<p class="vt-gate" id="vtGate"></p>' +
       '<div class="vt-arena" id="vtArena">' +
         '<div class="vt-hud"><div class="vt-hp p1"><i class="lag"></i><i class="cur"></i></div><b class="vt-pos" id="vtPos"></b><div class="vt-hp p2"><i class="lag"></i><i class="cur"></i></div></div>' +
         '<div class="vt-ring">' + fighter(0) + '<div class="vt-vs" aria-hidden="true">VS</div>' + fighter(1) + '</div>' +
-        '<div class="vt-champ"><small>Новое название репа</small><strong id="vtChamp"></strong><p id="vtChampNote"></p></div>' +
+        '<div class="vt-champ"><small>Новое название репа по итогам перевыборов</small><strong id="vtChamp"></strong><p id="vtChampNote"></p></div>' +
         '<div class="vt-fx" aria-hidden="true"></div>' +
         '<div class="vt-ko" aria-hidden="true"><b></b></div>' +
       '</div>' +
       '<nav class="vt-nav" aria-label="Бои круга"><button type="button" class="vt-step" data-step="-1" aria-label="Предыдущий бой">&#9664;</button><ol class="vt-strip" id="vtStrip"></ol><button type="button" class="vt-step" data-step="1" aria-label="Следующий бой">&#9654;</button></nav>' +
       '<p class="vt-status" id="vtStatus" role="status"></p>' +
       '<details class="vt-grid" id="vtGrid"><summary>Вся сетка</summary><div class="vt-bracket" id="vtBracket"></div></details>' +
-      '<p class="vt-rule">Жми на название, за которое бьёшь. Голос можно поменять, пока круг не кончился. Каждая пара: кто набрал больше голосов, тот проходит дальше. При ничьей проходит название, которое дольше писали в форме.</p>';
+      '<p class="vt-rule">Перевыборы после вбросов. Голосуют только подписчики канала через Telegram, один аккаунт — один голос, голоса тайные. Жми на название, за которое бьёшь. Голос можно поменять, пока круг не кончился. Каждая пара: кто набрал больше голосов, тот проходит дальше. При ничьей проходит название, которое дольше писали в форме.</p>';
     var $ = function (s) { return view.querySelector(s); };
     el = {
-      title: $('#vtTitle'), clock: $('#vtClock'), sub: $('#vtSub'), arena: $('#vtArena'), pos: $('#vtPos'),
+      title: $('#vtTitle'), clock: $('#vtClock'), sub: $('#vtSub'), gate: $('#vtGate'), arena: $('#vtArena'), pos: $('#vtPos'),
       ring: $('.vt-ring'), fighters: [$('.vt-fighter.p1'), $('.vt-fighter.p2')],
       bars: [[$('.vt-hp.p1 .cur'), $('.vt-hp.p1 .lag')], [$('.vt-hp.p2 .cur'), $('.vt-hp.p2 .lag')]],
       fx: $('.vt-fx'), ko: $('.vt-ko'), koText: $('.vt-ko b'), nav: $('.vt-nav'), strip: $('#vtStrip'),
@@ -225,15 +241,22 @@
 
   function renderHead() {
     if (round === 0) {
-      el.title.textContent = 'Скоро бой';
-      el.sub.textContent = 'Старт в ' + hhmm(snap.start) + ', победитель в ' + hhmm(snap.end) + '. Семь кругов, каждый около ' + Math.round((snap.end - snap.start) / ROUNDS / 60000) + ' минут. Пока можно посмотреть пары первого круга.';
+      el.title.textContent = 'Скоро перевыборы';
+      el.sub.textContent = 'Старт ' + new Date(snap.start).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) + ' в ' + hhmm(snap.start) + ', победитель в ' + hhmm(snap.end) + '. ' + ROUNDS + ' кругов, каждый около ' + Math.round((snap.end - snap.start) / ROUNDS / 60000) + ' минут. Пока можно посмотреть пары первого круга.';
     } else if (isOpen()) {
-      el.title.textContent = STAGE[round];
+      el.title.textContent = stage(round);
       el.sub.textContent = 'Круг ' + round + ' из ' + ROUNDS + ', закончится в ' + hhmm(boundary(round)) + '.';
     } else {
       el.title.textContent = 'Победитель';
       el.sub.textContent = 'Голосование закончилось в ' + hhmm(snap.end) + '.';
     }
+    renderGate();
+  }
+
+  function renderGate() {
+    if (round > ROUNDS) el.gate.textContent = '';
+    else if (!initData) el.gate.innerHTML = 'Голосуют подписчики канала через Telegram' + (snap.bot ? ': <a href="https://t.me/' + esc(snap.bot) + '?start=vote" target="_blank" rel="noopener">открыть голосование в Telegram</a>.' : '.');
+    else el.gate.textContent = snap.eligible && snap.eligible !== 'ok' ? DENIED[snap.eligible] || '' : '';
   }
 
   function renderFight(instantBars) {
@@ -245,8 +268,8 @@
       f.querySelector('.vt-name').textContent = name;
       f.querySelector('.vt-votes').textContent = plural(t[s]) + (mine === s ? ', твой голос' : '');
       f.classList.toggle('picked', mine === s);
-      f.disabled = !open;
-      f.setAttribute('aria-label', name + ', ' + plural(t[s]) + (mine === s ? ', твой голос' : '') + (open ? '. Голосовать' : ''));
+      f.disabled = !canVote();
+      f.setAttribute('aria-label', name + ', ' + plural(t[s]) + (mine === s ? ', твой голос' : '') + (canVote() ? '. Голосовать' : ''));
     });
     el.pos.textContent = 'бой ' + (cur + 1) + ' из ' + fights.length;
     setBars(t, instantBars);
@@ -268,7 +291,7 @@
     if (!el.grid.open || !B) return;
     var html = '';
     for (var r = 1; r <= ROUNDS; r++) {
-      html += '<div class="vt-col"><h4>' + STAGE[r] + '</h4>';
+      html += '<div class="vt-col"><h4>' + stage(r) + '</h4>';
       B.rounds[r].forEach(function (p, m) {
         if (p[1] === -1) return;
         var w = B.rounds[r + 1][m >> 1][m & 1], t = B.tally[key(r, m)] || [0, 0];
@@ -339,36 +362,23 @@
     if (strong) gsap.fromTo(el.arena, { y: 0 }, { y: 5, duration: 0.3, ease: 'vtShake', overwrite: 'auto' });
   }
 
-  function send(r, m, side, retried) {
-    hello = token ? Promise.resolve() : hello || fetch(API + '/hello', { method: 'POST', signal: timeout() }).then(function (res) {
-      if (res.status === 429) throw new Error('С этого интернета уже голосует слишком много людей. Попробуй с мобильного интернета.');
-      if (!res.ok) throw new Error('Сервер голосования не ответил. Тапни ещё раз.');
-      return res.json().then(function (j) { token = j.token; localStorage.setItem(TOKEN_KEY, token); });
-    }).catch(function (err) {
-      hello = null;
-      throw err;
-    });
-    return hello.then(function () {
-      return fetch(API + '/vote', {
-        method: 'POST',
-        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
-        body: JSON.stringify({ round: r, match: m, side: side }),
-        signal: timeout()
-      });
+  function send(r, m, side) {
+    return fetch(API + '/vote', {
+      method: 'POST',
+      headers: { authorization: 'tma ' + initData, 'content-type': 'application/json' },
+      body: JSON.stringify({ round: r, match: m, side: side }),
+      signal: timeout()
     }).then(function (res) {
-      if (res.status === 401 && !retried) {
-        token = null;
-        hello = null;
-        localStorage.removeItem(TOKEN_KEY);
-        return send(r, m, side, true);
-      }
+      if (res.ok) return;
       if (res.status === 409) throw new Error('Этот круг уже закончился, голос не засчитан.');
-      if (!res.ok) throw new Error('Голос не засчитан. Тапни ещё раз.');
+      return res.json().catch(function () { return {}; }).then(function (j) {
+        throw new Error(DENIED[j.error] || 'Голос не засчитан. Тапни ещё раз.');
+      });
     });
   }
 
   function vote(side) {
-    if (!isOpen() || !fights.length || cinematic) return;
+    if (!canVote() || !fights.length || cinematic) return;
     var r = round, m = fights[cur], k = key(r, m), prev = mySide(r, m), t = tallyOf(r, m);
     if (k in pending) return;
     if (prev === side) {
@@ -521,7 +531,7 @@
       return;
     }
     fetching = true;
-    fetch(API + '/state', { headers: token ? { authorization: 'Bearer ' + token } : {}, cache: 'no-store', signal: timeout() })
+    fetch(API + '/state', { headers: initData ? { authorization: 'tma ' + initData } : {}, cache: 'no-store', signal: timeout() })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (s) {
         apply(s);
@@ -545,11 +555,25 @@
     if (target && now >= target && !inflight && !cinematic) poll();
   }
 
+  function telegram() {
+    if (!IN_TELEGRAM) return Promise.resolve();
+    return script(TG_SCRIPT).then(function () {
+      var app = window.Telegram && Telegram.WebApp;
+      if (!app) return;
+      initData = app.initData || '';
+      app.ready();
+      app.expand();
+    }).catch(function () {});
+  }
+
   function start() {
     if (!started) {
       started = true;
       build();
-      (document.documentElement.classList.contains('serious') ? Promise.resolve() : loadGsap().catch(function () { status('Анимации не загрузились, но голосовать можно.'); })).then(poll);
+      Promise.all([
+        telegram(),
+        document.documentElement.classList.contains('serious') ? null : loadGsap().catch(function () { status('Анимации не загрузились, но голосовать можно.'); })
+      ]).then(poll);
     } else {
       poll();
     }
@@ -558,7 +582,7 @@
   }
 
   addEventListener('view:open', function (e) { if (e.detail === 'voteView') start(); });
-  if (location.hash === '#vote') {
+  if (location.hash === '#vote' || IN_TELEGRAM) {
     var btn = document.querySelector('[data-view="voteView"]');
     if (btn) btn.click();
     view.scrollIntoView();
