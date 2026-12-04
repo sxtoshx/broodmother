@@ -33,10 +33,32 @@ async (page) => {
     out.offlineTitle = await p.title();
     out.offlineJoin = !!(await p.$('#join-form'));
     await ctx.setOffline(false);
+    await p.reload();
+    await p.waitForSelector('#join-form');
+    out.oneVersionPerFile = await p.evaluate(async () => {
+      await fetch('rules.js?v=old-a');
+      await fetch('rules.js?v=old-b');
+      await fetch('/api/probe.json');
+      await new Promise((r) => setTimeout(r, 300));
+      const keys = (await (await caches.open('dvizh-shell')).keys()).map((r) => new URL(r.url));
+      return { rules: keys.filter((u) => u.pathname === '/dvizh/rules.js').map((u) => u.search), api: keys.filter((u) => u.pathname.startsWith('/api/')).length, names: await caches.keys() };
+    });
     await p.goto(BASE + 'nope-' + Date.now());
     out.notFoundStatus = await p.evaluate(() => document.title);
   } finally {
     await ctx.close();
   }
+  const fails = [
+    out.errors.length && 'page errors',
+    !out.controlled && 'service worker controls the page',
+    out.installErrors.some((e) => e !== 'in-incognito') && 'installability',
+    out.manifestErrors.length && 'manifest errors',
+    out.icons.length !== 4 && 'icons',
+    !out.probeOffline.startsWith('200') && 'offline cache fallback',
+    !(out.offlineTitle === 'ДВИЖ — Добрянка' && out.offlineJoin) && 'app opens offline',
+    !(out.oneVersionPerFile.rules.length === 1 && out.oneVersionPerFile.rules[0] === '?v=old-b') && 'one cached version per file',
+    out.oneVersionPerFile.api !== 0 && 'api is never cached',
+  ].filter(Boolean);
+  if (fails.length) throw new Error(`${fails.join('; ')} :: ${JSON.stringify(out)}`);
   return out;
 }

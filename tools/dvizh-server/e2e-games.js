@@ -9,8 +9,11 @@ async (page) => {
   const join = async (p, name) => {
     await p.goto(BASE);
     await p.fill('#name', name);
+    const joined = p.waitForResponse((r) => r.url().includes('/api/dvizh/join'));
     await p.tap('#join-form button');
+    const { state } = await (await joined).json();
     await p.waitForSelector('.task');
+    return state.me.id;
   };
   const center = async (el) => { const r = await el.boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
   const tapEl = async (p, el) => { const [x, y] = await center(el); await p.touchscreen.tap(x, y); };
@@ -37,7 +40,7 @@ async (page) => {
   };
   try {
     const stamp = Date.now() % 100000;
-    await join(a, `Игрок${stamp}`);
+    const aId = await join(a, `Игрок${stamp}`);
     await rules(a);
     await a.tap('[data-act="bonus"]');
     await a.waitForTimeout(500);
@@ -119,9 +122,9 @@ async (page) => {
 
     await join(b, `Плевака${stamp}`);
     await b.tap('[data-tab="fight"]');
-    await b.waitForSelector('[data-act="spit"]', { timeout: 10000 });
+    await b.waitForSelector(`[data-act="spit"][data-id="${aId}"]`, { timeout: 10000 });
     const spitResp = b.waitForResponse((r) => r.url().includes('/api/dvizh/spit'));
-    await b.tap(`[data-act="spit"][data-id]`);
+    await b.tap(`[data-act="spit"][data-id="${aId}"]`);
     const spitGuide = await b.waitForSelector('.sheet', { timeout: 5000 }).catch(() => null);
     out.spitGuide = spitGuide ? await b.$eval('.sheet h3', (e) => e.textContent) : null;
     if (spitGuide) await b.tap('.sheet [data-result="1"]');
@@ -144,5 +147,17 @@ async (page) => {
     await ctxA.close();
     await ctxB.close();
   }
+  const fails = [
+    out.errors.length && 'page errors',
+    !(out.shells?.win === true && out.shells?.lose === false) && 'shells win and loss',
+    out.shells?.guide !== 'Напёрстки у рынка' && 'shells guide before first play',
+    out.shawarma?.score !== 2 && 'shawarma scores rounds until the mistake',
+    !(out.light?.falseStarts >= 1 && out.light?.times?.length === 5) && 'light counts the false start',
+    !out.slots?.spins.every((s) => s.shownCount === 3) && 'slots show three reels',
+    out.spit?.drained !== 5 && 'spit drains 5 energy',
+    !out.feed?.includes('плюнул тебе в тарелку') && 'victim feed shows the spit',
+    !out.chronicle?.some((l) => l.includes('плюнул в тарелку')) && 'chronicle shows the spit',
+  ].filter(Boolean);
+  if (fails.length) throw new Error(`${fails.join('; ')} :: ${JSON.stringify(out)}`);
   return out;
 }

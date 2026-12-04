@@ -78,5 +78,17 @@ async (page) => {
     await ctx.close();
   }
   out.errors = errors;
+  const fails = [
+    errors.length && 'page errors',
+    out.replayed.length !== 11 && 'guide replay must show all 11 tips',
+    out.coachAfterReplay && 'guide must end after replay',
+    !(out.tabPressed.cls && out.tabPressed.transform !== 'none') && 'tab press phase',
+    !(out.tabReleasing.connected && !out.tabReleasing.cls) && 'tab release phase',
+    out.tabRest !== 'none' && 'tab back at rest',
+    !out.taskPressed.cls && 'task press phase',
+    out.taskCancelled.cls && 'press cancelled by sliding off',
+    !out.headerStable && 'header must not be rebuilt every second',
+  ].filter(Boolean);
+  if (fails.length) throw new Error(`${fails.join('; ')} :: ${JSON.stringify(out)}`);
   return out;
 }

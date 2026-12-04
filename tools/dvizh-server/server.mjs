@@ -578,5 +578,9 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const app = createApp({ file: process.env.DVIZH_DB || '/data/dvizh.db', secret: process.env.DVIZH_SECRET, joinsPerIp: Number(process.env.DVIZH_JOINS_PER_IP) || undefined });
-  createServer(app.handle).listen(Number(process.env.PORT) || 8080, () => console.log('dvizh up'));
+  const server = createServer(app.handle).listen(Number(process.env.PORT) || 8080, () => console.log('dvizh up'));
+  process.on('SIGTERM', () => server.close(() => {
+    app.close();
+    process.exit(0);
+  }));
 }
