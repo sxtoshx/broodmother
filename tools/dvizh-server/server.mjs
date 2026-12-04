@@ -1,8 +1,9 @@
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
-import { randomBytes, createHmac, randomInt, createPublicKey, verify } from 'node:crypto';
+import { randomBytes, createHmac, randomInt } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import * as R from '../../dvizh/rules.js';
+import { telegramVerifier, TELEGRAM_JWKS_URL } from '../telegram-login.mjs';
 
 const PREFIX = '/api/dvizh';
 const MAX_BODY = 16384;
@@ -71,47 +72,13 @@ const SCHEMA = `
   create table if not exists boss_kills (week integer primary key, hp integer not null, at integer not null);
 `;
 
-const TG_ISSUER = 'https://oauth.telegram.org';
-
-export function telegramVerifier({ botId, jwks }) {
-  let keys = new Map(), at = 0, loading = null;
-  const keyFor = async (kid) => {
-    if (!keys.has(kid) && Date.now() - at > 60000) {
-      at = Date.now();
-      loading ||= jwks()
-        .then((set) => { keys = new Map(set.keys.filter((k) => k.kty === 'RSA').map((k) => [k.kid, createPublicKey({ key: k, format: 'jwk' })])); })
-        .finally(() => { loading = null; });
-      await loading;
-    }
-    return keys.get(kid);
-  };
-  const part = (s) => JSON.parse(Buffer.from(s, 'base64url').toString('utf8'));
-  return async (token, now) => {
-    const [head, body, sig] = String(token || '').split('.');
-    if (!sig) return null;
-    let header, claims;
-    try {
-      header = part(head);
-      claims = part(body);
-    } catch {
-      return null;
-    }
-    if (header?.alg !== 'RS256' || !claims || typeof claims !== 'object') return null;
-    const key = await keyFor(header.kid);
-    if (!key || !verify('sha256', Buffer.from(`${head}.${body}`), key, Buffer.from(sig, 'base64url'))) return null;
-    if (claims.iss !== TG_ISSUER || ![].concat(claims.aud).map(String).includes(String(botId))) return null;
-    if (!(claims.exp * 1000 > now) || !Number.isSafeInteger(claims.id)) return null;
-    return claims;
-  };
-}
-
-export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBotId = null, jwks = null }) {
+export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBotId = null, jwks = undefined, logger = console.log }) {
   if (!secret) throw new Error('DVIZH_SECRET is required');
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);
   if (!db.prepare('pragma table_info(players)').all().some((col) => col.name === 'tg_id')) db.exec('alter table players add column tg_id integer');
   db.exec('create unique index if not exists players_tg on players (tg_id) where tg_id is not null');
-  const verifyTg = tgBotId && jwks ? telegramVerifier({ botId: tgBotId, jwks }) : null;
+  const verifyTg = tgBotId ? telegramVerifier({ botId: tgBotId, jwks, log: logger }) : null;
 
   const q = {
     byToken: db.prepare('select * from players where token = ?'),
@@ -663,7 +630,7 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBot
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const env = process.env;
-  const jwksUrl = env.TG_JWKS_URL || `${TG_ISSUER}/.well-known/jwks.json`;
+  const jwksUrl = env.TG_JWKS_URL || TELEGRAM_JWKS_URL;
   const app = createApp({
     file: env.DVIZH_DB || '/data/dvizh.db',
     secret: env.DVIZH_SECRET,

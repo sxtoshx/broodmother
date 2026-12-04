@@ -2,6 +2,7 @@ FROM node:24-alpine
 WORKDIR /app
 COPY tools/dvizh-server/server.mjs tools/dvizh-server/
 COPY dvizh/rules.js dvizh/
+COPY tools/telegram-login.mjs tools/
 RUN mkdir -p /data && chown node:node /data
 USER node
 ENV NODE_ENV=production PORT=8080 DVIZH_DB=/data/dvizh.db

@@ -24,7 +24,7 @@ const tgToken = (claims, { key = tgKeys.privateKey, kid = 'test-key' } = {}) => 
 
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'dvizh-'));
-  app = createApp({ file: join(dir, 'test.db'), secret: 'test-secret', now: () => clock, joinsPerIp: 1000, tgBotId: String(BOT), jwks: async () => ({ keys: [tgJwk] }) });
+  app = createApp({ file: join(dir, 'test.db'), secret: 'test-secret', now: () => clock, joinsPerIp: 1000, tgBotId: String(BOT), jwks: async () => ({ keys: [tgJwk] }), logger: () => {} });
   server = createServer(app.handle);
   await new Promise((r) => server.listen(0, r));
   base = `http://127.0.0.1:${server.address().port}/api/dvizh`;
@@ -514,4 +514,13 @@ test('telegram: forged, foreign, expired or junk tokens are refused without logg
     assert.equal((await call('POST', '/tg/link', me, { id_token })).status, 403);
   }
   assert.equal((await ok('GET', '/me', me)).state.me.tg, false);
+});
+
+test('telegram: the user id arrives as a string, the way Telegram actually sends it', async () => {
+  const first = await ok('POST', '/tg/login', null, { id_token: tgToken({ id: '444555666', name: 'Строковый' }) });
+  assert.equal(first.linked, false);
+  const joined = await ok('POST', '/join', null, { name: 'Строковый', id_token: tgToken({ id: '444555666' }) });
+  assert.equal(joined.state.me.tg, true);
+  assert.equal((await ok('POST', '/tg/login', null, { id_token: tgToken({ id: 444555666 }) })).token, joined.token);
+  for (const id of ['0', '-5', 'abc', '']) assert.equal((await call('POST', '/tg/login', null, { id_token: tgToken({ id }) })).status, 403, id);
 });
