@@ -6,6 +6,8 @@ const ICONS_URL = '../img/gta-icons.png';
 const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? `http://${location.hostname}:8787/api/dvizh` : 'https://broodmother.nouten.ru/api/dvizh';
 const TOKEN_KEY = 'dvizhToken';
 const LOCAL_KEY = 'dvizhLocal';
+const TG_SCRIPT = 'https://oauth.telegram.org/js/telegram-login.js?6';
+const tgAvailable = () => /^(broodmother\.ru|localhost|127\.0\.0\.1)$/.test(location.hostname);
 const SFX = { hit: 'splat', combo5: 'doublekill', combo10: 'triplekill', combo15: 'ultrakill', combo20: 'rampage', win: 'cash', coins: 'coins', boss: 'roshan', first: 'firstblood' };
 const TABS = [['district', 'Район', 'pin'], ['fight', 'Махач', 'skull'], ['games', 'Игры', 'cards'], ['shop', 'Барыга', 'chest'], ['top', 'Топ', 'trophy'], ['me', 'Я', 'heart']];
 
@@ -145,7 +147,8 @@ const STEPS = [
   { id: 'raid', when: () => !local.raided && S.players?.length, tab: 'fight', target: '[data-act="raid"]', title: 'Наезд', text: `Нагни кента: заберёшь часть его ${icon('gold')} и ${icon('star')}. Отомстить он сможет сутки.` },
   { id: 'spit', when: () => !local.spat && S.players?.length, tab: 'fight', target: '[data-act="spit"]', title: 'Подстава', text: `Плюнь кенту в тарелку: у него ${energyAmt(R.SPIT.drain, '−')}, у тебя ${energyAmt(R.SPIT.cost, '−')}. Раз в день на кента.` },
   { id: 'chronicle', when: () => !local.chronicle, tab: 'top', target: '[data-id="chronicle"]', title: 'Хроника района', text: 'Кто кого нагнул, кто сорвал джекпот и кто стал Смотрящим.' },
-  { id: 'code', when: () => !local.codeSaved, tab: 'me', target: '#code-copy', title: 'Сохрани код входа', text: 'Без него с другого телефона или с экрана «Домой» не зайдёшь.' },
+  { id: 'telegram', when: (st) => tgAvailable() && !st.me.tg, tab: 'me', target: '#tg-link', title: 'Привяжи Telegram', text: 'Тогда с любого телефона зайдёшь кнопкой «Войти через Telegram», без кода. Прогресс останется.' },
+  { id: 'code', when: (st) => !local.codeSaved && !st.me.tg, tab: 'me', target: '#code-copy', title: 'Сохрани код входа', text: 'Без него или Telegram с другого телефона и с экрана «Домой» не зайдёшь.' },
   { id: 'install', when: () => !standalone(), tab: 'me', target: '#install', title: 'ДВИЖ на экран телефона', text: 'Поставь игру как приложение: своя иконка, без адресной строки, открывается одним тапом.' },
 ];
 const ODDS = { easy: 'легко', even: 'наравне', hard: 'тяжело' };
@@ -223,6 +226,7 @@ function render() {
   renderTop();
   renderTabs();
   $('#view').innerHTML = VIEWS[S.tab]();
+  if (S.tab === 'me') preloadTg();
   renderCoach();
 }
 
@@ -273,22 +277,56 @@ function renderCoach() {
   }
 }
 
-function renderJoin(app) {
+let pendingTg = null;
+
+function renderJoin(app, suggested = '') {
   app.innerHTML = `<div class="join stack">
     <h1 class="logo">ДВИЖ<small>Добрянка. Авторитет сам себя не поднимет</small></h1>
-    <p>Делай движухи, качай шмот, наезжай на кентов и бей босса недели. Каждый понедельник новый сезон, лучший становится Смотрящим.</p>
+    ${pendingTg ? '<p class="card">Telegram подтвердил. Ты тут впервые — придумай погоняло, и Telegram привяжется к новому персонажу.</p>'
+      : '<p>Делай движухи, качай шмот, наезжай на кентов и бей босса недели. Каждый понедельник новый сезон, лучший становится Смотрящим.</p>'}
     <form id="join-form" class="stack" autocomplete="off">
       <label for="name">Как тебя звать на районе?</label>
-      <input id="name" class="field" maxlength="16" minlength="2" autocomplete="nickname" enterkeyhint="go" required>
+      <input id="name" class="field" maxlength="16" minlength="2" autocomplete="nickname" enterkeyhint="go" value="${esc(suggested)}" required>
       <button class="btn wide">Зайти на район</button>
     </form>
-    ${standalone() ? '<p class="muted">Ты зашёл с иконки — вставь код входа из браузера, и всё твоё вернётся.</p>' : ''}
+    ${tgAvailable() && !pendingTg ? '<button class="btn wide tg-btn" data-act="tg-login">Войти через Telegram</button>' : ''}
+    ${standalone() ? '<p class="muted">Ты зашёл с иконки — войди через Telegram или вставь код входа из браузера, и всё твоё вернётся.</p>' : ''}
     <button class="linkish" data-act="have-code">У меня уже есть код входа</button>
     <form id="code-form" class="stack" hidden>
       <input id="code" class="field" placeholder="Вставь код" autocomplete="off" required>
       <button class="btn wide ghost">Войти по коду</button>
     </form>
   </div>`;
+  preloadTg();
+}
+
+const scripts = {};
+const loadScript = (src) => (scripts[src] ||= new Promise((resolve, reject) => {
+  const el = document.createElement('script');
+  el.src = src;
+  el.onload = resolve;
+  el.onerror = () => { delete scripts[src]; reject(new Error('Не загрузилось. Проверь интернет')); };
+  document.head.append(el);
+}));
+
+let tgReady = null;
+const preloadTg = () => tgAvailable() && (tgReady ||= (async () => {
+  S.config ||= await api('GET', '/config');
+  if (S.config.tgClientId) await loadScript(TG_SCRIPT);
+})().catch(() => { tgReady = null; }));
+
+function telegramAuth() {
+  if (!window.Telegram?.Login || !S.config?.tgClientId) {
+    preloadTg();
+    throw new Error(S.config && !S.config.tgClientId ? 'Вход через Telegram пока не настроен' : 'Telegram ещё грузится — нажми через секунду');
+  }
+  return Promise.race([
+    new Promise((resolve, reject) => window.Telegram.Login.auth({ client_id: S.config.tgClientId, scope: ['profile'] }, (data) => {
+      if (data?.id_token && !data.error) resolve(data.id_token);
+      else reject(new Error(data?.error ? `Telegram: ${data.error}` : 'Вход через Telegram отменён'));
+    })),
+    sleep(90000).then(() => { throw new Error('Telegram не ответил. Попробуй ещё раз'); }),
+  ]);
 }
 
 const VIEWS = {
@@ -436,6 +474,10 @@ const VIEWS = {
       <div class="card"><div class="row"><span class="grow">Опыт ${fmt(me.xp - lo)} / ${fmt(hi - lo)}</span><span class="muted">всего ${authAmt(me.auth)}</span></div>
         <div class="bar green"><i style="width:${((me.xp - lo) / (hi - lo)) * 100}%"></i></div>
         <p class="muted">Атака ${me.atk} · защита ${me.def} · урон ×${R.atkMult(me.atk).toFixed(2)} · максимум ${energyAmt(me.cap)}</p></div>
+      ${tgAvailable() ? `<h2>Вход через Telegram</h2>
+      <div class="card stack">${me.tg
+        ? '<div class="muted">Telegram привязан. С любого телефона жми «Войти через Telegram» — и ты дома. Код входа тоже работает.</div><button class="linkish" data-act="tg-unlink">Отвязать Telegram</button>'
+        : '<div class="muted">Привяжи Telegram — тогда код входа не понадобится: с нового телефона просто «Войти через Telegram». Прогресс останется как есть.</div><button class="btn wide tg-btn" id="tg-link" data-act="tg-link">Привязать Telegram</button>'}</div>` : ''}
       <h2>Код входа</h2>
       <div class="card stack"><div class="muted">С ним зайдёшь с другого телефона или с иконки на экране «Домой». Никому не кидай — это твой аккаунт.</div>
         <div class="code">${esc(token)}</div>
@@ -744,6 +786,33 @@ const ACTIONS = {
   game: (el) => startGame(el.dataset.id, el.dataset.level === undefined ? undefined : Number(el.dataset.level)),
   casino: () => openCasino(),
   howto: (el) => sheet(guideHtml(el.dataset.id)),
+  async 'tg-login'() {
+    const id_token = await telegramAuth();
+    const r = await api('POST', '/tg/login', { id_token });
+    if (r.linked) {
+      remember(r.token);
+      toast(`С возвращением, ${r.state.me.name}`);
+      render();
+      return;
+    }
+    pendingTg = id_token;
+    renderJoin($('#app'), r.suggested);
+    $('#name').focus();
+  },
+  async 'tg-link'() {
+    const id_token = await telegramAuth();
+    await api('POST', '/tg/link', { id_token });
+    local.codeSaved = true;
+    saveLocal();
+    toast('Telegram привязан. Теперь заходи с любого телефона через него');
+    render();
+  },
+  async 'tg-unlink'() {
+    if (!(await sheet(`<h3>Отвязать Telegram?</h3><p>Заходить с других телефонов снова придётся по коду входа. Сохрани его сейчас:</p><div class="code">${esc(token)}</div>`, { ok: 'Отвязать', cancel: 'Оставить' }))) return;
+    await api('POST', '/tg/unlink');
+    toast('Telegram отвязан');
+    render();
+  },
   async install() {
     if (installPrompt) {
       installPrompt.prompt();
@@ -753,10 +822,10 @@ const ACTIONS = {
       return;
     }
     sheet(`<h3>ДВИЖ на экран телефона</h3><ol class="howto">
-      <li>Сначала скопируй код входа во вкладке «Я» — у иконки своё хранилище, без кода зайти не выйдет.</li>
+      <li>Сначала привяжи Telegram или скопируй код входа во вкладке «Я» — у иконки своё хранилище.</li>
       <li>iPhone: открой broodmother.ru/dvizh в Safari, нажми «Поделиться» → «На экран Домой» → «Добавить».</li>
       <li>Android: меню браузера (три точки) → «Установить приложение» или «Добавить на гл. экран».</li>
-      <li>Открой ДВИЖ с иконки и вставь код: «У меня уже есть код входа».</li></ol>`);
+      <li>Открой ДВИЖ с иконки и войди через Telegram или вставь код: «У меня уже есть код входа».</li></ol>`);
   },
   async spit(el) {
     if (!(await firstTime('spit', 'Плюнуть'))) return;
@@ -820,7 +889,8 @@ document.addEventListener('submit', async (e) => {
   btn.disabled = true;
   try {
     if (form.id === 'join-form') {
-      const r = await api('POST', '/join', { name: $('#name').value });
+      const r = await api('POST', '/join', { name: $('#name').value, ...(pendingTg ? { id_token: pendingTg } : {}) });
+      pendingTg = null;
       remember(r.token);
     } else if (form.id === 'code-form') {
       remember($('#code').value.trim());
@@ -833,6 +903,10 @@ document.addEventListener('submit', async (e) => {
     }
     render();
   } catch (err) {
+    if (form.id === 'join-form' && pendingTg && (err.status === 403 || err.status === 409)) {
+      pendingTg = null;
+      renderJoin($('#app'));
+    }
     toast(err.message, true);
   } finally {
     btn.disabled = false;

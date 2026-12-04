@@ -2,6 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,10 +12,19 @@ import { createApp } from './server.mjs';
 const MONDAY = Date.parse('2026-11-30T00:00:00+05:00');
 let clock = MONDAY + 10 * 3600000;
 let dir, app, server, base;
+const BOT = 9137000000;
+const tgKeys = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const tgJwk = { ...tgKeys.publicKey.export({ format: 'jwk' }), kid: 'test-key', alg: 'RS256' };
+const b64 = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
+const tgToken = (claims, { key = tgKeys.privateKey, kid = 'test-key' } = {}) => {
+  const head = b64({ alg: 'RS256', kid, typ: 'JWT' });
+  const body = b64({ iss: 'https://oauth.telegram.org', aud: String(BOT), exp: Math.floor(clock / 1000) + 600, ...claims });
+  return `${head}.${body}.${sign('sha256', Buffer.from(`${head}.${body}`), key).toString('base64url')}`;
+};
 
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'dvizh-'));
-  app = createApp({ file: join(dir, 'test.db'), secret: 'test-secret', now: () => clock, joinsPerIp: 1000 });
+  app = createApp({ file: join(dir, 'test.db'), secret: 'test-secret', now: () => clock, joinsPerIp: 1000, tgBotId: String(BOT), jwks: async () => ({ keys: [tgJwk] }) });
   server = createServer(app.handle);
   await new Promise((r) => server.listen(0, r));
   base = `http://127.0.0.1:${server.address().port}/api/dvizh`;
@@ -454,4 +464,54 @@ test('the chronicle resists a sign-up flood and empty raids between alts', async
   const perActor = {};
   for (const e of events) if (e.who && e.kind !== 'king') perActor[e.who] = (perActor[e.who] || 0) + 1;
   assert.ok(Object.values(perActor).every((n) => n <= 3));
+});
+
+test('telegram: a new player signs up through it, then logs in from anywhere', async () => {
+  const cfg = await ok('GET', '/config');
+  assert.equal(cfg.tgClientId, BOT);
+  const first = await ok('POST', '/tg/login', null, { id_token: tgToken({ id: 111, name: 'Вася Пупкин' }) });
+  assert.equal(first.linked, false);
+  assert.equal(first.suggested, 'Вася Пупкин');
+  const joined = await ok('POST', '/join', null, { name: 'Вася ТГ', id_token: tgToken({ id: 111 }) });
+  assert.equal(joined.state.me.tg, true);
+  assert.ok(!JSON.stringify(joined.state).includes('111'));
+  const again = await ok('POST', '/tg/login', null, { id_token: tgToken({ id: 111 }) });
+  assert.equal(again.linked, true);
+  assert.equal(again.token, joined.token);
+  assert.equal((await call('POST', '/join', null, { name: 'Вася Второй', id_token: tgToken({ id: 111 }) })).status, 409);
+});
+
+test('telegram: an old account links softly, keeps its code, and the link is exclusive', async () => {
+  const old = await join_('Старичок');
+  assert.equal((await ok('GET', '/me', old)).state.me.tg, false);
+  const linked = await ok('POST', '/tg/link', old, { id_token: tgToken({ id: 222 }) });
+  assert.equal(linked.state.me.tg, true);
+  assert.equal((await ok('POST', '/tg/login', null, { id_token: tgToken({ id: 222 }) })).token, old);
+  assert.equal((await ok('GET', '/me', old)).state.me.name, 'Старичок');
+  const other = await join_('Захватчик');
+  const stolen = await call('POST', '/tg/link', other, { id_token: tgToken({ id: 222 }) });
+  assert.equal(stolen.status, 409);
+  await ok('POST', '/tg/unlink', old);
+  assert.equal((await ok('POST', '/tg/login', null, { id_token: tgToken({ id: 222 }) })).linked, false);
+  await ok('POST', '/tg/link', other, { id_token: tgToken({ id: 222 }) });
+});
+
+test('telegram: forged, foreign, expired or junk tokens are refused without logging anyone out', async () => {
+  const me = await join_('Осторожный');
+  const forger = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const bad = [
+    tgToken({ id: 333 }, { key: forger.privateKey }),
+    tgToken({ id: 333, aud: '1' }),
+    tgToken({ id: 333, iss: 'https://evil.example' }),
+    tgToken({ id: 333, exp: Math.floor(clock / 1000) - 1 }),
+    tgToken({ id: 'nope' }),
+    'junk',
+    'bnVsbA.e30.eA',
+    'e30.bnVsbA.eA',
+  ];
+  for (const id_token of bad) {
+    assert.equal((await call('POST', '/tg/login', null, { id_token })).status, 403, id_token.slice(0, 20));
+    assert.equal((await call('POST', '/tg/link', me, { id_token })).status, 403);
+  }
+  assert.equal((await ok('GET', '/me', me)).state.me.tg, false);
 });

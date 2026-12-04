@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
-import { randomBytes, createHmac, randomInt } from 'node:crypto';
+import { randomBytes, createHmac, randomInt, createPublicKey, verify } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import * as R from '../../dvizh/rules.js';
 
@@ -71,10 +71,47 @@ const SCHEMA = `
   create table if not exists boss_kills (week integer primary key, hp integer not null, at integer not null);
 `;
 
-export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
+const TG_ISSUER = 'https://oauth.telegram.org';
+
+export function telegramVerifier({ botId, jwks }) {
+  let keys = new Map(), at = 0, loading = null;
+  const keyFor = async (kid) => {
+    if (!keys.has(kid) && Date.now() - at > 60000) {
+      at = Date.now();
+      loading ||= jwks()
+        .then((set) => { keys = new Map(set.keys.filter((k) => k.kty === 'RSA').map((k) => [k.kid, createPublicKey({ key: k, format: 'jwk' })])); })
+        .finally(() => { loading = null; });
+      await loading;
+    }
+    return keys.get(kid);
+  };
+  const part = (s) => JSON.parse(Buffer.from(s, 'base64url').toString('utf8'));
+  return async (token, now) => {
+    const [head, body, sig] = String(token || '').split('.');
+    if (!sig) return null;
+    let header, claims;
+    try {
+      header = part(head);
+      claims = part(body);
+    } catch {
+      return null;
+    }
+    if (header?.alg !== 'RS256' || !claims || typeof claims !== 'object') return null;
+    const key = await keyFor(header.kid);
+    if (!key || !verify('sha256', Buffer.from(`${head}.${body}`), key, Buffer.from(sig, 'base64url'))) return null;
+    if (claims.iss !== TG_ISSUER || ![].concat(claims.aud).map(String).includes(String(botId))) return null;
+    if (!(claims.exp * 1000 > now) || !Number.isSafeInteger(claims.id)) return null;
+    return claims;
+  };
+}
+
+export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBotId = null, jwks = null }) {
   if (!secret) throw new Error('DVIZH_SECRET is required');
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);
+  if (!db.prepare('pragma table_info(players)').all().some((col) => col.name === 'tg_id')) db.exec('alter table players add column tg_id integer');
+  db.exec('create unique index if not exists players_tg on players (tg_id) where tg_id is not null');
+  const verifyTg = tgBotId && jwks ? telegramVerifier({ botId: tgBotId, jwks }) : null;
 
   const q = {
     byToken: db.prepare('select * from players where token = ?'),
@@ -82,7 +119,9 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
     byKey: db.prepare('select 1 from players where key = ?'),
     joinsFrom: db.prepare('select count(*) as n from players where ip = ? and created_at > ?'),
     playerCount: db.prepare('select count(*) as n from players'),
-    insertPlayer: db.prepare('insert into players (token, name, key, ip, created_at, energy, energy_at) values (?, ?, ?, ?, ?, ?, ?)'),
+    insertPlayer: db.prepare('insert into players (token, name, key, ip, created_at, energy, energy_at, tg_id) values (?, ?, ?, ?, ?, ?, ?, ?)'),
+    byTg: db.prepare('select * from players where tg_id = ?'),
+    setTg: db.prepare('update players set tg_id = ? where id = ?'),
     setEnergy: db.prepare('update players set energy = ?, energy_at = ? where id = ?'),
     sums: db.prepare(`select coalesce(sum(gold), 0) as gold, coalesce(sum(auth), 0) as auth,
       coalesce(sum(case when auth > 0 then auth end), 0) as xp,
@@ -166,7 +205,7 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
     const items = q.items.all(p.id).map((r) => r.ref);
     const mastery = Object.fromEntries(q.mastery.all(p.id).map((r) => [r.ref, r.n]));
     return {
-      id: p.id, name: p.name, gold: s.gold, auth: s.auth, xp: s.xp, week: s.week, level, cap,
+      id: p.id, name: p.name, tg: p.tg_id != null, gold: s.gold, auth: s.auth, xp: s.xp, week: s.week, level, cap,
       energy: R.energyNow(p.energy, p.energy_at, cap, c.t), items, mastery, ...R.statsOf(items),
     };
   };
@@ -489,13 +528,31 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
       }));
   };
 
-  const join = (body, ip, c) => tx(() => {
+  const tgClaims = async (idToken, c) => {
+    if (!verifyTg) throw new Fail(503, 'Вход через Telegram не настроен');
+    let claims;
+    try {
+      claims = await verifyTg(idToken, c.t);
+    } catch {
+      throw new Fail(503, 'Telegram не ответил. Попробуй через минуту');
+    }
+    if (!claims) throw new Fail(403, 'Telegram не подтвердил вход. Попробуй ещё раз');
+    return claims;
+  };
+
+  const suggestName = (claims) => {
+    const name = R.cleanName(String(claims.name || claims.given_name || claims.preferred_username || '').replace(/[^\p{L}\p{N}_\- ]/gu, '')).slice(0, 16).trim();
+    return R.validName(name) && !q.byKey.get(name.toLowerCase()) ? name : '';
+  };
+
+  const join = (body, ip, c, tgId = null) => tx(() => {
     const name = R.cleanName(body.name);
     if (!R.validName(name)) throw new Fail(400, 'Имя: 2–16 букв или цифр, без телефонов');
     if (q.byKey.get(name.toLowerCase())) throw new Fail(400, 'Такое погоняло уже занято');
     if (q.joinsFrom.get(ip, c.t - R.DAY).n >= joinsPerIp) throw new Fail(429, 'Хватит регаться, завтра');
+    if (tgId !== null && q.byTg.get(tgId)) throw new Fail(409, 'Этот Telegram уже привязан к игроку — войди через него');
     const token = randomBytes(18).toString('base64url');
-    q.insertPlayer.run(token, name, name.toLowerCase(), ip, c.t, R.energyCap(1), c.t);
+    q.insertPlayer.run(token, name, name.toLowerCase(), ip, c.t, R.energyCap(1), c.t, tgId);
     return { token };
   });
 
@@ -510,9 +567,31 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
 
   const routes = {
     'GET /healthz': () => ({ ok: true }),
-    'POST /join': (req, body, ip, c) => {
-      const { token } = join(body, ip, c);
+    'GET /config': () => ({ tgClientId: verifyTg ? Number(tgBotId) : null }),
+    'POST /join': async (req, body, ip, c) => {
+      const claims = body.id_token ? await tgClaims(body.id_token, c) : null;
+      const { token } = join(body, ip, c, claims ? claims.id : null);
       return { token, state: state(q.byToken.get(token), c) };
+    },
+    'POST /tg/login': async (req, body, ip, c) => {
+      const claims = await tgClaims(body.id_token, c);
+      const p = q.byTg.get(claims.id);
+      return p ? { linked: true, token: p.token, state: state(p, c) } : { linked: false, suggested: suggestName(claims) };
+    },
+    'POST /tg/link': async (req, body, ip, c) => {
+      const p = authed(req);
+      const claims = await tgClaims(body.id_token, c);
+      tx(() => {
+        const other = q.byTg.get(claims.id);
+        if (other && other.id !== p.id) throw new Fail(409, `Этот Telegram уже привязан к ${other.name}`);
+        q.setTg.run(claims.id, p.id);
+      });
+      return withState(p, c, { linked: true });
+    },
+    'POST /tg/unlink': (req, body, ip, c) => {
+      const p = authed(req);
+      q.setTg.run(null, p.id);
+      return withState(p, c, { linked: false });
     },
     'GET /me': (req, body, ip, c) => ({ state: state(authed(req), c) }),
     'POST /task': (req, body, ip, c) => { const p = authed(req); return withState(p, c, doTask(p, body, c)); },
@@ -571,7 +650,7 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
       const route = routes[`${req.method} ${path.startsWith(PREFIX) ? path.slice(PREFIX.length) : path}`];
       if (!route) throw new Fail(404, 'Нет такого');
       const body = req.method === 'POST' ? await readBody(req) : {};
-      send(res, 200, route(req, body, clientIp(req), clock()));
+      send(res, 200, await route(req, body, clientIp(req), clock()));
     } catch (e) {
       if (e instanceof Fail) return send(res, e.status, { error: e.message, ...e.extra });
       console.error(e);
@@ -583,7 +662,15 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const app = createApp({ file: process.env.DVIZH_DB || '/data/dvizh.db', secret: process.env.DVIZH_SECRET, joinsPerIp: Number(process.env.DVIZH_JOINS_PER_IP) || undefined });
+  const env = process.env;
+  const jwksUrl = env.TG_JWKS_URL || `${TG_ISSUER}/.well-known/jwks.json`;
+  const app = createApp({
+    file: env.DVIZH_DB || '/data/dvizh.db',
+    secret: env.DVIZH_SECRET,
+    joinsPerIp: Number(env.DVIZH_JOINS_PER_IP) || undefined,
+    tgBotId: env.TG_BOT_ID || null,
+    jwks: () => fetch(jwksUrl, { signal: AbortSignal.timeout(8000) }).then((r) => r.json()),
+  });
   const server = createServer(app.handle).listen(Number(process.env.PORT) || 8080, () => console.log('dvizh up'));
   process.on('SIGTERM', () => server.close(() => {
     app.close();
