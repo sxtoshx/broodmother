@@ -118,7 +118,7 @@ async (page) => {
     out.slots = { spins, sub: await a.$eval('#sl-sub', (e) => e.textContent) };
     await a.tap('[data-close]');
     await a.waitForSelector('#game', { state: 'detached' });
-    out.gamesView = await a.$eval('#view', (e) => e.innerText.match(/сегодня \d+\/\d+/g));
+    out.gamesView = await a.$eval("#view", (e) => e.innerText.match(/сыграно сегодня \d+ из \d+/g));
 
     await join(b, `Плевака${stamp}`);
     await b.tap('[data-tab="fight"]');

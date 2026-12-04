@@ -343,10 +343,17 @@ test('shawarma counts rounds until the first wrong order and rejects junk input'
   const five = await playGame(t, { kind: 'shawarma' }, (f) => ({ rounds: [...correct(f, 5), correct(f, 6)[5].map((v) => (v + 1) % 4)] }));
   assert.equal(five.done.result.score, 5);
   assert.deepEqual(five.done.reward, { gold: 75, auth: 5 });
+  assert.equal(five.done.state.records.shawarma.mine, 5);
+  assert.equal(five.done.state.records.shawarma.best.score, 5);
+  const loser = await join_('Неудачник');
+  const lost = await playGame(loser, { kind: 'shawarma' }, { rounds: [[0, 0]] });
+  assert.equal(lost.done.state.records.shawarma.mine, null);
+  assert.equal(lost.done.state.records.shawarma.best.name, 'Шаурмист');
   const zero = await playGame(t, { kind: 'shawarma' }, { rounds: [[0, 0]] });
   assert.equal(zero.done.result.score, 0);
+  assert.equal(zero.done.state.records.shawarma.mine, 5);
   assert.equal(zero.done.state.plays.shawarma, 3);
-  assert.equal(Math.floor(zero.done.state.me.energy), 30 - 3 * R.GAMES.shawarma.cost);
+  assert.equal(Math.floor(zero.done.state.me.energy), Math.floor(30 - 3 * R.GAMES.shawarma.cost + (4 * 60000) / R.ENERGY_MS));
 });
 
 test('light: reaction is measured from the green light, too early is a false start', async () => {

@@ -103,6 +103,8 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
     playsByKind: db.prepare('select kind, count(*) as n from fights where player = ? and day = ? group by kind'),
     recordsHigh: db.prepare(`select p.name, max(f.skill) as score from fights f join players p on p.id = f.player
       where f.kind = ? and f.day = ? and f.done_at is not null and f.won = 1 group by f.player order by score desc, min(f.done_at) limit 10`),
+    myBestHigh: db.prepare("select max(skill) as s from fights where player = ? and kind = ? and day = ? and done_at is not null and won = 1"),
+    myBestLow: db.prepare("select min(skill) as s from fights where player = ? and kind = ? and day = ? and done_at is not null and won = 1"),
     recordsLow: db.prepare(`select p.name, min(f.skill) as score from fights f join players p on p.id = f.player
       where f.kind = ? and f.day = ? and f.done_at is not null and f.won = 1 group by f.player order by score asc, min(f.done_at) limit 10`),
     chronicle: db.prepare(`select at, kind, who, whom, gold, auth, ref from (
@@ -215,6 +217,10 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50 }) {
       version: R.VERSION,
       open: R.openDistricts(prof.mastery),
       drinks: q.countKindDay.get(p.id, 'drink', c.day).n,
+      records: Object.fromEntries(['shawarma', 'light'].map((kind) => {
+        const low = R.GAMES[kind].lowerIsBetter;
+        return [kind, { best: (low ? q.recordsLow : q.recordsHigh).get(kind, c.day) ?? null, mine: (low ? q.myBestLow : q.myBestHigh).get(p.id, kind, c.day).s ?? null }];
+      })),
       plays: { ...Object.fromEntries(q.playsByKind.all(p.id, c.day).filter((r) => Object.hasOwn(R.GAMES, r.kind)).map((r) => [r.kind, r.n])), slots: q.countKindDay.get(p.id, 'slots', c.day).n },
       bonus: { ready: !bonus.claimed, streak: bonus.streak, ...R.bonusFor(bonus.streak) },
       daily: daily ? { done: !!daily.done_at, skill: daily.skill ?? 0 } : null,

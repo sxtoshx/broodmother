@@ -14,12 +14,12 @@ export function openStage(title, { closable = false } = {}) {
   return { root, body: root.querySelector('.g-body'), closed, close: () => root.remove() };
 }
 
-export async function playShells({ R, stage, fight, icon }) {
+export async function playShells({ R, stage, fight, icon, goldAmt }) {
   const conf = R.SHELLS.levels[fight.level];
   const swaps = R.shellSwaps(fight.seed, fight.level);
   stage.body.innerHTML = `<p class="g-hint" id="sh-hint">Шарик под средним напёрстком. Следи!</p>
     <div class="shells" id="shells">${[0, 1, 2].map((i) => `<button class="cup" data-cup="${i}" disabled aria-label="Напёрсток"><i></i></button>`).join('')}<span class="ball">${icon('gold')}</span></div>
-    <p class="muted g-sub">Ставка ${conf.bet} · ${conf.swaps} перемешиваний</p>`;
+    <p class="muted g-sub">Ставка ${goldAmt(conf.bet)} · ${conf.swaps} перемешиваний</p>`;
   const box = stage.body.querySelector('#shells');
   const hint = stage.body.querySelector('#sh-hint');
   const cups = [...box.querySelectorAll('.cup')];
@@ -179,19 +179,19 @@ export async function playLight({ R, stage, fight }) {
   return { input: { taps } };
 }
 
-export function openSlots({ R, icon, spin, spinsLeft, gold }) {
+export function openSlots({ R, icon, spin, spinsLeft, gold, goldAmt }) {
   const stage = openStage('Казино «Крипта»', { closable: true });
   const sym = (i) => icon(R.SLOTS.symbols[i]);
   stage.body.innerHTML = `<div class="reels">${[0, 1, 2].map(() => `<div class="reel">${sym(0)}</div>`).join('')}</div>
     <p class="g-hint" id="sl-hint">Три семёрки — ×${R.SLOTS.jackpot}. Три одинаковых — ×${R.SLOTS.triple}. Пара — ×${R.SLOTS.pair}</p>
     <p class="muted g-sub" id="sl-sub"></p>
-    <div class="sl-bets">${R.SLOTS.bets.map((b) => `<button class="btn gold" data-bet="${b}">Крутить ${b}</button>`).join('')}</div>`;
+    <div class="sl-bets">${R.SLOTS.bets.map((b) => `<button class="btn" data-bet="${b}">Крутить ${goldAmt(b)}</button>`).join('')}</div>`;
   const reels = [...stage.body.querySelectorAll('.reel')];
   const hint = stage.body.querySelector('#sl-hint');
   const sub = stage.body.querySelector('#sl-sub');
   const bets = [...stage.body.querySelectorAll('[data-bet]')];
   let left = spinsLeft;
-  const info = (g) => { sub.textContent = `Голда: ${g} · спинов сегодня осталось: ${left}`; };
+  const info = (g) => { sub.innerHTML = `У тебя ${goldAmt(g)} · спинов сегодня осталось: ${left}`; };
   info(gold);
   let busy = false;
   stage.body.addEventListener('click', async (e) => {
@@ -210,7 +210,7 @@ export function openSlots({ R, icon, spin, spinsLeft, gold }) {
         reel.innerHTML = sym(r.reels[i]);
       }
       left--;
-      hint.textContent = r.payout ? `+${r.payout} голды${r.payout >= r.bet * R.SLOTS.triple ? ' — ДЖЕКПОТ!' : ''}` : 'Мимо. Крипта обменяла тебя на ничего';
+      hint.innerHTML = r.payout ? `${goldAmt(r.payout, '+')}${r.payout >= r.bet * R.SLOTS.triple ? ' — ДЖЕКПОТ!' : ''}` : 'Мимо. Крипта обменяла тебя на ничего';
       info(r.state.me.gold);
     } catch (err) {
       hint.textContent = err.message;

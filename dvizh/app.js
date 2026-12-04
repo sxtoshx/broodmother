@@ -19,7 +19,7 @@ const press = { el: null, pending: false };
 const PRESSABLE = '.btn, .task, .tab, .seg button, .odin, .coach button, .sw-btn';
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmt = (n) => Math.round(n).toLocaleString('ru-RU');
+const fmt = (n) => (Math.round(n) || 0).toLocaleString('ru-RU');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 let installPrompt = null;
@@ -34,6 +34,11 @@ addEventListener('appinstalled', () => {
 });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 const icon = (key) => `<i class="gi" style="background-position:${(ICONS.indexOf(key) / (ICONS.length - 1)) * 100}% 0" aria-hidden="true"></i>`;
+const amt = (key, n, sign = '') => `<span class="amt">${sign}${fmt(n)}${icon(key)}</span>`;
+const goldAmt = (n, sign) => amt('gold', n, sign);
+const amounts = (gold, auth, sign) => [gold && amt('gold', Math.abs(gold), sign), auth && amt('star', Math.abs(auth), sign)].filter(Boolean).join(' ') || 'ничего';
+const authAmt = (n, sign) => amt('star', n, sign);
+const energyAmt = (n, sign) => amt('bolt', n, sign);
 const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const span = (ms) => {
   const m = Math.max(0, Math.round(ms / 60000));
@@ -106,20 +111,24 @@ function sfx(name) {
 }
 
 function toast(text, err) {
+  toastHtml(esc(text), err);
+}
+
+function toastHtml(html, err) {
   const box = $('#toast');
   const el = document.createElement('div');
   el.className = `toast${err ? ' err' : ''}`;
-  el.textContent = text;
+  el.innerHTML = html;
   box.append(el);
   while (box.children.length > 3) box.firstChild.remove();
   setTimeout(() => el.remove(), err ? 4200 : 3000);
 }
 
-function floatAt(target, text) {
+function floatAt(target, html) {
   const r = target.getBoundingClientRect();
   const el = document.createElement('div');
   el.className = 'float';
-  el.textContent = text;
+  el.innerHTML = html;
   el.style.left = `${r.left + r.width / 2 - 30}px`;
   el.style.top = `${r.top}px`;
   document.body.append(el);
@@ -127,43 +136,47 @@ function floatAt(target, text) {
 }
 
 const STEPS = [
-  { id: 'task', when: (st) => !Object.keys(st.me.mastery).length, tab: 'district', target: '[data-id="seeds"]', title: 'Первая движуха', text: 'Жми «Толкнуть семки». Движухи тратят энергию и дают голду и авторитет.' },
+  { id: 'task', when: (st) => !Object.keys(st.me.mastery).length, tab: 'district', target: '[data-id="seeds"]', title: 'Первая движуха', text: `Жми «Толкнуть семки». Движухи тратят ${icon('bolt')} энергию и дают ${icon('gold')} голду и ${icon('star')} авторитет.` },
   { id: 'bonus', when: (st) => st.bonus.ready, tab: 'district', target: '[data-act="bonus"]', title: 'Общак', text: 'Заходи каждый день: серия до 7 дней, общак жирнеет.' },
-  { id: 'shop', when: (st) => !st.me.items.length, tab: 'shop', target: '[data-id="bahily"]', title: 'Загляни к Барыге', text: 'Бахилы за 15 голды дают +1 защиты. Стволы поднимают урон.' },
+  { id: 'shop', when: (st) => !st.me.items.length, tab: 'shop', target: '[data-id="bahily"]', title: 'Загляни к Барыге', text: `Бахилы за ${goldAmt(15)} дают +1 защиты. Стволы поднимают урон.` },
   { id: 'practice', when: () => !local.practiced, tab: 'fight', target: '[data-act="practice"]', title: 'Как махаться', text: 'Кулаки летят по двум дорожкам. Жми левую или правую половину экрана, когда кулак в рамке.' },
   { id: 'daily', when: (st) => !st.daily, tab: 'fight', target: '[data-act="daily"]', title: 'Махач дня', text: 'Раз в сутки, у всех одинаковый. Очки идут в рейтинг дня и бьют босса недели.' },
   { id: 'games', when: (st) => !Object.values(st.plays || {}).some(Boolean), tab: 'games', target: '[data-game="shells"]', title: 'Мини-игры', text: 'Напёрстки, шаурма, светофор и казино. Перед первой игрой покажу правила, потом — «Как играть».' },
-  { id: 'raid', when: () => !local.raided && S.players?.length, tab: 'fight', target: '[data-act="raid"]', title: 'Наезд', text: 'Нагни кента: заберёшь голду и авторитет. Отомстить он сможет сутки.' },
-  { id: 'spit', when: () => !local.spat && S.players?.length, tab: 'fight', target: '[data-act="spit"]', title: 'Подстава', text: `Плюнь кенту в тарелку: у него −${R.SPIT.drain} энергии, у тебя −${R.SPIT.cost}. Раз в день на кента.` },
+  { id: 'raid', when: () => !local.raided && S.players?.length, tab: 'fight', target: '[data-act="raid"]', title: 'Наезд', text: `Нагни кента: заберёшь часть его ${icon('gold')} и ${icon('star')}. Отомстить он сможет сутки.` },
+  { id: 'spit', when: () => !local.spat && S.players?.length, tab: 'fight', target: '[data-act="spit"]', title: 'Подстава', text: `Плюнь кенту в тарелку: у него ${energyAmt(R.SPIT.drain, '−')}, у тебя ${energyAmt(R.SPIT.cost, '−')}. Раз в день на кента.` },
   { id: 'chronicle', when: () => !local.chronicle, tab: 'top', target: '[data-id="chronicle"]', title: 'Хроника района', text: 'Кто кого нагнул, кто сорвал джекпот и кто стал Смотрящим.' },
   { id: 'code', when: () => !local.codeSaved, tab: 'me', target: '#code-copy', title: 'Сохрани код входа', text: 'Без него с другого телефона или с экрана «Домой» не зайдёшь.' },
   { id: 'install', when: () => !standalone(), tab: 'me', target: '#install', title: 'ДВИЖ на экран телефона', text: 'Поставь игру как приложение: своя иконка, без адресной строки, открывается одним тапом.' },
 ];
+const ODDS = { easy: 'легко', even: 'наравне', hard: 'тяжело' };
+
 const GUIDES = {
   shells: { title: 'Напёрстки у рынка', lines: [
     'Шарик всегда стартует под средним напёрстком — тебе его покажут.',
     'Напёрстки перемешиваются. Следи глазами за тем, под которым шарик.',
-    'Тыкни в нужный напёрсток. Угадал — ставка ×2, не угадал — ставка уходит Барыге.',
+    `Тыкни в нужный напёрсток. Угадал — ставка ${icon('gold')} ×2, не угадал — ставка уходит Барыге.`,
     'Ставки 20 / 50 / 100: чем больше ставка, тем больше и быстрее мешают. 5 игр в день.'] },
   shawarma: { title: 'Шаурма на скорость', lines: [
     'Ингредиенты подсвечиваются по очереди — это заказ клиента.',
     'Повтори заказ теми же кнопками в том же порядке.',
     'Каждый следующий заказ на один ингредиент длиннее. Ошибся — клиент ушёл, игра окончена.',
-    `Стоит ${R.GAMES.shawarma.cost} энергии. За каждый заказ +15 голды и авторитет. 5 игр в день, рекорд дня — в «Топе».`] },
+    `Стоит ${energyAmt(R.GAMES.shawarma.cost)}. За каждый собранный заказ ${goldAmt(15, '+')} и ${authAmt(1, '+')}. 5 игр в день.`,
+    'В рекорды дня попадает игра, где собран хотя бы один заказ.'] },
   light: { title: 'Светофор на мосту', lines: [
     'Горит красный — жди и не дёргайся.',
     'Загорелся зелёный — жми в любое место экрана как можно быстрее.',
     'Нажал до зелёного или быстрее 0,1 секунды — фальстарт, как у спринтеров. Не нажал за 1,5 секунды — проспал.',
-    `5 попыток, считается среднее время. Стоит ${R.GAMES.light.cost} энергии, 5 игр в день, рекорд дня — в «Топе».`] },
+    `5 попыток, считается среднее время. Чем быстрее, тем больше ${icon('gold')} и ${icon('star')}. Стоит ${energyAmt(R.GAMES.light.cost)}, 5 игр в день.`,
+    'В рекорды дня попадает игра, где хотя бы одна попытка без фальстарта.'] },
   slots: { title: 'Казино «Крипта»', lines: [
     'Выбери ставку и крути.',
     `Три семёрки — ×${R.SLOTS.jackpot}, три одинаковых — ×${R.SLOTS.triple}, пара — ×${R.SLOTS.pair}.`,
     'Чистая удача, и в среднем казино оставляет себе около 8% ставок. Джекпоты попадают в Хронику.',
     `${R.SLOTS.perDay} спинов в день.`] },
   spit: { title: 'Подстава', lines: [
-    `Плюнь кенту в тарелку: он теряет ${R.SPIT.drain} энергии, ты тратишь ${R.SPIT.cost}.`,
+    `Плюнь кенту в тарелку: он теряет ${energyAmt(R.SPIT.drain)}, ты тратишь ${energyAmt(R.SPIT.cost)}.`,
     `Одному кенту — раз в день. В одну тарелку за день плюют максимум ${R.SPIT.perVictimPerDay}.`,
-    'Голды и авторитета это не даёт — чисто нагадить. Подставы видны в Хронике.'] },
+    `${icon('gold')} и ${icon('star')} это не даёт — чисто нагадить. Подставы видны в Хронике.`] },
 };
 const guideHtml = (id) => `<h3>${GUIDES[id].title}</h3><ol class="howto">${GUIDES[id].lines.map((l) => `<li>${l}</li>`).join('')}</ol>`;
 const plural = (n, one, few, many) => (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many);
@@ -283,21 +296,21 @@ const VIEWS = {
     const st = S.st, me = st.me, out = [];
     if (st.bonus.ready) {
       out.push(`<div class="card hot row"><span class="big-ico">${icon('chest')}</span><div class="grow"><div class="title">Общак: ${st.bonus.streak}-й день подряд</div>
-        <div class="muted">+${st.bonus.gold} голды, +${st.bonus.energy} энергии, +${st.bonus.auth} авторитета</div></div>
+        <div class="muted">${goldAmt(st.bonus.gold, '+')} ${energyAmt(st.bonus.energy, '+')} ${authAmt(st.bonus.auth, '+')}</div></div>
         <button class="btn gold" data-act="bonus">Забрать</button></div>`);
     }
     R.DISTRICTS.forEach((d, i) => {
       const mastered = d.tasks.filter((t) => (me.mastery[t.id] || 0) >= d.reps).length;
       out.push(`<h2>${d.name}<small>${mastered}/${d.tasks.length} освоено</small></h2>`);
       if (!st.open.includes(d.id)) {
-        out.push(`<div class="card lock">Освой «${R.DISTRICTS[i - 1].name}» целиком: каждую движуху по ${R.DISTRICTS[i - 1].reps} раза. За это район откроется, а сверху +${fmt(R.DISTRICTS[i - 1].gold)} голды.</div>`);
+        out.push(`<div class="card lock">Освой «${R.DISTRICTS[i - 1].name}» целиком: каждую движуху по ${R.DISTRICTS[i - 1].reps} раза. За это район откроется, а сверху ${goldAmt(R.DISTRICTS[i - 1].gold, '+')}.</div>`);
         return;
       }
-      if (mastered < d.tasks.length) out.push(`<p class="muted">Освоишь все движухи по ${d.reps} раз — получишь +${fmt(d.gold)} голды и +${d.auth} авторитета.</p>`);
+      if (mastered < d.tasks.length) out.push(`<p class="muted">Освоишь все движухи по ${d.reps} раз — получишь ${goldAmt(d.gold, '+')} и ${authAmt(d.auth, '+')}.</p>`);
       for (const t of d.tasks) {
         const n = Math.min(me.mastery[t.id] || 0, d.reps);
         out.push(`<button class="task" data-act="task" data-id="${t.id}">${icon(t.icon)}<span class="grow"><span class="title">${t.name}</span><br>
-          <span class="muted">+${t.gold[0]}–${t.gold[1]} голды · +${t.auth} авт. ${n >= d.reps ? '<span class="done-mark">· освоено</span>' : `· ${n}/${d.reps}`}</span>
+          <span class="muted"><span class="amt">+${t.gold[0]}–${t.gold[1]}${icon('gold')}</span> ${authAmt(t.auth, '+')} ${n >= d.reps ? '<span class="done-mark">· освоено</span>' : `· ${n}/${d.reps}`}</span>
           <span class="bar"><i style="width:${(n / d.reps) * 100}%"></i></span></span><span class="cost">${icon('bolt')}${t.energy}</span></button>`);
       }
     });
@@ -317,25 +330,29 @@ const VIEWS = {
     if (st.revenge.length) {
       out.push('<h2>Месть<small>бесплатно, добыча ×1.5</small></h2>');
       for (const r of st.revenge) {
-        out.push(`<div class="card red row"><div class="grow"><div class="title">${esc(r.name)} нагнул тебя</div><div class="muted">−${fmt(r.gold)} голды · успей до ${stamp(r.until)}</div></div>
+        out.push(`<div class="card red row"><div class="grow"><div class="title">${esc(r.name)} нагнул тебя</div><div class="muted">забрал ${amounts(r.gold, r.auth)} · успей до ${stamp(r.until)}</div></div>
           <button class="btn red small" data-act="revenge" data-fight="${esc(r.fight)}">Отомстить</button></div>`);
       }
     }
-    out.push(`<h2>Наехать на кента<small>${icon('bolt')}${R.COST.raid} · урон ×${R.atkMult(me.atk).toFixed(2)}</small></h2>
+    out.push(`<h2>Наехать на кента<small>твой урон ×${R.atkMult(me.atk).toFixed(2)}</small></h2>
+      <p class="muted">Махач против кента: набьёшь нужный урон — заберёшь часть его ${icon('gold')} и ${icon('star')}. На каждого — раз в день, потом он сутки может отомстить.</p>
       <button class="linkish" data-act="howto" data-id="spit">Что за подстава «Плюнуть»?</button>`);
     if (!S.players) out.push('<div class="loading">Ищем кентов…</div>');
     else if (!S.players.length) out.push('<div class="card">Пока на районе никого. Кинь кентам ссылку: <b>broodmother.ru/dvizh</b></div>');
     else {
+      const usual = Math.round(R.TYPICAL_SKILL * R.atkMult(me.atk));
       for (const p of S.players) {
-        const until = Date.now() + p.protectedFor;
-        const action = p.protectedFor > 0
-          ? `<span class="muted" data-until="${until}" data-prefix="в ЦРБ ">в ЦРБ ${mmss(p.protectedFor)}</span>`
-          : p.raidedToday ? '<span class="muted">сегодня уже</span>'
-          : `<button class="btn small" data-act="raid" data-id="${p.id}">Наехать</button>`;
-        const spit = p.spat ? '<span class="muted">плюнул</span>' : p.spitFull ? '<span class="muted">тарелка полна</span>'
-          : `<button class="btn small ghost" data-act="spit" data-id="${p.id}">Плюнуть</button>`;
-        out.push(`<div class="card row"><div class="grow"><div class="title">${esc(p.name)} <span class="lvl">ур.${p.level}</span></div>
-          <div class="muted">надо ${fmt(p.hp)} урона · защита ${p.def}<br>на кону ${fmt(R.raidLoot(p, false).gold)} голды и ${fmt(R.raidLoot(p, false).auth)} авт.</div></div><div class="acts">${action}${spit}</div></div>`);
+        const odds = R.raidOdds(p.hp, me.atk);
+        const stake = R.raidLoot(p, false);
+        const raid = p.protectedFor > 0
+          ? `<span class="status" data-until="${Date.now() + p.protectedFor}" data-prefix="Отлёживается в ЦРБ ещё ">Отлёживается в ЦРБ ещё ${mmss(p.protectedFor)}</span>`
+          : p.raidedToday ? '<span class="status">Уже нагнул сегодня — завтра снова</span>'
+          : `<button class="btn small" data-act="raid" data-id="${p.id}">Наехать · ${energyAmt(R.COST.raid)}</button>`;
+        const spit = p.spat ? '<span class="status">Плюнул сегодня</span>' : p.spitFull ? '<span class="status">Тарелка полна</span>'
+          : `<button class="btn small ghost" data-act="spit" data-id="${p.id}">Плюнуть · ${energyAmt(R.SPIT.cost)}</button>`;
+        out.push(`<div class="card foe"><div class="row"><div class="grow"><span class="title">${esc(p.name)}</span> <span class="lvl">ур.${p.level}</span></div><span class="odds odds-${odds}">${ODDS[odds]}</span></div>
+          <dl class="kv"><dt>Нужно урона</dt><dd>${fmt(p.hp)} <span class="muted">· ты обычно ~${fmt(usual)}</span></dd><dt>На кону</dt><dd>${stake.gold || stake.auth ? `${goldAmt(stake.gold)} ${authAmt(stake.auth)}` : '<span class="muted">пусто — брать нечего</span>'}</dd></dl>
+          <div class="foe-acts">${raid}${spit}</div></div>`);
       }
     }
     out.push(`<h2>Тренировка</h2><button class="btn wide ghost" data-act="practice">Груша в спортзале · без наград</button>`);
@@ -346,15 +363,15 @@ const VIEWS = {
   shop() {
     const st = S.st, me = st.me, out = [];
     out.push(`<h2>Энергетик<small>сегодня ${st.drinks}/${R.DRINK.perDay}</small></h2>
-      <div class="card row">${icon(R.DRINK.icon)}<div class="grow"><div class="title">${R.DRINK.name}</div><div class="muted">+${R.DRINK.energy} энергии · ${R.DRINK.note}</div></div>
-      <button class="btn small gold" data-act="buy" data-id="${R.DRINK.id}" ${st.drinks >= R.DRINK.perDay ? 'disabled' : ''}>${R.DRINK.price}</button></div>`);
+      <div class="card row">${icon(R.DRINK.icon)}<div class="grow"><div class="title">${R.DRINK.name}</div><div class="muted">${energyAmt(R.DRINK.energy, '+')} · ${R.DRINK.note}</div></div>
+      <button class="btn small" data-act="buy" data-id="${R.DRINK.id}" ${st.drinks >= R.DRINK.perDay ? 'disabled' : ''}>${goldAmt(R.DRINK.price)}</button></div>`);
     out.push(`<h2>Шмот и стволы<small>атака ${me.atk} · защита ${me.def}</small></h2>`);
     for (const it of R.ITEMS) {
       const owned = me.items.includes(it.id);
       const stat = it.atk ? `+${it.atk} атаки` : `+${it.def} защиты`;
       const action = owned ? '<span class="done-mark">есть</span>'
         : me.level < it.level ? `<span class="muted">ур.${it.level}</span>`
-        : `<button class="btn small ${me.gold >= it.price ? 'gold' : 'ghost'}" data-act="buy" data-id="${it.id}">${fmt(it.price)}</button>`;
+        : `<button class="btn small${me.gold >= it.price ? '' : ' ghost'}" data-act="buy" data-id="${it.id}">${goldAmt(it.price)}</button>`;
       out.push(`<div class="card row${owned ? '' : me.level < it.level ? ' lock' : ''}">${icon(it.icon)}<div class="grow"><div class="title">${it.name}</div><div class="muted">${stat} · ${it.note}</div></div>${action}</div>`);
     }
     return out.join('');
@@ -363,19 +380,27 @@ const VIEWS = {
   games() {
     const st = S.st, plays = st.plays || {}, out = [];
     const head = (id, desc) => `<div class="row"><span class="big-ico">${icon(R.GAMES[id]?.icon || 'seven')}</span><div class="grow"><div class="title">${id === 'slots' ? 'Казино «Крипта»' : R.GAMES[id].name}</div><div class="muted">${desc}</div></div></div>`;
-    const foot = (id, limit, extra = '') => `<div class="row g-foot"><span class="muted grow">сегодня ${plays[id] || 0}/${limit}${extra}</span><button class="btn small ghost" data-act="howto" data-id="${id}">Как играть</button></div>`;
+    const foot = (id, limit) => `<div class="row g-foot"><span class="muted grow">сыграно сегодня ${plays[id] || 0} из ${limit}</span><button class="btn small ghost" data-act="howto" data-id="${id}">Как играть</button></div>`;
+    const unit = { shawarma: (n) => `${n} ${plural(n, 'заказ', 'заказа', 'заказов')}`, light: (n) => `${n} мс` };
+    const records = (id) => {
+      const rec = st.records?.[id];
+      if (!rec) return '';
+      const best = rec.best ? `Рекорд дня: <b>${esc(rec.best.name)}</b> — ${unit[id](rec.best.score)}` : 'Рекорда дня пока нет — займи первое место';
+      const mine = rec.mine === null ? (plays[id] ? 'Твои игры сегодня в рекорды не попали' : '') : `Твой лучший сегодня: ${unit[id](rec.mine)}`;
+      return `<p class="g-rec">${best}${mine ? `<br><span class="muted">${mine}</span>` : ''}</p>`;
+    };
     const done = (id, limit) => (plays[id] || 0) >= limit;
     out.push('<h2>Мини-игры<small>новые попытки в полночь</small></h2>');
-    out.push(`<div class="card" data-game="shells">${head('shells', 'Следи за шариком. Угадал — ставка ×2')}
-      <div class="g-levels">${done('shells', R.GAMES.shells.perDay) ? '<span class="muted">на сегодня всё</span>' : R.SHELLS.levels.map((l, i) => `<button class="btn small gold" data-act="game" data-id="shells" data-level="${i}">Ставка ${l.bet}</button>`).join('')}</div>
+    out.push(`<div class="card" data-game="shells">${head('shells', `Следи за шариком. Угадал — ставка ${icon('gold')} ×2`)}
+      <div class="g-levels">${done('shells', R.GAMES.shells.perDay) ? '<span class="muted">на сегодня всё</span>' : R.SHELLS.levels.map((l, i) => `<button class="btn small" data-act="game" data-id="shells" data-level="${i}">Ставка ${goldAmt(l.bet)}</button>`).join('')}</div>
       ${foot('shells', R.GAMES.shells.perDay)}</div>`);
     for (const [id, desc] of [['shawarma', 'Запомни заказ и собери шаурму. Каждый раунд длиннее'], ['light', 'Жми на зелёный быстрее всех. Фальстарт — мимо']]) {
       out.push(`<div class="card" data-game="${id}">${head(id, desc)}
-        <div class="g-levels">${done(id, R.GAMES[id].perDay) ? '<span class="muted">на сегодня всё</span>' : `<button class="btn small gold" data-act="game" data-id="${id}">Играть · ${R.GAMES[id].cost} эн.</button>`}</div>
-        ${foot(id, R.GAMES[id].perDay, ' · рекорд дня в «Топе»')}</div>`);
+        <div class="g-levels">${done(id, R.GAMES[id].perDay) ? '<span class="muted">на сегодня всё</span>' : `<button class="btn small" data-act="game" data-id="${id}">Играть · ${energyAmt(R.GAMES[id].cost)}</button>`}</div>
+        ${records(id)}${foot(id, R.GAMES[id].perDay)}</div>`);
     }
     out.push(`<div class="card" data-game="slots">${head('slots', 'Однорукий бандит. Три семёрки — ×' + R.SLOTS.jackpot)}
-      <div class="g-levels">${done('slots', R.SLOTS.perDay) ? '<span class="muted">казино закрыто до завтра</span>' : '<button class="btn small gold" data-act="casino">Зайти в казино</button>'}</div>
+      <div class="g-levels">${done('slots', R.SLOTS.perDay) ? '<span class="muted">казино закрыто до завтра</span>' : '<button class="btn small" data-act="casino">Зайти в казино</button>'}</div>
       ${foot('slots', R.SLOTS.perDay)}</div>`);
     return out.join('');
   },
@@ -408,9 +433,9 @@ const VIEWS = {
     const lo = R.xpFor(me.level), hi = R.xpFor(me.level + 1);
     const feed = st.feed.map((f) => `<li><time>${stamp(f.at)}</time>${feedLine(f)}</li>`).join('');
     return `<h2>${esc(me.name)}<small>уровень ${me.level}</small></h2>
-      <div class="card"><div class="row"><span class="grow">Опыт ${fmt(me.xp - lo)} / ${fmt(hi - lo)}</span><span class="muted">всего авторитета ${fmt(me.auth)}</span></div>
+      <div class="card"><div class="row"><span class="grow">Опыт ${fmt(me.xp - lo)} / ${fmt(hi - lo)}</span><span class="muted">всего ${authAmt(me.auth)}</span></div>
         <div class="bar green"><i style="width:${((me.xp - lo) / (hi - lo)) * 100}%"></i></div>
-        <p class="muted">Атака ${me.atk} · защита ${me.def} · урон ×${R.atkMult(me.atk).toFixed(2)} · энергии максимум ${me.cap}</p></div>
+        <p class="muted">Атака ${me.atk} · защита ${me.def} · урон ×${R.atkMult(me.atk).toFixed(2)} · максимум ${energyAmt(me.cap)}</p></div>
       <h2>Код входа</h2>
       <div class="card stack"><div class="muted">С ним зайдёшь с другого телефона или с иконки на экране «Домой». Никому не кидай — это твой аккаунт.</div>
         <div class="code">${esc(token)}</div>
@@ -433,12 +458,12 @@ const VIEWS = {
 function feedLine(f) {
   const who = esc(f.other || 'кто-то');
   switch (f.kind) {
-    case 'raided': return `${who} нагнул тебя: −${fmt(-f.gold)} голды, −${fmt(-f.auth)} авт.`;
-    case 'avenged': return `${who} отомстил тебе: −${fmt(-f.gold)} голды, −${fmt(-f.auth)} авт.`;
-    case 'defended': return `Ты отбился от ${who}: +${f.auth} авт.`;
-    case 'bosskill': return `Босс недели лёг. Твоя доля: +${fmt(f.gold)} голды, +${f.auth} авт.`;
-    case 'district': return `Район «${esc(R.DISTRICTS.find((d) => d.id === f.ref)?.name || f.ref)}» твой: +${fmt(f.gold)} голды, +${f.auth} авт.`;
-    case 'spat': return `${who} плюнул тебе в тарелку: −${esc(f.ref)} энергии`;
+    case 'raided': return `${who} нагнул тебя: ${amounts(f.gold, f.auth, '−')}`;
+    case 'avenged': return `${who} отомстил тебе: ${amounts(f.gold, f.auth, '−')}`;
+    case 'defended': return `Ты отбился от ${who}: ${authAmt(f.auth, '+')}`;
+    case 'bosskill': return `Босс недели лёг. Твоя доля: ${amounts(f.gold, f.auth, '+')}`;
+    case 'district': return `Район «${esc(R.DISTRICTS.find((d) => d.id === f.ref)?.name || f.ref)}» твой: ${goldAmt(f.gold, '+')} ${authAmt(f.auth, '+')}`;
+    case 'spat': return `${who} плюнул тебе в тарелку: ${energyAmt(Number(f.ref) || 0, '−')}`;
     default: return esc(f.kind);
   }
 }
@@ -446,15 +471,15 @@ function feedLine(f) {
 function chronicleLine(e) {
   const who = `<b>${esc(e.who)}</b>`, whom = `<b>${esc(e.whom)}</b>`;
   switch (e.kind) {
-    case 'raid': return `${who} нагнул ${whom}: +${fmt(e.gold)} голды, +${fmt(e.auth)} авт.`;
-    case 'revenge': return `${who} отомстил ${whom}: +${fmt(e.gold)} голды, +${fmt(e.auth)} авт.`;
+    case 'raid': return `${who} нагнул ${whom}: ${amounts(e.gold, e.auth, '+')}`;
+    case 'revenge': return `${who} отомстил ${whom}: ${amounts(e.gold, e.auth, '+')}`;
     case 'spit': return `${who} плюнул в тарелку ${whom}`;
     case 'district': return `${who} подмял район «${esc(e.ref)}»`;
-    case 'slots': return `${who} сорвал джекпот в «Крипте»: +${fmt(e.gold)} голды`;
+    case 'slots': return `${who} сорвал джекпот в «Крипте»: ${goldAmt(e.gold, '+')}`;
     case 'shawarma': return `${who} собрал ${fmt(e.gold / 15)} заказов шаурмы подряд`;
     case 'join': return `${who} заехал на район`;
     case 'boss': return `Босс недели «${esc(e.ref)}» повержен`;
-    case 'king': return `${who} стал Смотрящим: ${fmt(e.auth)} авторитета за неделю`;
+    case 'king': return `${who} стал Смотрящим: ${authAmt(e.auth)} за неделю`;
     default: return '';
   }
 }
@@ -539,15 +564,15 @@ function outcome(kind, fight, out) {
   const r = out.result;
   const head = { daily: `Махач дня: ${fmt(r.skill)}`, boss: `По боссу: ${fmt(out.damage)}`, raid: '', revenge: '' }[kind];
   let body = '';
-  if (kind === 'daily') body = `<p>+${fmt(out.reward.gold)} голды, +${out.reward.auth} авторитета. По боссу прилетело ${fmt(out.damage)}.</p><p class="muted">${verdict(r.skill)}</p>`;
-  if (kind === 'boss') body = `<p>+${fmt(out.reward.gold)} голды.</p>`;
+  if (kind === 'daily') body = `<p>${goldAmt(out.reward.gold, '+')} ${authAmt(out.reward.auth, '+')} · по боссу прилетело ${fmt(out.damage)}.</p><p class="muted">${verdict(r.skill)}</p>`;
+  if (kind === 'boss') body = `<p>${goldAmt(out.reward.gold, '+')}</p>`;
   if (out.killed) body += `<p class="title" style="color:var(--green)">${esc(out.killed)} ЛЕЖИТ! Все, кто бил, получили долю.</p>`;
   if (kind === 'raid' || kind === 'revenge') {
-    if (!out.won) return `<h3>${esc(fight.name)} отбился</h3><p>Нужно было ${fmt(out.hp)} урона, у тебя ${fmt(out.damage)}.${out.lost ? ` Он забрал у тебя ${out.lost} авт.` : ''} Купи ствол у Барыги или потренируйся.</p>${grades(r)}`;
+    if (!out.won) return `<h3>${esc(fight.name)} отбился</h3><p>Нужно было ${fmt(out.hp)} урона, у тебя ${fmt(out.damage)}.${out.lost ? ` Он забрал у тебя ${authAmt(out.lost)}.` : ''} Купи ствол у Барыги или потренируйся.</p>${grades(r)}`;
     const loot = out.loot;
     const text = loot.blocked ? 'Его уже нагнули — лежит в ЦРБ. Без добычи.'
-      : loot.gold || loot.auth ? `+${fmt(loot.gold)} голды, +${fmt(loot.auth)} авторитета — ровно столько ${esc(fight.name)} и потерял.`
-      : `У ${esc(fight.name)} пусто: ни голды, ни авторитета за неделю.`;
+      : loot.gold || loot.auth ? `${goldAmt(loot.gold, '+')} ${authAmt(loot.auth, '+')} — ровно столько ${esc(fight.name)} и потерял.`
+      : `У ${esc(fight.name)} пусто: ни ${icon('gold')}, ни ${icon('star')} за неделю.`;
     return `<h3>${kind === 'revenge' ? 'Отомстил' : 'Нагнул'} ${esc(fight.name)}!</h3><p>${text}</p>${grades(r)}`;
   }
   return `<h3>${head}</h3>${body}${grades(r)}`;
@@ -557,9 +582,9 @@ function gameOutcome(kind, out) {
   if (out.expired) return '<h3>Игра протухла</h3><p>Слишком долго — попытка сгорела.</p>';
   if (out.bot) return '<h3>Слишком ровно</h3><p>У людей так не бывает. Попытка сгорела — жми руками.</p>';
   const r = out.result, rw = out.reward;
-  const gain = rw.gold || rw.auth ? `<p>+${fmt(rw.gold)} голды${rw.auth ? `, +${rw.auth} авторитета` : ''}</p>` : '';
-  if (kind === 'shells') return r.won ? `<h3>Угадал!</h3><p>Ставка ${out.bet} → +${fmt(rw.gold)} голды</p>` : `<h3>Мимо</h3><p>Ставка ${out.bet} уходит Барыге. Шарик был под ${['левым', 'средним', 'правым'][r.answer]}.</p>`;
-  if (kind === 'shawarma') return `<h3>${r.score ? `Собрал ${r.score} ${plural(r.score, 'заказ', 'заказа', 'заказов')}` : 'Клиент ушёл сразу'}</h3>${gain}<p class="muted">${r.score >= 8 ? 'Шаурмен от бога' : r.score >= 5 ? 'В «Шаурму 24» берут на полставки' : 'Палыч и то быстрее заворачивает'}</p>`;
+  const gain = rw.gold || rw.auth ? `<p>${goldAmt(rw.gold, '+')}${rw.auth ? ` ${authAmt(rw.auth, '+')}` : ''}</p>` : '';
+  if (kind === 'shells') return r.won ? `<h3>Угадал!</h3><p>Ставка ${goldAmt(out.bet)} → ${goldAmt(rw.gold, '+')}</p>` : `<h3>Мимо</h3><p>Ставка ${goldAmt(out.bet)} уходит Барыге. Шарик был под ${['левым', 'средним', 'правым'][r.answer]}.</p>`;
+  if (kind === 'shawarma') return `<h3>${r.score ? `Собрал ${r.score} ${plural(r.score, 'заказ', 'заказа', 'заказов')}` : 'Клиент ушёл сразу'}</h3>${gain}${r.score ? '' : '<p class="muted">Без собранных заказов в рекорды дня не попадаешь.</p>'}<p class="muted">${r.score >= 8 ? 'Шаурмен от бога' : r.score >= 5 ? 'В «Шаурму 24» берут на полставки' : 'Палыч и то быстрее заворачивает'}</p>`;
   return `<h3>Среднее: ${fmt(r.score)} мс</h3><ol class="l-times">${r.times.map((t) => `<li>${t >= R.LIGHT.falseStart ? 'мимо' : `${t} мс`}</li>`).join('')}</ol>${gain}
     <p class="muted">${r.score <= 220 ? 'Реакция как у Азиза при виде ментов' : r.score <= 300 ? 'Норм, права выдадут' : 'Бабушки на переходе быстрее'}</p>`;
 }
@@ -573,7 +598,7 @@ async function startGame(kind, level) {
     const { fight } = await api('POST', '/fight', { kind, level });
     stage = G.openStage(R.GAMES[kind].name);
     const play = { shells: G.playShells, shawarma: G.playShawarma, light: G.playLight }[kind];
-    const run = await play({ R, stage, fight, icon, sfx, plural });
+    const run = await play({ R, stage, fight, icon, sfx, plural, goldAmt });
     const out = await submit(fight, { input: run.input });
     if (run.reveal && out.result) await run.reveal(out.result.answer);
     stage.close();
@@ -594,7 +619,7 @@ async function openCasino() {
   S.busy = true;
   try {
     const G = await import(`./games.js?v=${V}`);
-    const stage = G.openSlots({ R, icon, spin: (bet) => api('POST', '/slots', { bet }), spinsLeft: R.SLOTS.perDay - (S.st.plays?.slots || 0), gold: S.st.me.gold });
+    const stage = G.openSlots({ R, icon, spin: (bet) => api('POST', '/slots', { bet }), spinsLeft: R.SLOTS.perDay - (S.st.plays?.slots || 0), gold: S.st.me.gold, goldAmt });
     await stage.closed;
     stage.close();
   } catch (e) {
@@ -683,35 +708,35 @@ const ACTIONS = {
   async task(el) {
     const t = R.TASKS[el.dataset.id];
     const e = energy();
-    if (e < t.energy) return toast(`Не хватает энергии. +1 через ${mmss((1 - (e % 1)) * R.ENERGY_MS)} или выпей энергетик у Барыги`, true);
+    if (e < t.energy) return toastHtml(`Не хватает ${icon('bolt')}. +1 через ${mmss((1 - (e % 1)) * R.ENERGY_MS)} или выпей энергетик у Барыги`, true);
     const r = await api('POST', '/task', { id: t.id });
-    floatAt(el, `+${r.gold} голды`);
+    floatAt(el, `${goldAmt(r.gold, '+')} ${authAmt(r.auth, '+')}`);
     sfx('coins');
-    if (r.district) toast(`Район «${r.district.name}» твой! +${fmt(r.district.gold)} голды, +${r.district.auth} авт.`);
+    if (r.district) toastHtml(`Район «${esc(r.district.name)}» твой! ${goldAmt(r.district.gold, '+')} ${authAmt(r.district.auth, '+')}`);
     render();
   },
   async bonus() {
     const r = await api('POST', '/bonus');
-    toast(`Общак забран: +${r.gold} голды, +${r.energy} энергии. Серия: ${r.streak} д.`);
+    toastHtml(`Общак забран: ${goldAmt(r.gold, '+')} ${energyAmt(r.energy, '+')} ${authAmt(r.auth, '+')} · серия ${r.streak} д.`);
     sfx('coins');
     render();
   },
   async buy(el) {
     const id = el.dataset.id;
     const price = id === R.DRINK.id ? R.DRINK.price : R.ITEM[id].price;
-    if (S.st.me.gold < price) return toast(`Не хватает голды: нужно ${fmt(price)}`, true);
+    if (S.st.me.gold < price) return toastHtml(`Не хватает: нужно ${goldAmt(price)}`, true);
     await api('POST', '/buy', { id });
-    toast(id === R.DRINK.id ? 'Сердце стучит. +15 энергии' : `Куплено: ${R.ITEM[id].name}`);
+    toastHtml(id === R.DRINK.id ? `Сердце стучит. ${energyAmt(R.DRINK.energy, '+')}` : `Куплено: ${R.ITEM[id].name}`);
     sfx('win');
     render();
   },
   daily: () => startFight('daily'),
   boss: () => {
-    if (energy() < R.COST.boss) return toast(`Нужно ${R.COST.boss} энергии`, true);
+    if (energy() < R.COST.boss) return toastHtml(`Нужно ${energyAmt(R.COST.boss)}`, true);
     return startFight('boss');
   },
   raid: (el) => {
-    if (energy() < R.COST.raid) return toast(`Нужно ${R.COST.raid} энергии`, true);
+    if (energy() < R.COST.raid) return toastHtml(`Нужно ${energyAmt(R.COST.raid)}`, true);
     return startFight('raid', { target: Number(el.dataset.id) });
   },
   revenge: (el) => startFight('revenge', { fight: el.dataset.fight }),
@@ -735,11 +760,11 @@ const ACTIONS = {
   },
   async spit(el) {
     if (!(await firstTime('spit', 'Плюнуть'))) return;
-    if (energy() < R.SPIT.cost) return toast(`Нужно ${R.SPIT.cost} энергии`, true);
+    if (energy() < R.SPIT.cost) return toastHtml(`Нужно ${energyAmt(R.SPIT.cost)}`, true);
     const r = await api('POST', '/spit', { target: Number(el.dataset.id) });
     local.spat = true;
     saveLocal();
-    toast(`Плюнул ${r.name} в тарелку: у него −${r.drained} энергии`);
+    toastHtml(`Плюнул ${esc(r.name)} в тарелку: у него ${energyAmt(r.drained, '−')}`);
     S.players = (await api('GET', '/players')).players;
     render();
   },
@@ -850,5 +875,5 @@ render();
 if (token) {
   await refresh();
   const news = S.st?.feed.filter((f) => f.at > (local.seenFeed || 0) && (f.kind === 'raided' || f.kind === 'avenged'));
-  if (news?.length) toast(`Пока тебя не было: ${feedLine(news[0])}`, true);
+  if (news?.length) toastHtml(`Пока тебя не было: ${feedLine(news[0])}`, true);
 }

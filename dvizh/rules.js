@@ -12,7 +12,7 @@ export const weekStart = (week) => dayStart(week * 7 + FIRST_MONDAY);
 export const levelOf = (xp) => Math.floor(Math.sqrt(Math.max(0, xp) / 40)) + 1;
 export const xpFor = (level) => 40 * (level - 1) ** 2;
 
-export const ENERGY_MS = 12 * 60000;
+export const ENERGY_MS = 4 * 60000;
 export const energyCap = (level) => Math.min(60, 30 + 2 * (level - 1));
 export const energyNow = (stored, at, cap, now) =>
   stored >= cap ? stored : Math.min(cap, stored + Math.max(0, now - at) / ENERGY_MS);
@@ -110,6 +110,11 @@ export const REVENGE_MS = DAY;
 
 export const raidDiff = (targetLevel) => Math.min(0.8, 0.2 + (targetLevel - 1) * 0.04);
 export const DAILY_DIFF = 0.5;
+export const TYPICAL_SKILL = 200;
+export const raidOdds = (hp, atk) => {
+  const ratio = hp / (TYPICAL_SKILL * atkMult(atk));
+  return ratio < 0.75 ? 'easy' : ratio < 1.1 ? 'even' : 'hard';
+};
 export const defenderHp = (def, level) => 120 + def * 5 + (level - 1) * 10;
 
 export const raidLoot = (victim, revenge) => {

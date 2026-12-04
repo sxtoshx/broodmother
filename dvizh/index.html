@@ -171,6 +171,23 @@ h2 small{margin-left:auto;color:var(--muted);font-weight:400;font-size:12px}
 .reel.spinning .gi{filter:blur(1px)}
 .sl-bets{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
 .sw-btn.is-pressed{transform:scale(.94);transition-duration:90ms}
+#app,#game,#fight,.modal,#toast,.coach{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+.code{-webkit-user-select:all;user-select:all;-webkit-touch-callout:default}
+.amt{display:inline-flex;align-items:center;gap:1px;white-space:nowrap;font-weight:700}
+.amt .gi{width:1.15em;height:1.15em}
+.btn:not(.ghost) .gi,.coach .gi,.odds .gi{background-color:#151518;box-shadow:0 0 0 2px #151518}
+.foe .title{font-size:16px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:8px 0 10px;font-size:13px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0}
+.foe-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.status{display:inline-flex;align-items:center;min-height:36px;padding:4px 10px;border:2px dashed #4a4a52;color:var(--muted);font-size:12px}
+.odds{padding:2px 8px;border:2px solid var(--line);font-size:12px;font-weight:700;color:#000}
+.odds-easy{background:var(--green)}
+.odds-even{background:var(--gold)}
+.odds-hard{background:var(--red)}
+.g-rec{margin:10px 0 0;font-size:13px}
 @media (max-width:380px){.coach{font-size:12px;padding:8px}.coach button{padding:6px 8px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.is-pressed{transform:none!important;filter:brightness(.8)}}
 </style>
@@ -178,6 +195,6 @@ h2 small{margin-left:auto;color:var(--muted);font-weight:400;font-size:12px}
 <body>
 <div id="app"><div class="loading">Грузим район…</div></div>
 <div id="toast" aria-live="polite"></div>
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>
