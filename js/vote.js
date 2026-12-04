@@ -16,7 +16,7 @@
   var token = localStorage.getItem(TOKEN_KEY);
   var snap = null, B = null, offset = 0, round = -1, fights = [], cur = 0;
   var seen = {}, pending = {}, inflight = 0, pollTimer = 0, advanceTimer = 0, clockTimer = 0;
-  var started = false, cinematic = false, fetching = false, el = {};
+  var started = false, cinematic = false, fetching = false, hello = null, el = {};
 
   function roundAt(t) {
     if (t < snap.start) return 0;
@@ -67,6 +67,8 @@
   }
   function hhmm(t) { return new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }); }
   function status(text) { el.status.textContent = text || ''; }
+  function animated() { return !!(window.gsap && window.SplitText && window.Physics2DPlugin && window.CustomWiggle); }
+  function timeout() { return window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined; }
   function esc(text) { return text.replace(/[&<>"]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
 
   function script(src) {
@@ -149,7 +151,7 @@
     '.vt-champ small{display:block;font-size:14px;color:var(--p2);margin:0 0 14px}',
     '.vt-champ strong{display:block;font-size:clamp(34px,10vw,72px);line-height:1.08;color:#fff;overflow-wrap:anywhere;text-shadow:4px 4px 0 #000,0 0 28px #ff4fb8;cursor:pointer}',
     '.vt-champ p{margin:18px 0 0;font-size:13px;color:var(--muted)}',
-    '@media (min-width:640px){.vt-ring{grid-template-columns:1fr auto 1fr;align-items:center}.vt-fighter{min-height:190px}.vt-vs{font-size:40px}}',
+    '@media (min-width:640px){.vt-ring{grid-template-columns:1fr auto 1fr}.vt-fighter{min-height:190px}.vt-vs{align-self:center;font-size:40px}}',
     '@media (hover:hover) and (pointer:fine){.vt-fighter:not(:disabled):hover{background:color-mix(in srgb,currentColor 14%,rgba(0,0,0,.42))}.vt-step:not(:disabled):hover,.vt-dot:hover{border-color:#fff}}'
   ].join('\n');
 
@@ -290,7 +292,7 @@
   }
 
   function go(i, dir) {
-    if (!fights.length) return;
+    if (!fights.length || cinematic) return;
     clearTimeout(advanceTimer);
     cur = (i + fights.length) % fights.length;
     renderFight(true);
@@ -324,7 +326,7 @@
   }
 
   function hit(attacker, strong) {
-    if (!window.gsap || !el.fighters) return;
+    if (!animated()) return;
     var att = el.fighters[attacker], def = el.fighters[1 - attacker];
     spawnDamage(def, strong);
     if (reduce.matches) return;
@@ -338,20 +340,25 @@
   }
 
   function send(r, m, side, retried) {
-    var hello = token ? Promise.resolve() : fetch(API + '/hello', { method: 'POST' }).then(function (res) {
+    hello = token ? Promise.resolve() : hello || fetch(API + '/hello', { method: 'POST', signal: timeout() }).then(function (res) {
       if (res.status === 429) throw new Error('С этого интернета уже голосует слишком много людей. Попробуй с мобильного интернета.');
       if (!res.ok) throw new Error('Сервер голосования не ответил. Тапни ещё раз.');
       return res.json().then(function (j) { token = j.token; localStorage.setItem(TOKEN_KEY, token); });
+    }).catch(function (err) {
+      hello = null;
+      throw err;
     });
     return hello.then(function () {
       return fetch(API + '/vote', {
         method: 'POST',
         headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
-        body: JSON.stringify({ round: r, match: m, side: side })
+        body: JSON.stringify({ round: r, match: m, side: side }),
+        signal: timeout()
       });
     }).then(function (res) {
       if (res.status === 401 && !retried) {
         token = null;
+        hello = null;
         localStorage.removeItem(TOKEN_KEY);
         return send(r, m, side, true);
       }
@@ -363,6 +370,7 @@
   function vote(side) {
     if (!isOpen() || !fights.length || cinematic) return;
     var r = round, m = fights[cur], k = key(r, m), prev = mySide(r, m), t = tallyOf(r, m);
+    if (k in pending) return;
     if (prev === side) {
       hit(side, false);
       scheduleAdvance();
@@ -434,7 +442,7 @@
   }
 
   function confetti(count) {
-    if (!window.gsap || reduce.matches) return;
+    if (!animated() || reduce.matches) return;
     for (var i = 0; i < count; i++) {
       var bit = document.createElement('i');
       bit.className = 'vt-bit';
@@ -456,7 +464,7 @@
     var w = B.rounds[ROUNDS + 1][0][0], t = tallyOf(ROUNDS, 0), ws = B.rounds[ROUNDS][0][0] === w ? 0 : 1;
     el.champ.textContent = NAMES[w][0];
     el.champNote.textContent = 'В финале ' + t[ws] + ':' + t[1 - ws] + '. Жми на название, чтобы отпраздновать ещё раз.';
-    if (!animate || reduce.matches) return;
+    if (!animate || reduce.matches || !animated()) return;
     var split = SplitText.create(el.champ, { type: 'chars' });
     gsap.timeline({ onComplete: function () { split.revert(); } })
       .add(slam('FATALITY'), 0)
@@ -473,6 +481,7 @@
       champion(true);
       return;
     }
+    if (!animated()) return;
     if (!reduce.matches) gsap.fromTo(el.ring, { scale: 0.94, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.3, ease: 'power3.out' });
     if (prevRound === 0 && isOpen()) slam('FIGHT!');
   }
@@ -499,7 +508,7 @@
       return;
     }
     clearTimeout(advanceTimer);
-    if (prevRound >= 1 && prevRound <= ROUNDS && viewing !== undefined && !view.hidden) knockout(prevRound, viewing, function () { enterRound(prevRound); });
+    if (prevRound >= 1 && prevRound <= ROUNDS && viewing !== undefined && !view.hidden && animated()) knockout(prevRound, viewing, function () { enterRound(prevRound); });
     else enterRound(prevRound);
   }
 
@@ -512,7 +521,7 @@
       return;
     }
     fetching = true;
-    fetch(API + '/state', { headers: token ? { authorization: 'Bearer ' + token } : {}, cache: 'no-store' })
+    fetch(API + '/state', { headers: token ? { authorization: 'Bearer ' + token } : {}, cache: 'no-store', signal: timeout() })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (s) {
         apply(s);

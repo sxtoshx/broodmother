@@ -6,7 +6,7 @@ const PORT = Number(process.env.PORT) || 8080;
 const START = Date.parse(process.env.VOTE_START);
 const END = Date.parse(process.env.VOTE_END);
 const ROUNDS = 7;
-const TOKENS_PER_IP_PER_DAY = Number(process.env.VOTE_TOKENS_PER_IP) || 40;
+const TOKENS_PER_IP_PER_DAY = Number(process.env.VOTE_TOKENS_PER_IP) || 20;
 const DAY = 86400000;
 
 if (!(END > START)) throw new Error('VOTE_START and VOTE_END must be ISO dates with END after START');
@@ -66,7 +66,10 @@ const readJson = (req) =>
     req.setEncoding('utf8');
     req.on('data', (chunk) => {
       raw += chunk;
-      if (raw.length > 512) req.destroy();
+      if (raw.length > 512) {
+        resolve(null);
+        req.destroy();
+      }
     });
     req.on('end', () => {
       try { resolve(JSON.parse(raw)); } catch { resolve(null); }
@@ -100,7 +103,7 @@ const routes = {
     const body = await readJson(req);
     const now = Date.now();
     const { round, match, side } = body || {};
-    if (round !== roundAt(now)) return send(res, 409, { error: 'round_closed', now });
+    if (round !== roundAt(now) || round < 1 || round > ROUNDS) return send(res, 409, { error: 'round_closed', now });
     if (!Number.isInteger(match) || match < 0 || match >= matchesIn(round) || (side !== 0 && side !== 1))
       return send(res, 400, { error: 'bad_vote' });
     q.vote.run(token, round, match, side, now);
@@ -108,12 +111,18 @@ const routes = {
   },
 };
 
+const fail = (res) => (err) => {
+  console.error(err);
+  if (!res.headersSent) send(res, 500, { error: 'internal' });
+};
+
 createServer((req, res) => {
-  if (req.method === 'OPTIONS') return send(res, 204);
-  const route = routes[`${req.method} ${new URL(req.url, 'http://x').pathname}`];
-  if (!route) return send(res, 404, { error: 'not_found' });
-  Promise.resolve(route(req, res)).catch((err) => {
-    console.error(err);
-    if (!res.headersSent) send(res, 500, { error: 'internal' });
-  });
+  try {
+    if (req.method === 'OPTIONS') return send(res, 204);
+    const route = routes[`${req.method} ${new URL(req.url, 'http://x').pathname}`];
+    if (!route) return send(res, 404, { error: 'not_found' });
+    Promise.resolve(route(req, res)).catch(fail(res));
+  } catch (err) {
+    fail(res)(err);
+  }
 }).listen(PORT, () => console.log(`vote on :${PORT}, ${new Date(START).toISOString()} → ${new Date(END).toISOString()}`));
