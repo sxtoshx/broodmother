@@ -2,7 +2,7 @@
   'use strict';
   var NS = 'http://www.w3.org/2000/svg';
   var root = document.documentElement;
-  var reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  var reduce = { matches: false }; // эффекты работают и при выключенных анимациях в системе
   var FIRST_MS = 7000, MIN_GAP_MS = 22000, MAX_GAP_MS = 50000;
   var MARGIN = 90, MAP = 256;
   var svg = null, n = {}, playing = false, nextAt = 0;

@@ -19,7 +19,7 @@
   var CONFETTI = ['#ff4fb8', '#ffb15e', '#9b4dff', '#f1e3c8', '#fff200', '#39ff14'];
 
   var view = document.getElementById('voteView');
-  var reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  var reduce = { matches: false }; // эффекты работают и при выключенных анимациях в системе
   var session = localStorage.getItem(SESSION_KEY) || '', loginReady = null;
   var snap = null, B = null, offset = 0, round = -1, fights = [], cur = 0;
   var seen = {}, pending = {}, inflight = 0, pollTimer = 0, advanceTimer = 0, clockTimer = 0;

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <script>try{if(localStorage.getItem('bmSerious')==='1')document.documentElement.classList.add('serious')}catch(e){}</script>
+<script src="js/loud.js?v=1"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>broodmother</title>
 <meta property="og:title" content="broodmother">
@@ -173,9 +174,9 @@ body:is(.pudge,.invoker,.monkey,.cm,.furion,.meepo,.qop,.brew,.pango,.bat) #bgBe
 .leak button:focus-visible{outline:3px solid var(--ember2);outline-offset:3px}
 body{overflow-x:clip}
 #vfx{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:56}
-@media(prefers-reduced-motion:no-preference){.shake .hero main,.shake .hero-panel.active,.shake .leak,.shake .neutrals{animation:shake .35s}}
+.shake .hero main,.shake .hero-panel.active,.shake .leak,.shake .neutrals{animation:shake .35s}
 @keyframes shake{20%{translate:-7px 3px}40%{translate:6px -4px}60%{translate:-5px -2px}80%{translate:4px 4px}}
-@media(prefers-reduced-motion:no-preference){.glitch{animation:glitch .45s steps(3) 2}}
+.glitch{animation:glitch .45s steps(3) 2}
 @keyframes glitch{0%{text-shadow:3px 0 #ff2a6d,-3px 0 #05d9e8;translate:2px 0}50%{text-shadow:-4px 1px #ff2a6d,4px -1px #05d9e8;translate:-3px 1px}100%{text-shadow:none;translate:0}}
 @media(hover:hover){
   .card{transition:rotate .25s,scale .25s}
@@ -198,9 +199,9 @@ body{overflow-x:clip}
 .gta-btn b{font-size:1.3em}
 .gta-btn:disabled{opacity:.6;cursor:progress}
 .gta-btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
-@media(prefers-reduced-motion:no-preference){.gta-btn{animation:gtaBob 2.4s ease-in-out infinite}}
+.gta-btn{animation:gtaBob 2.4s ease-in-out infinite}
 @keyframes gtaBob{50%{rotate:-4deg;scale:1.06}}
-@media(prefers-reduced-motion:no-preference){.roshan.alive{animation:roshanAlive .7s ease-in-out infinite alternate}}
+.roshan.alive{animation:roshanAlive .7s ease-in-out infinite alternate}
 @keyframes roshanAlive{to{scale:1.08;box-shadow:0 0 26px 6px #ff3b3b}}
 .cookie{position:fixed;left:50%;top:calc(44px + env(safe-area-inset-top,0px));translate:-50% 0;z-index:61;width:min(440px,calc(100vw - 32px));padding:16px;border-radius:14px;background:rgba(10,5,20,.95);border:1px solid var(--pink);box-shadow:0 0 30px rgba(0,0,0,.6);color:var(--bone);line-height:1.45;animation:toastIn .3s ease-out}
 .cookie div{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
@@ -388,7 +389,7 @@ html.serious #voteView .vt-pair .w{color:#111}
     <button type="button" data-hero-next aria-label="Следующий герой">Вперёд →</button>
   </nav>
   <div class="intro">
-    <div class="art"><video id="heroVid" autoplay muted loop playsinline preload="auto" poster="img/hero.webp" aria-label="Beastmaster"><source src="img/beastmaster.webm" type="video/webm"></video></div>
+    <div class="art"><video id="heroVid" muted loop playsinline preload="none" poster="img/hero.webp" aria-label="Beastmaster"><source src="img/beastmaster.webm" type="video/webm"></video></div>
     <div>
       <h2 class="name">Pis`master</h2>
       <p class="tag">Призывает зверей к себе на помощь</p>
@@ -2255,7 +2256,7 @@ html.serious #voteView .vt-pair .w{color:#111}
   if(hv){
     hv.muted=true;
     hv.defaultMuted=true;
-    function playVid(){if(hv.paused&&hv.closest('.hero-panel.active'))hv.play().catch(function(){});}
+    function playVid(){if(hv.paused&&hv.closest('.hero-panel.active')&&!hv.closest('[hidden]'))hv.play().catch(function(){});}
     playVid();
     if('IntersectionObserver' in window){
       new IntersectionObserver(function(e){if(e[0].isIntersecting)playVid();},{threshold:0.1}).observe(hv);
@@ -2526,9 +2527,8 @@ html.serious #voteView .vt-pair .w{color:#111}
   }
   tickCounter();setInterval(tickCounter,1000);
 
-  var loudStyles=['win95','neon','brutal','chrome','comic','pixel','bsod','vapor','caution','gold'];
   if(!serious)[].forEach.call(document.querySelectorAll('.btn,.hero-switch button,.leak button,.adhd-btn,.roshan,.cookie button'),function(b){
-    b.classList.add('loud-'+pick(loudStyles));
+    window.loudBtn(b);
   });
 })();
 </script>
@@ -2545,8 +2545,6 @@ html.serious #voteView .vt-pair .w{color:#111}
 </div>
 <script>
 (function(){
-  var LOUD=['win95','neon','brutal','chrome','comic','pixel','bsod','vapor','caution','gold'];
-  window.loudBtn=function(el){if(!document.documentElement.classList.contains('serious'))el.classList.add('loud-'+LOUD[Math.floor(Math.random()*LOUD.length)])};
   [].forEach.call(document.querySelectorAll('.menu-btn,#photosView .ui-btn,#loginForm .ui-btn'),window.loudBtn);
   var btns=[].slice.call(document.querySelectorAll('.menu-btn[data-view]')),menu=document.getElementById('menu');
   btns.forEach(function(b){
@@ -2559,7 +2557,7 @@ html.serious #voteView .vt-pair .w{color:#111}
       var v=document.querySelector('#heroesView .hero-panel.active video');
       if(id==='heroesView'&&v)v.play().catch(function(){});
       dispatchEvent(new CustomEvent('view:open',{detail:id}));
-      menu.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
+      menu.scrollIntoView({behavior:'smooth'});
     });
   });
 })();
@@ -2581,8 +2579,8 @@ html.serious #voteView .vt-pair .w{color:#111}
 })();
 </script>
 <script src="js/photos.js" defer></script>
-<script src="js/vote.js?v=6" defer></script>
-<script src="js/music.js?v=1" defer></script>
-<script src="js/warp.js?v=1" defer></script>
+<script src="js/vote.js?v=7" defer></script>
+<script src="js/music.js?v=2" defer></script>
+<script src="js/warp.js?v=2" defer></script>
 </body>
 </html>

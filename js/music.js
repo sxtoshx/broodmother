@@ -1,6 +1,6 @@
 /* Broodmother: музыка сайта.
    - громкость по умолчанию 0, музыка стартует при первом движении ползунка
-   - чем громче, тем больше «ебанутости» (только на сайте, в GTA эффекты выключены)
+   - чем громче, тем больше «ебанутости» (только на сайте, в GTA эффекты выключены; от «уменьшить движение» в системе не зависят)
    - при смене трека (если звук есть) на пару секунд всплывает название
    - API для GTA: BMusic.game({on, radio, vol}) */
 (function () {
@@ -18,10 +18,7 @@
     { src: 'music/09.mp3', title: 'madk1d, тёмный принц - люблю' }
   ];
 
-  var reduce = matchMedia('(prefers-reduced-motion:reduce)');
-  var S = { site: 0, last: .5, mode: 'site', radio: false, gvol: .6, started: false, idx: -1, bag: [], errors: 0, lastV: 0, full: false };
-  try { S.full = localStorage.getItem('bmFxFull') === '1'; } catch (e) {}
-  function calmFx() { return reduce.matches && !S.full; }
+  var S = { site: 0, last: .5, mode: 'site', radio: false, gvol: .6, started: false, idx: -1, bag: [], errors: 0, lastV: 0 };
   var audio, ctx, gain, analyser, bins, srcNode;
 
   /* ---------- стили ---------- */
@@ -42,10 +39,7 @@
     '#bmScan{z-index:55;background:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px)}',
     '#bmGlitch{z-index:55;left:0;right:0;top:0;bottom:auto;height:8%;backdrop-filter:invert(1) hue-rotate(90deg);-webkit-backdrop-filter:invert(1) hue-rotate(90deg)}',
     '@keyframes bmSplit{0%{text-shadow:3px 0 #f0f,-3px 0 #0ff}50%{text-shadow:-3px 0 #f0f,3px 0 #0ff}100%{text-shadow:2px 2px #ff0,-2px -2px #0ff}}',
-    'html.bm-hot h1,html.bm-hot h2,html.bm-hot h3{animation:bmSplit .4s steps(2) infinite}',
-    '.bm-fxb.ui-btn{display:none;height:40px;padding:0 10px;flex:none;font-size:.8rem;font-weight:700;letter-spacing:.05em}',
-    '.bm-fxb.show{display:block}',
-    '.bm-fxb[aria-pressed=true]{outline:2px solid var(--ember2,#ff7a1a)}'
+    'html.bm-hot h1,html.bm-hot h2,html.bm-hot h3{animation:bmSplit .4s steps(2) infinite}'
   ].join('\n');
   document.head.appendChild(css);
 
@@ -161,7 +155,7 @@
   }
 
   /* ---------- интерфейс ---------- */
-  var box, btn, range, fxb;
+  var box, btn, range;
   var ICON = {
     base: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3z"/>',
     w1: '<path d="M15.5 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
@@ -178,8 +172,8 @@
   function build() {
     box = document.createElement('div');
     box.className = 'bm-player';
-    box.innerHTML = '<button type="button" class="ui-btn bm-mute"></button><input class="bm-vol" type="range" min="0" max="1" step="0.01" value="0" aria-label="Громкость музыки"><button type="button" class="ui-btn bm-fxb" title="В системе включено «уменьшить движение», поэтому тряска и вспышки смягчены. Нажми, чтобы включить эффекты на полную.">FX</button>';
-    btn = box.querySelector('button'); range = box.querySelector('input'); fxb = box.querySelector('.bm-fxb');
+    box.innerHTML = '<button type="button" class="ui-btn bm-mute"></button><input class="bm-vol" type="range" min="0" max="1" step="0.01" value="0" aria-label="Громкость музыки">';
+    btn = box.querySelector('button'); range = box.querySelector('input');
     toast = document.createElement('div');
     toast.className = 'bm-toast'; toast.hidden = true;
     toast.setAttribute('role', 'status'); toast.setAttribute('aria-live', 'polite');
@@ -188,11 +182,7 @@
     var scan = document.createElement('div'); scan.id = 'bmScan'; scan.setAttribute('aria-hidden', 'true');
     var gl = document.createElement('div'); gl.id = 'bmGlitch'; gl.setAttribute('aria-hidden', 'true');
     document.body.append(fx, scan, gl, toast, box);
-    if (window.loudBtn) { window.loudBtn(btn); window.loudBtn(fxb); }
-    function fxbUi() { fxb.classList.toggle('show', reduce.matches); fxb.setAttribute('aria-pressed', S.full ? 'true' : 'false'); }
-    fxb.addEventListener('click', function () { S.full = !S.full; try { localStorage.setItem('bmFxFull', S.full ? '1' : '0'); } catch (e) {} fxbUi(); fxKick(); });
-    if (reduce.addEventListener) reduce.addEventListener('change', function () { fxbUi(); fxKick(); });
-    fxbUi();
+    if (window.loudBtn) { window.loudBtn(btn); }
     range.addEventListener('input', function () { S.site = +range.value; if (S.site > 0) S.last = S.site; apply(); });
     btn.addEventListener('click', function () { S.site = S.site > 0 ? 0 : S.last; apply(); });
     ui();
@@ -224,7 +214,6 @@
     var tg = target();
     L += (tg - L) * .08;
     if (tg === 0 && L < .003) { L = 0; clearFx(); return; }
-    var calm = calmFx();
 
     // бас из музыки подкручивает эффекты
     var b = 0;
@@ -237,17 +226,17 @@
     var fx = document.getElementById('bmFx'), sc = document.getElementById('bmScan'), gl = document.getElementById('bmGlitch');
     var de = document.documentElement;
     de.classList.add('bm-fx');
-    de.classList.toggle('bm-hot', !calm && L > .8);
+    de.classList.toggle('bm-hot', L > .8);
 
     // переливы: радужный слой, скорость растёт с громкостью
-    var op = L * (calm ? .18 : .5) + (calm ? 0 : Math.min(.12, beat * L * .2));
+    var op = L * .5 + Math.min(.12, beat * L * .2);
     fx.style.opacity = op.toFixed(3);
-    if (!calm) fx.style.backgroundPosition = (((now - t0) / 1000) * (20 + L * 380)) % 300 + '% 50%';
+    fx.style.backgroundPosition = (((now - t0) / 1000) * (20 + L * 380)) % 300 + '% 50%';
 
     // сканлайны
-    sc.style.opacity = (!calm && L > .45 ? (L - .45) * 1.2 : 0).toFixed(3);
+    sc.style.opacity = (L > .45 ? (L - .45) * 1.2 : 0).toFixed(3);
 
-    if (!calm) {
+    {
       // тряска всего экрана, кроме фиксированных кнопок
       if (!targets.length || now - tgAt > 2000) { tgAt = now; targets = [].slice.call(document.querySelectorAll('body > section, body > footer, body > #heroesView')); }
       var amp = L * L * (.35 + .65 * beat) * 14, rot = L * L * L * (.3 + .7 * beat) * .7;
