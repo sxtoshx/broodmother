@@ -45,6 +45,7 @@ async (page) => {
     out.disclaimer = await a.$eval('.donat-head .muted', (e) => e.textContent);
     out.ad = !!(await a.$('.card.ad'));
     out.countdown = await a.$eval('[data-format="hms"]', (e) => e.textContent);
+    out.jokeWords = await a.$eval('#view', (e) => /прикол|не спишем|не берём|не спросим|ненастоящ/i.test(e.innerText));
 
     out.mama = await topup(a, 'p1337', 'mama');
     out.afterMama = await votes(a);
@@ -112,11 +113,12 @@ async (page) => {
     out.errors.length && 'page errors',
     out.chipStart !== 0 && 'a new player starts with no голоса',
     out.guide !== 'Донат' && 'the store explains itself on first visit',
-    !/ненастоящий/.test(out.disclaimer || '') && 'the store says the donat is fake',
+    !/обязателен/.test(out.disclaimer || '') && 'the store plays it straight',
+    out.jokeWords && 'the store never explains the joke',
     !/^\d\d:\d\d:\d\d$/.test(out.countdown || '') && 'the offer counts down in hh:mm:ss',
     (out.mama.inputs || out.kidney.inputs) && 'the payment flow never asks for input',
-    !/Списано\s+0 ₽/.test(out.mama.receipt) && 'the receipt says nothing was charged',
-    !/прикол/.test(out.mama.receipt) && 'the receipt itself says it is a joke',
+    !/Списано\s+мамино терпение/.test(out.mama.receipt) && 'the receipt charges in-world things, never rubles',
+    /прикол|не спишем|не берём|не спросим/i.test(out.mama.receipt + out.kidney.receipt) && 'receipts never explain the joke',
     out.afterMama !== 7 && 'mama gives 7',
     out.afterKidney !== 107 && 'the kidney gives 100',
     !(out.vip && out.crownInHeader) && 'VIP puts a crown on your name',

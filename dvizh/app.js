@@ -145,7 +145,7 @@ const STEPS = [
   { id: 'task', when: (st) => !Object.keys(st.me.mastery).length, tab: 'district', target: '[data-id="seeds"]', title: 'Первая движуха', text: `Жми «Толкнуть семки». Движухи тратят ${icon('bolt')} энергию и дают ${icon('gold')} голду и ${icon('star')} авторитет.` },
   { id: 'bonus', when: (st) => st.bonus.ready, tab: 'district', target: '[data-act="bonus"]', title: 'Общак', text: 'Заходи каждый день: серия до 7 дней, общак жирнеет.' },
   { id: 'shop', when: (st) => !st.me.items.length, tab: 'shop', target: '[data-id="bahily"]', title: 'Загляни к Барыге', text: `Бахилы за ${goldAmt(15)} дают +1 защиты. Стволы поднимают урон.` },
-  { id: 'donat', when: (st) => !st.me.votes && !st.donat.pays.mama, tab: 'shop', target: '#t-votes-chip', title: 'Донат', text: `${icon('votes')} Голоса — донатная валюта. Мамина карта даёт 7 в день. Денег не берём — это прикол.` },
+  { id: 'donat', when: (st) => !st.me.votes && !st.donat.pays.mama, tab: 'shop', target: '#t-votes-chip', title: 'Донат', text: `${icon('votes')} Голоса — донатная валюта района. Мамина карта даёт 7 в день. Донат обязателен.` },
   { id: 'practice', when: () => !local.practiced, tab: 'fight', target: '[data-act="practice"]', title: 'Как махаться', text: 'Кулаки летят по двум дорожкам. Жми левую или правую половину экрана, когда кулак в рамке.' },
   { id: 'daily', when: (st) => !st.daily, tab: 'fight', target: '[data-act="daily"]', title: 'Махач дня', text: 'Раз в сутки, у всех одинаковый. Очки идут в рейтинг дня и бьют босса недели.' },
   { id: 'games', when: (st) => !Object.values(st.plays || {}).some(Boolean), tab: 'games', target: '[data-game="shells"]', title: 'Мини-игры', text: 'Напёрстки, шаурма, светофор и казино. Перед первой игрой покажу правила, потом — «Как играть».' },
@@ -182,9 +182,9 @@ const GUIDES = {
     'Чистая удача, и в среднем казино оставляет себе около 8% ставок. Джекпоты попадают в Хронику.',
     `${R.SLOTS.perDay} спинов в день.`] },
   donat: { title: 'Донат', lines: [
-    'Донат ненастоящий: ни рубля не спишем, карту не спросим, вводить ничего не надо.',
-    `${icon('votes')} Голоса добываются даром: мамина карта раз в день, почка один раз, смены на ГРЭС за энергию, Триада за голду.`,
-    'Часть покупок работает по-настоящему, часть — развод мелким шрифтом. Читай мелкий шрифт.',
+    'Донат обязателен для всех жителей района. Уклонистов Триада находит сама.',
+    `${icon('votes')} Голоса добываются так: мамина карта раз в день, почка один раз, смены на ГРЭС за энергию, Триада за голду.`,
+    'Часть покупок работает, часть — нет. Читай мелкий шрифт: потом претензии не принимаются.',
     'Авторитет за голоса не продаётся: наезд с золотым калашом приносит только голду.'] },
   spit: { title: 'Подстава', lines: [
     `Плюнь кенту в тарелку: он теряет ${energyAmt(R.SPIT.drain)}, ты тратишь ${energyAmt(R.SPIT.cost)}.`,
@@ -774,6 +774,7 @@ const PAY_STEPS = {
   gres: ['Едем на ГРЭС…', 'Таскаем медь…', 'Мастер подписывает табель…'],
   triada: ['Звоним Триаде…', 'Триада считает…', 'Триада пишет в тетрадку…'],
 };
+const PAY_SPENT = { mama: 'мамино терпение', kidney: '1 почка (б/у)', gres: 'смена и здоровье', triada: 'долг перед Триадой' };
 const PAY_VERDICT = { mama: 'мама одобрила', kidney: 'за почку дали', gres: 'смена принесла', triada: 'Триада отсыпала' };
 const OFFER_END = Date.now() + R.DAY - 1000;
 const BOUGHT = {
@@ -797,7 +798,7 @@ function donatCard({ id, title, ico, name, note, fine, price, was, status, cls =
 function donatView() {
   const st = S.st, me = st.me, d = st.donat, D = R.DONAT, now = serverNow(), out = [];
   const until = (t, label) => (t ? ` · <b class="lvl">${label} ещё <span data-until="${Date.now() + (t - now)}" data-format="span">${span(t - now)}</span></b>` : '');
-  out.push(`<div class="card row donat-head"><span class="d-ico">${icon('votes')}</span><div class="grow"><div class="title">Голоса: ${fmt(me.votes)}</div><div class="muted">донат ненастоящий: ни рубля не спишем, карту не спросим</div></div><button class="btn small green" data-act="topup">Пополнить</button></div>`);
+  out.push(`<div class="card row donat-head"><span class="d-ico">${icon('votes')}</span><div class="grow"><div class="title">Голоса: ${fmt(me.votes)}</div><div class="muted">донат обязателен. Должников Триада находит сама</div></div><button class="btn small green" data-act="topup">Пополнить</button></div>`);
   if (!d.bought.noads) out.push(`<div class="card ad row">${icon('ad')}<div class="grow"><small>РЕКЛАМА</small>${ADS[Math.floor(now / 60000) % ADS.length]}</div></div>`);
   if (!d.bought.starter) {
     out.push('<h2>Акция<small>только сегодня*</small></h2>');
@@ -825,7 +826,7 @@ function donatView() {
   out.push(donatCard({ id: 'flex', ico: 'trophy', name: D.flex.name, note: `${D.flex.note}${until(d.flex, 'ты первый')}`, fine: D.flex.fine, price: D.flex.price }));
   out.push(donatCard({ id: 'noads', ico: 'noads', name: D.noads.name, note: D.noads.note, fine: D.noads.fine, price: D.noads.price, status: d.bought.noads ? 'куплено' : null }));
   out.push(donatCard({ id: 'xtwo', ico: 'xtwo', name: D.xtwo.name, note: D.xtwo.note, fine: D.xtwo.fine, price: D.xtwo.price, status: d.bought.xtwo ? 'АКТИВЕН*' : null }));
-  out.push('<p class="fine">Голоса — игровая валюта. Настоящих денег тут нет и не будет. Авторитет за голоса не продаётся: наезд с калашом даёт только голду.</p>');
+  out.push('<p class="fine">Голоса возврату и обмену не подлежат. Авторитет за голоса не продаётся: наезд с калашом даёт только голду.</p>');
   return out.join('');
 }
 
@@ -852,7 +853,7 @@ function pick(html) {
 async function paying(steps, work) {
   const m = document.createElement('div');
   m.className = 'modal';
-  m.innerHTML = `<div class="sheet pay" role="status"><div class="drop-big">${icon('card')}</div><p class="title center" id="pay-step">${steps[0]}</p><p class="muted center">Это прикол: денег не берём</p></div>`;
+  m.innerHTML = `<div class="sheet pay" role="status"><div class="drop-big">${icon('card')}</div><p class="title center" id="pay-step">${steps[0]}</p><p class="muted center">Не закрывай страницу: транзакция под контролем МВД Добрянки</p></div>`;
   document.body.append(m);
   try {
     const job = work();
@@ -869,12 +870,12 @@ async function paying(steps, work) {
 
 async function topupFlow() {
   const d = S.st.donat;
-  const pack = await pick(`<h3>Пополнить голоса</h3><p class="muted">Выбирай пакет. Платить не придётся — это прикол.</p>
+  const pack = await pick(`<h3>Пополнить голоса</h3><p class="muted">Выбирай пакет. Отказ не принимается.</p>
     ${R.PACKS.map((p) => `<button class="pick" data-act="close-sheet" data-result="${p.id}">${icon('votes')}<span class="grow"><b>${fmt(p.votes)} голосов</b>${p.tag ? ` <span class="tag">${p.tag}</span>` : ''}</span><span class="rub">${fmt(p.rub)} ₽</span></button>`).join('')}`);
   if (!pack) return;
   const p = R.PACKS.find((x) => x.id === pack);
   const left = (id, m) => (m.once ? 1 : m.perDay) - d.pays[id];
-  const method = await pick(`<h3>Чем платим за ${fmt(p.votes)} голосов?</h3><p class="muted">Карту не спросим. Почку по-настоящему тоже не заберём.</p>
+  const method = await pick(`<h3>Чем платим за ${fmt(p.votes)} голосов?</h3><p class="muted">Возврата нет. Чарджбэк — это статья.</p>
     ${Object.entries(R.PAY).map(([id, m]) => {
       const off = left(id, m) <= 0;
       const cost = m.energy ? ` ${energyAmt(m.energy, '−')}` : m.gold ? ` ${goldAmt(m.gold, '−')}` : '';
@@ -886,10 +887,10 @@ async function topupFlow() {
   sfx('win');
   const no = `${S.st.me.id}-${String(serverNow() % 100000).padStart(5, '0')}`;
   await sheet(`<h3>Чек № 228-${no}</h3>
-    <div class="receipt"><div><span>Товар</span><span>${fmt(p.votes)} голосов</span></div><div><span>Цена</span><s>${fmt(p.rub)} ₽</s></div>
-      <div><span>Оплата</span><span>${m.name}</span></div><div><span>Списано</span><b>0 ₽</b></div><div><span>Начислено</span><b>+${r.votes} голосов</b></div></div>
+    <div class="receipt"><div><span>Товар</span><span>${fmt(p.votes)} голосов</span></div><div><span>Цена</span><span>${fmt(p.rub)} ₽</span></div>
+      <div><span>Оплата</span><span>${m.name}</span></div><div><span>Списано</span><b>${PAY_SPENT[method]}</b></div><div><span>Начислено</span><b>+${r.votes} голосов</b></div></div>
     ${r.votes < p.votes ? `<p>Хотел ${fmt(p.votes)}, ${PAY_VERDICT[method]} ${r.votes}.</p>` : ''}
-    <p class="muted">Это прикол: настоящие деньги никто не берёт и не возьмёт.</p>`, { ok: 'Понял' });
+    <p class="muted">Чек передан в Триаду. Претензии — лично, в гаражах за «Дружбой».</p>`, { ok: 'Принято' });
   render();
 }
 
@@ -911,7 +912,7 @@ async function chestReveal(drop) {
 async function buyDonat(el) {
   const { id, title } = el.dataset;
   const price = title ? R.TITLES[title].price : R.DONAT[id].price;
-  if (S.st.me.votes < price) return toastHtml(`Не хватает: нужно ${votesAmt(price)}. Пополни — денег не берём`, true);
+  if (S.st.me.votes < price) return toastHtml(`Не хватает: нужно ${votesAmt(price)}. Пополни — должникам на районе не рады`, true);
   const r = await api('POST', '/donat', title ? { id: 'title', title } : { id });
   sfx('win');
   if (r.drop) await chestReveal(r.drop);
