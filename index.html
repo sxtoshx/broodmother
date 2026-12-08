@@ -318,7 +318,8 @@ html.serious .notice a{padding:0;border:0;border-radius:0;background:none;color:
 .menu-btn:not(.menu-vote):hover,.menu-btn:focus-visible{border-color:var(--ember2);transform:translateY(-3px);box-shadow:0 6px 20px rgba(226,116,43,.35)}
 .menu-btn.menu-vote{cursor:default}
 #renameCountdown{font-variant-numeric:tabular-nums}
-#renameCountdown:empty{display:none}
+#renameCountdown:empty,#renameVoteButton[hidden]{display:none}
+#renameVoteButton{grid-column:1/-1}
 .menu-btn:focus-visible{outline:3px solid var(--ember2);outline-offset:3px}
 .menu-btn[aria-expanded=true]{border-color:rgba(255,196,77,.6);box-shadow:0 0 30px rgba(255,150,40,.15)}
 .view{position:relative;z-index:1;max-width:980px;margin:0 auto;padding:40px 20px;color:var(--bone)}
@@ -393,6 +394,7 @@ html.serious .notice a{padding:0;border:0;border-radius:0;background:none;color:
       <img src="img/ubil_troih.webp" alt="">
       <span><b>Выбираем новое название <time id="renameDate" datetime="2027-01-02T15:00:00+05:00">2 января</time></b><small>15:00–18:00 — приём названий. С 18:00 — раунды по 40 минут (UTC+5).</small><small id="renameCountdown" role="timer" aria-label="До выбора нового названия"></small></span>
     </div>
+    <button id="renameVoteButton" type="button" class="menu-btn" data-view="voteView" aria-controls="voteView" aria-expanded="false" hidden><span><b>Открыть выборы названия</b><small>Предложить вариант или посмотреть сетку</small></span></button>
     <a class="menu-btn menu-dvizh" href="dvizh/"><img src="img/item_brick.webp" alt=""><span><b>ДВИЖ</b><small>Игра на каждый день: движухи, махачи с кентами, босс недели. Кто смотрящий?</small></span></a>
     <button type="button" class="menu-btn" data-view="heroesView" aria-controls="heroesView" aria-expanded="false"><img src="img/beastmaster.webp" alt=""><span><b>Герои</b><small>Способности и изменения патчей</small></span></button>
     <button type="button" class="menu-btn" data-view="photosView" aria-controls="photosView" aria-expanded="false"><img src="avatar.webp" alt=""><span><b>Фото</b><small>Галерея, которую пополняют админы</small></span></button>
@@ -2604,7 +2606,8 @@ html.serious .notice a{padding:0;border:0;border-radius:0;background:none;color:
   function tick(){
     var left=Math.ceil((target-Date.now())/1000);
     if(left<=0){
-      output.textContent='Время выбирать новое название!';
+      output.textContent='Предложения и турнирная сетка';
+      document.getElementById('renameVoteButton').hidden=false;
       clearInterval(interval);
       return false;
     }
@@ -2615,7 +2618,7 @@ html.serious .notice a{padding:0;border:0;border-radius:0;background:none;color:
 })();
 </script>
 <script src="js/photos.js" defer></script>
-<script src="js/vote.js?v=7" defer></script>
+<script src="js/vote.js?v=8" defer></script>
 <script src="js/music.js?v=2" defer></script>
 <script src="js/warp.js?v=2" defer></script>
 </body>

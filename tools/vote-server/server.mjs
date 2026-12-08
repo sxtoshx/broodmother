@@ -4,6 +4,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { telegramVerifier, TELEGRAM_JWKS_URL } from '../telegram-login.mjs';
 
+import { PROPOSALS_OPEN, VOTING_OPEN, ROUND_MS, MAX_NAMES, parseName, runningRound, makeField, matchIn } from './rename-election.mjs';
+
 const env = process.env;
 const PORT = Number(env.PORT) || 8080;
 const START = Date.parse(env.VOTE_START);
@@ -16,6 +18,7 @@ const SITE_URL = env.SITE_URL || 'https://broodmother.ru/#vote';
 const TG_API = env.TG_API || 'https://api.telegram.org';
 const JWKS_URL = env.JWKS_URL || TELEGRAM_JWKS_URL;
 const SESSION_GRACE = 3600000;
+const RENAME_SESSION_END = VOTING_OPEN + Math.ceil(Math.log2(MAX_NAMES)) * ROUND_MS;
 const MEMBER_TTL = 60000;
 const MEMBER_STATUSES = ['creator', 'administrator', 'member'];
 
@@ -35,11 +38,28 @@ db.exec(`
     at integer not null,
     primary key (voter, round, match)
   );
+  create table if not exists rename_202701_proposals (
+    id integer primary key, voter text unique not null, name text not null, normalized text unique not null
+  );
+  create table if not exists rename_202701_votes (
+    voter text not null, round integer not null, match integer not null,
+    side integer not null check (side in (0, 1)), primary key (voter, round, match)
+  );
   create table if not exists joins (chat_id integer not null, user_id integer not null, at integer not null, primary key (chat_id, user_id));
   create table if not exists bot_chats (chat_id integer primary key, title text, status text, at integer not null);
 `);
 
 const q = {
+  renameNames: db.prepare('select id, name from rename_202701_proposals order by id'),
+  renameCount: db.prepare('select count(*) as n from rename_202701_proposals'),
+  renameOwn: db.prepare('select name from rename_202701_proposals where voter = ?'),
+  renameDuplicate: db.prepare('select 1 from rename_202701_proposals where normalized = ? and voter != ?'),
+  renameSave: db.prepare(`insert into rename_202701_proposals (voter, name, normalized) values (?, ?, ?)
+    on conflict (voter) do update set name = excluded.name, normalized = excluded.normalized`),
+  renameTally: db.prepare('select round, match, side, count(*) as n from rename_202701_votes group by round, match, side'),
+  renameMine: db.prepare('select round, match, side from rename_202701_votes where voter = ?'),
+  renameVote: db.prepare(`insert into rename_202701_votes (voter, round, match, side) values (?, ?, ?, ?)
+    on conflict (voter, round, match) do update set side = excluded.side`),
   tally: db.prepare('select round, match, side, count(*) as n from votes group by round, match, side'),
   mine: db.prepare('select round, match, side from votes where voter = ?'),
   vote: db.prepare(`insert into votes (voter, round, match, side, at) values (?, ?, ?, ?, ?)
@@ -62,8 +82,8 @@ const verifyIdToken = telegramVerifier({
 });
 
 const sessionSig = (id, exp) => createHmac('sha256', BOT_TOKEN).update(`session:${id}.${exp}`).digest('base64url');
-const issueSession = (id) => {
-  const exp = END + SESSION_GRACE;
+const issueSession = (id, end = END) => {
+  const exp = end + SESSION_GRACE;
   return `${id}.${exp}.${sessionSig(id, exp)}`;
 };
 const sessionUser = (req) => {
@@ -86,10 +106,10 @@ const tg = async (method, body, ms = 10000) => {
 const memberships = new Map();
 const isSubscribed = (m) => MEMBER_STATUSES.includes(m?.status) || (m?.status === 'restricted' && m.is_member);
 
-const eligibility = async (userId) => {
+const eligibility = async (userId, cutoff = CUTOFF) => {
   if (!CHANNEL_ID) return 'not_ready';
   const joinedAt = q.joined.get(Number(CHANNEL_ID), userId)?.at;
-  if (joinedAt > CUTOFF) return 'late';
+  if (joinedAt > cutoff) return 'late';
   const cached = memberships.get(userId);
   if (cached && cached.until > Date.now()) return cached.verdict;
   const r = await tg('getChatMember', { chat_id: CHANNEL_ID, user_id: userId }).catch(() => null);
@@ -176,7 +196,61 @@ const readJson = (req, limit = 512) =>
     req.on('error', () => resolve(null));
   });
 
+const renameTally = () => q.renameTally.all().map(r => [r.round, r.match, r.side, r.n]);
+
 const routes = {
+  'POST /api/rename/login': async (req, res) => {
+    const now = Date.now();
+    if (now < PROPOSALS_OPEN || now >= RENAME_SESSION_END) return send(res, 409, { error: 'closed' });
+    const body = await readJson(req, 8192);
+    const claims = await verifyIdToken(body?.id_token).catch(() => 'telegram_down');
+    if (claims === 'telegram_down') return send(res, 503, { error: 'telegram_down' });
+    if (!claims) return send(res, 401, { error: 'bad_auth' });
+    send(res, 200, { session: issueSession(claims.id, RENAME_SESSION_END), name: claims.name || claims.preferred_username || '' });
+  },
+  'GET /api/rename/state': async (req, res) => {
+    const user = sessionUser(req);
+    const verdict = user ? await eligibility(user.id, PROPOSALS_OPEN) : undefined;
+    const now = Date.now();
+    const voter = user ? voterKey(user.id) : null;
+    const field = now >= VOTING_OPEN ? makeField(q.renameNames.all()) : { names: [], field: [], rounds: 0 };
+    send(res, 200, {
+      now, proposalStart: PROPOSALS_OPEN, start: VOTING_OPEN, end: VOTING_OPEN + field.rounds * ROUND_MS,
+      round: runningRound(now, field.rounds), ...field, count: q.renameCount.get().n,
+      proposal: voter ? q.renameOwn.get(voter)?.name || '' : '',
+      client_id: BOT_ID, eligible: verdict, tally: field.rounds ? renameTally() : [],
+      mine: voter && field.rounds ? q.renameMine.all(voter).map(r => [r.round, r.match, r.side]) : [],
+    });
+  },
+  'POST /api/rename/proposal': async (req, res) => {
+    const user = sessionUser(req);
+    if (!user) return send(res, 401, { error: 'bad_auth' });
+    const verdict = await eligibility(user.id, PROPOSALS_OPEN);
+    if (verdict !== 'ok') return send(res, 403, { error: verdict });
+    const parsed = parseName((await readJson(req, 1024))?.name);
+    const now = Date.now();
+    if (now < PROPOSALS_OPEN || now >= VOTING_OPEN) return send(res, 409, { error: 'proposals_closed' });
+    if (!parsed) return send(res, 400, { error: 'bad_name' });
+    const voter = voterKey(user.id);
+    if (q.renameDuplicate.get(parsed.normalized, voter)) return send(res, 409, { error: 'duplicate' });
+    if (!q.renameOwn.get(voter) && q.renameCount.get().n >= MAX_NAMES) return send(res, 409, { error: 'full' });
+    q.renameSave.run(voter, parsed.name, parsed.normalized);
+    send(res, 200, { ok: true, name: parsed.name });
+  },
+  'POST /api/rename/vote': async (req, res) => {
+    const user = sessionUser(req);
+    if (!user) return send(res, 401, { error: 'bad_auth' });
+    const verdict = await eligibility(user.id, PROPOSALS_OPEN);
+    if (verdict !== 'ok') return send(res, 403, { error: verdict });
+    const { round, match, side } = await readJson(req) || {};
+    const now = Date.now();
+    const { field, rounds } = makeField(q.renameNames.all());
+    if (round !== runningRound(now, rounds) || round < 1 || round > rounds) return send(res, 409, { error: 'round_closed', now });
+    if (!Number.isInteger(match) || match < 0 || match >= (1 << (rounds - round)) || (side !== 0 && side !== 1)
+      || (matchIn(field, renameTally(), round, match)?.[1] ?? -1) < 0) return send(res, 400, { error: 'bad_vote' });
+    q.renameVote.run(voterKey(user.id), round, match, side);
+    send(res, 200, { ok: true, now });
+  },
   'POST /api/login': async (req, res) => {
     const body = await readJson(req, 8192);
     const claims = await verifyIdToken(body?.id_token).catch(() => 'telegram_down');
