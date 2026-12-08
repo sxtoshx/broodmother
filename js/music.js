@@ -19,7 +19,7 @@
   ];
 
   var TRACKS = BUILTIN_TRACKS.slice();
-  var S = { site: 0, last: .5, mode: 'site', radio: false, gvol: .6, started: false, idx: -1, bag: [], errors: 0, lastV: 0 };
+  var S = { site: 0, last: .5, mode: 'site', radio: false, gvol: .6, started: false, idx: -1, bag: [], back: [], forward: [], errors: 0, lastV: 0 };
   var audio, ctx, gain, analyser, bins, srcNode;
 
   /* ---------- стили ---------- */
@@ -29,6 +29,10 @@
     'body.gta .bm-player,body.gta .bm-toast{display:none}',
     '.bm-mute.ui-btn{display:grid;place-items:center;width:40px;height:40px;padding:0;flex:none}',
     '.bm-mute svg{width:22px;height:22px;display:block}',
+    '.bm-nav.ui-btn{display:grid;place-items:center;min-width:36px;width:36px;height:36px;padding:0;flex:none}',
+    '.bm-nav svg{display:block;width:17px;height:17px}',
+    '.bm-nav.ui-btn:disabled{cursor:default}',
+    '@media(max-width:480px){.bm-player{gap:4px;padding-right:6px}.bm-player .bm-vol{width:clamp(54px,18vw,82px)}.bm-nav.ui-btn{min-width:32px;width:32px;height:34px}}',
     '.bm-vol{width:112px;height:28px;margin:0;accent-color:var(--ember2,#ff7a1a);cursor:pointer;touch-action:pan-x}',
     '.bm-toast{pointer-events:none;position:fixed;left:12px;bottom:calc(124px + env(safe-area-inset-bottom,0px));z-index:58;max-width:min(320px,calc(100vw - 24px));padding:10px 14px;border-radius:12px;background:rgba(0,0,0,.74);border:1px solid rgba(241,227,200,.12);border-left:3px solid var(--ember2,#ff7a1a);color:var(--bone,#f1e3c8);box-shadow:0 6px 24px rgba(0,0,0,.5);opacity:0;translate:-16px 0;transition:opacity .3s,translate .3s}',
     '.bm-toast[hidden]{display:none}',
@@ -46,7 +50,7 @@
 
   /* ---------- громкость ---------- */
   function eff() { return S.mode === 'game' ? (S.radio ? S.gvol : 0) : S.site; }
-  function shouldPlay() { return S.mode === 'site' || S.radio; }
+  function shouldPlay() { return S.mode === 'site' ? S.site > 0 : S.radio; }
 
   function pickNext() {
     if (!S.bag.length) {
@@ -62,14 +66,14 @@
     audio = new Audio();
     audio.crossOrigin = 'anonymous';
     audio.preload = 'auto';
-    audio.addEventListener('ended', function () { next(); });
+    audio.addEventListener('ended', function () { if (shouldPlay()) next(); });
     audio.addEventListener('error', function () {
       console.error('[music] не загрузился трек', audio.src, 'код', audio.error && audio.error.code);
       if (++S.errors > TRACKS.length) {
         if (S.errors === TRACKS.length + 1) showToast('\u26A0 Музыка не загрузилась', 'Не удалось воспроизвести треки. Попробуй обновить страницу.', 7000);
         return;
       }
-      next(true);
+      if (shouldPlay()) next(true, true);
     });
     audio.addEventListener('playing', function () { S.errors = 0; });
     try {
@@ -94,8 +98,38 @@
     var p = audio.play();
     if (p && p.catch) p.catch(function () {});
     if (!silent) announce(TRACKS[S.idx].title);
+    ui();
   }
-  function next(silent) { playIndex(pickNext(), silent); }
+  function trackIndex(src) {
+    return TRACKS.findIndex(function (t) { return t.src === src; });
+  }
+  function pushTrack(stack, src) {
+    if (!src || stack[stack.length - 1] === src) return;
+    stack.push(src);
+    if (stack.length > 50) stack.shift();
+  }
+  function popTrack(stack) {
+    while (stack.length) {
+      var index = trackIndex(stack.pop());
+      if (index >= 0 && index !== S.idx) return index;
+    }
+    return -1;
+  }
+  function next(silent, discardCurrent) {
+    var from = TRACKS[S.idx];
+    var index = popTrack(S.forward);
+    if (index < 0) index = pickNext();
+    if (!discardCurrent && from && index !== S.idx) pushTrack(S.back, from.src);
+    playIndex(index, silent);
+  }
+  function previous() {
+    var from = TRACKS[S.idx];
+    var index = popTrack(S.back);
+    if (index < 0) { ui(); return; }
+    if (from) pushTrack(S.forward, from.src);
+    playIndex(index);
+  }
+  function enabledForNavigation() { return S.mode === 'site' && S.site > 0 && S.started; }
 
   function setUploadedTracks(uploaded) {
     var fresh = BUILTIN_TRACKS.concat(uploaded);
@@ -103,13 +137,16 @@
     var current = TRACKS[S.idx];
     TRACKS = fresh;
     S.bag = [];
-    S.idx = current ? TRACKS.findIndex(function (t) { return t.src === current.src; }) : -1;
+    S.idx = current ? trackIndex(current.src) : -1;
+    S.back = S.back.filter(function (src) { return trackIndex(src) >= 0; });
+    S.forward = S.forward.filter(function (src) { return trackIndex(src) >= 0; });
     if (current && S.idx < 0 && audio) {
       if (eff() > 0) next();
       else {
         audio.pause(); audio.removeAttribute('src'); audio.load(); S.started = false;
       }
     }
+    ui();
   }
 
   function apply() {
@@ -162,7 +199,7 @@
   }
 
   /* ---------- интерфейс ---------- */
-  var box, btn, range;
+  var box, btn, range, prevBtn, nextBtn;
   var ICON = {
     base: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3z"/>',
     w1: '<path d="M15.5 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
@@ -175,12 +212,19 @@
     btn.innerHTML = ICON.base + (v <= 0 ? ICON.x : (v > .05 ? ICON.w1 : '') + (v > .6 ? ICON.w2 : '')) + '</svg>';
     btn.setAttribute('aria-label', v > 0 ? 'Выключить звук' : 'Включить звук');
     if (+range.value !== v) range.value = v;
+    prevBtn.disabled = !enabledForNavigation() || !S.back.some(function (src) { var i = trackIndex(src); return i >= 0 && i !== S.idx; });
+    nextBtn.disabled = !enabledForNavigation();
   }
   function build() {
     box = document.createElement('div');
     box.className = 'bm-player';
-    box.innerHTML = '<button type="button" class="ui-btn bm-mute"></button><input class="bm-vol" type="range" min="0" max="1" step="0.01" value="0" aria-label="Громкость музыки">';
-    btn = box.querySelector('button'); range = box.querySelector('input');
+    box.innerHTML = '<button type="button" class="ui-btn bm-mute"></button><input class="bm-vol" type="range" min="0" max="1" step="0.01" value="0" aria-label="Громкость музыки">' +
+      '<button type="button" class="ui-btn bm-nav bm-prev" aria-label="Предыдущий трек" title="Назад" disabled><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5h2v14H5zM19 5v14l-11-7z"/></svg></button>' +
+      '<button type="button" class="ui-btn bm-nav bm-next" aria-label="Следующий трек" title="Скип" disabled><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 5h2v14h-2zM5 5l11 7-11 7z"/></svg></button>';
+    btn = box.querySelector('.bm-mute'); range = box.querySelector('input');
+    prevBtn = box.querySelector('.bm-prev'); nextBtn = box.querySelector('.bm-next');
+    prevBtn.addEventListener('click', function () { if (enabledForNavigation()) previous(); });
+    nextBtn.addEventListener('click', function () { if (enabledForNavigation()) { S.errors = 0; next(); } });
     toast = document.createElement('div');
     toast.className = 'bm-toast'; toast.hidden = true;
     toast.setAttribute('role', 'status'); toast.setAttribute('aria-live', 'polite');
@@ -189,7 +233,7 @@
     var scan = document.createElement('div'); scan.id = 'bmScan'; scan.setAttribute('aria-hidden', 'true');
     var gl = document.createElement('div'); gl.id = 'bmGlitch'; gl.setAttribute('aria-hidden', 'true');
     document.body.append(fx, scan, gl, toast, box);
-    if (window.loudBtn) { window.loudBtn(btn); }
+    if (window.loudBtn) { [btn, prevBtn, nextBtn].forEach(window.loudBtn); }
     range.addEventListener('input', function () { S.site = +range.value; if (S.site > 0) S.last = S.site; apply(); });
     btn.addEventListener('click', function () { S.site = S.site > 0 ? 0 : S.last; apply(); });
     ui();
@@ -277,18 +321,6 @@
     },
     setUploadedTracks: setUploadedTracks,
     get tracks() { return TRACKS.map(function (t) { return { src: t.src, title: t.title, uploaded: !!t.uploaded }; }); },
-    playTrack: function (src) {
-      var index = TRACKS.findIndex(function (t) { return t.src === src; });
-      if (index < 0 || S.mode !== 'site') return false;
-      setup();
-      if (ctx && ctx.state === 'suspended') ctx.resume().catch(function () {});
-      if (!S.site) S.site = S.last || .5;
-      S.started = true; S.errors = 0;
-      S.bag = S.bag.filter(function (i) { return i !== index; });
-      playIndex(index);
-      apply();
-      return true;
-    },
     get volume() { return eff(); }
   };
 

@@ -28,12 +28,7 @@
       var row = document.createElement('li');
       var title = document.createElement('span');
       title.textContent = t.title;
-      var play = document.createElement('button');
-      play.type = 'button'; play.className = 'ui-btn';
-      play.textContent = 'Слушать';
-      play.setAttribute('aria-label', 'Слушать: ' + t.title);
-      play.addEventListener('click', function () { player.playTrack(t.src); });
-      row.append(title, play);
+      row.appendChild(title);
       var entry = uploadedBySrc.get(t.src);
       if (admin && catalogReady && entry) {
         var remove = document.createElement('button');
