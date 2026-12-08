@@ -8,23 +8,16 @@ KENNEY = os.path.expanduser('~/.cache/broodmother/kenney-1bit/colored-transparen
 OUT = os.path.join(ROOT, 'img', 'gta-icons.png')
 
 KENNEY_TILES = {
-    'gold': (3, 41, None), 'heart': (10, 39, None), 'aegis': (4, 37, '#ffd24a'), 'cheese': (16, 34, None),
-    'gun': (9, 37, None), 'cross': (11, 43, None), 'pharmacy': (10, 43, '#39d36a'), 'bus': (0, 46, None),
-    'car': (0, 43, None), 'skull': (12, 34, None), 'apple': (18, 33, None), 'statue': (21, 42, None),
-    'bed': (8, 6, None), 'book': (5, 45, None), 'passport': (5, 45, '#c0392b'), 'scroll': (15, 33, None),
-    'chest': (6, 8, None), 'flag': (8, 17, None), 'spider': (5, 28, None), 'seven': (17, 42, '#ff3b3b'),
-    'crown': (2, 43, None), 'trophy': (16, 40, '#ffd24a'), 'hourglass': (12, 39, None), 'target': (12, 43, None),
-    'gear': (16, 45, None), 'cards': (16, 20, None), 'strip': (10, 39, '#ff4fb8'), 'bottle': (19, 33, None),
-    'votes': (10, 33, None), 'chain': (7, 45, None), 'drip': (11, 41, None), 'shield': (4, 39, '#4aa3ff'),
-    'goldgun': (9, 42, '#ffd24a'), 'bribe': (4, 43, None), 'lootbox': (6, 8, '#ffd24a'), 'noads': (21, 37, None),
-    'sale': (17, 47, '#ff4fb8'), 'legbat': (2, 34, '#b07cff'), 'ad': (16, 38, '#ff4fb8'),
+    'aegis': (4, 37, '#ffd24a'), 'pharmacy': (10, 43, '#39d36a'), 'bus': (0, 46, None), 'car': (0, 43, None),
+    'bed': (8, 6, None), 'book': (5, 45, None), 'scroll': (15, 33, None), 'gear': (16, 45, None),
+    'strip': (10, 39, '#ff4fb8'),
 }
 
 DRAWN = {
-    'star': ({'y': '#ffd24a'}, [
-        '................', '.......yy.......', '.......yy.......', '......yyyy......', '......yyyy......', '.yyyyyyyyyyyyyy.',
-        '..yyyyyyyyyyyy..', '...yyyyyyyyyy...', '....yyyyyyyy....', '....yyyyyyyy....', '...yyyyyyyyyy...', '...yyyy..yyyy...',
-        '..yyy......yyy..', '..yy........yy..', '................', '................']),
+    'star': ({'Y': '#fff2a8', 'y': '#ffd23f', 'o': '#c99a1e'}, [
+        '................', '.......Yy.......', '......Yyyy......', '......Yyyy......', '.....Yyyyyy.....', '.YYYYyYYyyyYYYy.',
+        '.yyyyyYyyyyyyyo.', '..yyyyyyyyyyyo..', '...yyyyyyyyyo...', '....Yyyyyyyo....', '....Yyyyyyyo....', '...Yyyyooyyyo...',
+        '...Yyoo..yyyo...', '..Yyo......yyo..', '..yo........yo..', '................']),
     'sun': ({'y': '#ffd24a'}, [
         '................', '.......yy.......', '..y....yy....y..', '...y........y...', '......yyyy......', '.....yyyyyy.....',
         '....yyyyyyyy....', 'yy..yyyyyyyy..yy', 'yy..yyyyyyyy..yy', '....yyyyyyyy....', '.....yyyyyy.....', '......yyyy......',
@@ -37,10 +30,10 @@ DRAWN = {
         '................', '................', '......ccc.......', '....ccccccc.....', '...cccccccccc...', '.cccccccccccccc.',
         '.cccccccccccccc.', '..cccccccccccc..', '........yy......', '.......yy.......', '......yyyyy.....', '........yy......',
         '.......yy.......', '......y.........', '................', '................']),
-    'snow': ({'w': '#eef6ff'}, [
-        '................', '.......w........', '..w..w.w.w..w...', '...w..www..w....', '....w..w..w.....', '.w...w.w.w...w..',
-        '..w...www...w...', 'wwwwwwwwwwwwwww.', '..w...www...w...', '.w...w.w.w...w..', '....w..w..w.....', '...w..www..w....',
-        '..w..w.w.w..w...', '.......w........', '................', '................']),
+    'snow': ({'B': '#b8dcff', 'b': '#4aa3ff', 'h': '#f2f2f5'}, [
+        '................', '.......hB.......', '.....B.hb.B.....', '.....BBBBBB.....', '..B....hb....B..', '.BBB...hb...hBB.',
+        '..hBB..hb..hBb..', '.hBBBhhBBhhBBBb.', '.hBBBbbBBbbBBBb.', '..hBb..hb..BBb..', '.BBb...hb...BBB.', '..B....hb....B..',
+        '.....BBBBBB.....', '.....B.hb.B.....', '.......Bb.......', '................']),
     'fog': ({'g': '#b8bcc8'}, [
         '................', '................', '................', '..gggggggggg....', '................', '....gggggggggggg',
         '................', '.gggggggggg.....', '................', '...gggggggggggg.', '................', '..ggggggggg.....',
@@ -53,86 +46,270 @@ DRAWN = {
         '................', '...........r....', '............r...', '.............r..', '.rrrrrrrrrrrrrr.', '.rrrrrrrrrrrrrr.',
         '.rr....rrrrrrrr.', '.r......rrrrrrr.', '.r......rr...rr.', '.r......rr...rr.', '.r......rrrrrrr.', '.rr....rrrrrrrr.',
         '.rrrrrrrrrrrrrr.', '.rr..........rr.', '................', '................']),
-    'tire': ({'k': '#77778a', 'h': '#d8d8e0'}, [
-        '................', '.....kkkkkk.....', '...kkkkkkkkkk...', '..kkkkkkkkkkkk..', '.kkkk......kkkk.', '.kkk..hhhh..kkk.',
-        'kkk..hhhhhh..kkk', 'kkk..hh..hh..kkk', 'kkk..hh..hh..kkk', 'kkk..hhhhhh..kkk', '.kkk..hhhh..kkk.', '.kkkk......kkkk.',
-        '..kkkkkkkkkkkk..', '...kkkkkkkkkk...', '.....kkkkkk.....', '................']),
-    'race': ({'p': '#d8d8e0', 'w': '#ffffff', 'k': '#2a2a36'}, [
-        '................', '.p..............', '.pwwkkwwkkwwkk..', '.pwwkkwwkkwwkk..', '.pkkwwkkwwkkww..', '.pkkwwkkwwkkww..',
-        '.pwwkkwwkkwwkk..', '.pwwkkwwkkwwkk..', '.pkkwwkkwwkkww..', '.pkkwwkkwwkkww..', '.p..............', '.p..............',
-        '.p..............', '.p..............', 'ppp.............', '................']),
-    'mvd': ({'b': '#2a6bff', 'y': '#ffd24a'}, [
-        '................', '.bbbbbbbbbbbbbb.', '.bbbbbbbbbbbbbb.', '.bbbbbbyybbbbbb.', '.bbbbbbyybbbbbb.', '.bbbyyyyyyyybbb.',
-        '.bbbbyyyyyybbbb.', '.bbbbbyyyybbbbb.', '.bbbbyyyyyybbbb.', '.bbbbyybbyybbbb.', '..bbbbbbbbbbbb..', '..bbbbbbbbbbbb..',
-        '...bbbbbbbbbb...', '....bbbbbbbb....', '......bbbb......', '................']),
-    'pin': ({'p': '#ff4fb8'}, [
-        '................', '.....pppppp.....', '....pppppppp....', '...pppppppppp...', '...pppp..pppp...', '...ppp....ppp...',
-        '...ppp....ppp...', '...pppp..pppp...', '....pppppppp....', '....pppppppp....', '.....pppppp.....', '......pppp......',
-        '......pppp......', '.......pp.......', '.......pp.......', '................']),
+    'tire': ({'S': '#e6e8f0', 's': '#9aa0b0', 'z': '#5c6070', 'h': '#f2f2f5', 'k': '#2a2a36'}, [
+        '................', '................', '......ssss......', '....sszzzzzz....', '...szzzzzzzzz...', '...szzhhhSzzz...',
+        '..szzhSSSSSszz..', '..szzhSkkSsszz..', '..szzhSkkSsszz..', '..szzSSSSSsszz..', '...szzSsssszz...', '...zzzsssszzz...',
+        '....zzzzzzzz....', '......zzzz......', '................', '................']),
+    'race': ({'S': '#e6e8f0', 's': '#9aa0b0', 'z': '#5c6070', 'h': '#f2f2f5'}, [
+        '................', '.Sz.............', '.Szhhzzhhzzhhzz.', '.SzhSzzSSzzSSzz.', '.SzzzSSzzSSzzSs.', '.SzzzSSzzSSzzSs.',
+        '.SzhSzzSSzzSSzz.', '.SzhSzzSSzzSSzz.', '.SzzzSSzzSSzzSs.', '.Szzzsszzsszzss.', '.Sz.............', '.Sz.............',
+        '.Sz.............', '.Sz.............', '.zz.............', '................']),
+    'mvd': ({'y': '#ffd23f', 'o': '#c99a1e', 'B': '#b8dcff', 'b': '#4aa3ff', 'n': '#2a6fc0'}, [
+        '................', '..BBBBBBBBBBBb..', '..Bbbbbbbbbbbn..', '..Bbbbbyybbbbn..', '..Bbbbyyyybbbn..', '..Byyyyyyyyyyn..',
+        '..Bbyyyyyyyobn..', '..Bbbyyyyyobbn..', '..Bbbyyooyobbn..', '..bbyyobbyyybn..', '...byobbbbyyn...', '....bbbbbbbn....',
+        '.....bbbbbn.....', '......bbbn......', '.......bn.......', '................']),
+    'pin': ({'P': '#ffb3de', 'p': '#ff4fb8', 'q': '#b8307f', 'k': '#2a2a36'}, [
+        '................', '......PPPp......', '....PPpppppp....', '...Pppppppppp...', '...Ppppkkpppp...', '..Ppppkkkkpppp..',
+        '..Ppppkkkkpppq..', '..Pppppkkppppq..', '..pppppppppppq..', '...pppppppppq...', '...pppppppppq...', '....pppppppq....',
+        '.....pppppq.....', '......pppq......', '.......pq.......', '................']),
     'sunset': ({'o': '#ff8a5c', 'p': '#ff4fb8', 'y': '#ffd24a'}, [
         '................', '................', '................', '......yyyy......', '....yyyyyyyy....', '...oyyyyyyyyo...',
         '..oooooooooooo..', '..oooooooooooo..', '.oooooooooooooo.', 'pppppppppppppppp', '................', '..pppppppppppp..',
         '................', '....pppppppp....', '................', '................']),
-    'barrier': ({'g': '#c8c8d0', 'r': '#ff3b3b', 'w': '#ffffff'}, [
-        '................', '................', '................', '.gg.............', '.gg.............', '.ggrrwwrrwwrrwwr',
-        '.ggrrwwrrwwrrwwr', '.gg.............', '.gg.............', '.gg.............', '.gg.............', '.gg.............',
-        '.gg.............', 'gggg............', '................', '................']),
-    'license': ({'c': '#ff9ad0', 'p': '#8a3a6a', 'l': '#c05a90'}, [
-        '................', '................', '................', '.cccccccccccccc.', '.cccccccccccccc.', '.cpppcccccccccc.',
-        '.cpppcllllllllc.', '.cpppcccccccccc.', '.cpppcllllllccc.', '.cccccccccccccc.', '.cllllllllllllc.', '.cccccccccccccc.',
-        '.cccccccccccccc.', '................', '................', '................']),
-    'meteor': ({'b': '#8fd0ff', 't': '#ffffff', 'w': '#e8f6ff'}, [
-        '................', 't...............', '.t..t...........', '..t..t..........', '...t..t.........', '.t..t..tbbb.....',
-        '..t..tbbbbbbb...', '...t.bbbbbbbbb..', '.....bbbwbbbbb..', '....bbbbbbbwbbb.', '....bbbbbbbbbbb.', '....bbbwbbbbbbb.',
-        '.....bbbbbbbbb..', '......bbbbbbb...', '........bbb.....', '................']),
-    'bolt': ({'y': '#ffd24a'}, [
-        '................', '........yyyy....', '.......yyyy.....', '......yyyy......', '.....yyyy.......', '....yyyyyyyy....',
-        '.......yyyy.....', '......yyyy......', '.....yyyy.......', '....yyy.........', '...yy...........', '..y.............',
-        '................', '................', '................', '................']),
-    'shawarma': ({'b': '#e8c890', 'r': '#d0482a', 'g': '#5aa040'}, [
-        '................', '...........bb...', '..........bbbb..', '.........bbrgbb.', '........bbrgrbb.', '.......bbgrgbb..',
-        '......bbrgrbb...', '.....bbgrgbb....', '....bbbrgbb.....', '...bbbbbbb......', '..bbbbbbb.......', '..bbbbbb........',
-        '..bbbbb.........', '...bbb..........', '................', '................']),
-    'gres': ({'s': '#cfc8d8', 'r': '#e0453a', 'w': '#f2f2f2', 'd': '#9a9aa6'}, [
-        '..ss.....ss.....', '.ssss...ssss....', '..ss.....ss.....', '..rr.....rr.....', '..ww.....ww.....', '..rr.....rr.....',
-        '..ww.....ww.....', '..rr.....rr.....', '..ww..d..ww.....', '..rr.ddd.rr.d...', '.dddddddddddddd.', '.dddddddddddddd.',
-        '.dd.dd.dd.dd.dd.', '.dddddddddddddd.', '.dddddddddddddd.', '................']),
-    'ozon': ({'o': '#2f6fff', 'w': '#ffffff'}, [
-        '................', '................', '.oooooooooooooo.', '.oooooooooooooo.', '.ooooowwwwooooo.', '.oooowwoowwoooo.',
-        '.ooowwoooowwooo.', '.ooowwoooowwooo.', '.ooowwoooowwooo.', '.ooowwoooowwooo.', '.oooowwoowwoooo.', '.ooooowwwwooooo.',
-        '.oooooooooooooo.', '.oooooooooooooo.', '................', '................']),
-    'wb': ({'v': '#b03ad0', 'w': '#ffffff'}, [
-        '................', '................', '.vvvvvvvvvvvvvv.', '.vvvvvvvvvvvvvv.', '.vvvvvvvvvvvvvv.', '.vwvvvwvwwwvvvv.',
-        '.vwvvvwvwvvwvvv.', '.vwvwvwvwwwvvvv.', '.vwvwvwvwvvwvvv.', '.vvwvwvvwwwvvvv.', '.vvvvvvvvvvvvvv.', '.vvvvvvvvvvvvvv.',
-        '.vvvvvvvvvvvvvv.', '.vvvvvvvvvvvvvv.', '................', '................']),
-    'amber': ({'a': '#ffb020', 'h': '#fff0a0', 'd': '#d07a10'}, [
-        '................', '................', '.....aaaaaa.....', '....ahhaaaaa....', '...ahhaaaaaaa...', '..ahaaaaaaaaaa..',
-        '..aaaaaaaaaaaa..', '.aaaaaaaaaaaaad.', '.aaaaaaaaaaaadd.', '.aaaaaaaaaaaadd.', '..aaaaaaaaaaddd.', '..aaaaaaaaaddd..',
-        '...aaaaaaaddd...', '....aaaadddd....', '......dddd......', '................']),
-    'kb': ({'w': '#f2f2f2', 'r': '#e0302a'}, [
-        '.......ww.......', '.......ww.......', '.......rr.......', '.......ww.......', '......wwww......', '.....wwwwww.....',
-        '.....wwwwww.....', '.....rrrrrr.....', '.....rrwwrr.....', '.....rrwwrr.....', '.....rrrrrr.....', '.....wwwwww.....',
-        '.....wwwwww.....', '.....wwwwww.....', '.....wwwwww.....', '................']),
+    'barrier': ({'r': '#ff4a4a', 'm': '#b8323a', 'S': '#e6e8f0', 's': '#9aa0b0', 'z': '#5c6070'}, [
+        '................', '................', '................', '.SSSs...........', '.SsszrrSSrrSSrr.', '.SsszrrSSrrSSrr.',
+        '.SsszrrSSrrSSrr.', '.Ssszmmssmmssmm.', '.Sssz.......Ss..', '..Sz........Sz..', '..Sz........Sz..', '..Sz........Sz..',
+        '..Sz........Sz..', '.szzz......szzz.', '................', '................']),
+    'license': ({'P': '#ffb3de', 'p': '#ff4fb8', 'q': '#b8307f', 'S': '#e6e8f0', 's': '#9aa0b0'}, [
+        '................', '................', '................', '..PPPPPPPPPPPp..', '.Pppppppppppppp.', '.PpSSSSpppppppq.',
+        '.PpSssSpqqqqqpq.', '.PpSssSpppppppq.', '.PpSSSSpqqqqqpq.', '.Ppsssspppppppq.', '.Ppsssspqqqpppq.', '.pppppppppppppq.',
+        '..pqqqqqqqqqqq..', '................', '................', '................']),
+    'meteor': ({'y': '#ffd23f', 'S': '#e6e8f0', 's': '#9aa0b0', 'z': '#5c6070', 'a': '#ff9a3c'}, [
+        '................', '.............a..', '...........aaa..', '.........aayya..', '........ayyya...', '.....aaayyya....',
+        '....SSSSsyya....', '...Sssssssya....', '..Sssssssssa....', '..Ssszssssz.....', '..Sszzsszsz.....', '..ssssszzsz.....',
+        '...ssssssz......', '....szzzz.......', '................', '................']),
+    'bolt': ({'Y': '#fff2a8', 'y': '#ffd23f', 'o': '#c99a1e'}, [
+        '................', '.......YYYYYYy..', '......Yyyyyyo...', '......YyYYyyo...', '.....YyyYyyo....', '.....Yyyyyo.....',
+        '..YYYyyyyyyYYy..', '..yooyyyyyyyo...', '.....Yyyyyyo....', '.....Yyyyyo.....', '.....Yyyyo......', '....Yyyyo.......',
+        '....Yyyo........', '....Yyo.........', '....yo..........', '................']),
+    'shawarma': ({'r': '#ff4a4a', 'g': '#39d353', 'E': '#fff6e0', 'e': '#e8dcc0', 'c': '#a8987a'}, [
+        '................', '.........gr.....', '........rggr....', '.......Eegrgg...', '......Eeeeggrg..', '.....Eeeeeerggr.',
+        '....Eeeeeeeegrg.', '...Eeeeeeeeeeg..', '..Eeeeceeeeec...', '..Eeeceeceec....', '..Eeceeceec.....', '..eeeeceec......',
+        '...eeeeec.......', '....eccc........', '................', '................']),
+    'gres': ({'r': '#ff4a4a', 'S': '#e6e8f0', 's': '#9aa0b0', 'z': '#5c6070', 'h': '#f2f2f5'}, [
+        '................', '...rrr....rrr...', '...rrr....rrr...', '...hSs....hSs...', '...hSs....hSs...', '...rrr....rrr...',
+        '...rrr....rrr...', '...hSs....hSs...', '...Sss....Sss...', '..SSSSSSSSSSSs..', '.Ssssssssssssss.', '.Sszzsszzsszzsz.',
+        '.Sszzsszzsszzsz.', '.Sssssssssssssz.', '.szzzzzzzzzzzzz.', '................']),
+    'ozon': ({'B': '#b8dcff', 'b': '#4aa3ff', 'n': '#2a6fc0', 'S': '#e6e8f0'}, [
+        '................', '................', '...BBBBBBBBBb...', '..Bbbbbbbbbbbb..', '..BbbbSSSSbbbn..', '..BbbSSSSSSbbn..',
+        '..BbbSSbbSSbbn..', '..BbbSSbbSSbbn..', '..BbbSSbbSSbbn..', '..BbbSSbbSSbbn..', '..BbbSSSSSSbbn..', '..BbbbSSSSbbbn..',
+        '..bbbbbbbbbbbn..', '...bnnnnnnnnn...', '................', '................']),
+    'wb': ({'V': '#e0c8ff', 'v': '#b07cff', 'u': '#7448b8', 'S': '#e6e8f0'}, [
+        '................', '................', '...VVVVVVVVVv...', '..Vvvvvvvvvvvv..', '..Vvvvvvvvvvvu..', '..VSvvvSvSSvvu..',
+        '..VSvvvSvSvSvu..', '..VSvSvSvSSvvu..', '..VSvSvSvSvSvu..', '..VSvSvSvSvSvu..', '..VvSvSvvSSvvu..', '..Vvvvvvvvvvvu..',
+        '..vvvvvvvvvvvu..', '...vuuuuuuuuu...', '................', '................']),
+    'amber': ({'E': '#fff6e0', 'e': '#e8dcc0', 'c': '#a8987a', 's': '#9aa0b0', 'z': '#5c6070'}, [
+        '................', '..EE............', '..EeE...........', '..Eeee.zz.zz....', '..Eeeezzszzszz..', '..Eeezszzzszzz..',
+        '..EEEEEEEEEEEe..', '...eeeeeeeeec...', '...eccecceeec...', '....eeeeeeec....', '....ecceccec....', '.....eeeeec.....',
+        '.....ecceec.....', '......eeec......', '.......ec.......', '................']),
+    'kb': ({'r': '#ff4a4a', 'm': '#b8323a', 'S': '#e6e8f0', 's': '#9aa0b0', 'h': '#f2f2f5'}, [
+        '................', '......rrrr......', '......rrrm......', '......rmmm......', '.......hS.......', '.....hhSSSS.....',
+        '....hSSSSSSS....', '...hSSSSSSSSS...', '...hrrrrrrrrs...', '...hrrSrrSrms...', '...hrSrSSrSms...', '...hrrSrrSrms...',
+        '...hrmmmmmmms...', '...hSSSSSSSSs...', '...Ssssssssss...', '................']),
     'uschool': ({'r': '#e0302a', 'w': '#ffffff', 'k': '#1a1a24'}, [
         '................', '.......rr.......', '......rrrr......', '......rwwr......', '.....rwwwwr.....', '.....rwwwwr.....',
         '....rwkwwkwr....', '....rwkwwkwr....', '...rwwwkkkwwr...', '...rwwwwwkwwr...', '..rwwwwwwkwwwr..', '..rwwwwwkkwwwr..',
         '.rwwwwwwwwwwwwr.', '.rrrrrrrrrrrrrr.', '................', '................']),
-    'xtwo': ({'y': '#ffd24a'}, [
-        '................', '................', '.........yyyy...', '........yyyyyy..', '.yy..yy.yy..yy..', '.yy..yy.....yy..',
-        '..yyyy.....yy...', '...yy.....yy....', '..yyyy...yy.....', '.yy..yy.yy......', '.yy..yy.yyyyyy..', '........yyyyyy..',
-        '................', '................', '................', '................']),
-    'card': ({'d': '#2a6fc0', 'b': '#4aa3ff', 'y': '#ffd24a', 'o': '#c99a1e', 'w': '#eef6ff', 'p': '#ff3b3b', 'r': '#ffb000'}, [
-        '................', '................', '................', '.dddddddddddddd.', '.dbbbbbbbbbbbbd.', '.dbbbbbbbbbbbbd.',
-        '.dbyyybbbbbbbbd.', '.dbyoybbbbbbbbd.', '.dbyyybbbbbbbbd.', '.dbbbbbbbbbbbbd.', '.dbwwbwwbwwbwwd.', '.dbbbbbbbbbbbbd.',
-        '.dbbbbbbbbbpprd.', '.dddddddddddddd.', '................', '................']),
-    'kidney': ({'r': '#c94b5b', 'd': '#9a3442', 'h': '#ff8a9a', 'p': '#e7c7a0'}, [
-        '................', '....rrrrr.......', '...rrrrrrr......', '..rrhhrrrrr.....', '..rhrrrrrrrr....', '.rrrrrrrrrrr....',
-        '.rrrrrrrrrr.....', '.rrrrrrrr...pp..', '.rrrrrrrr..pp...', '.rrrrrrrrr..p...', '.rrrrrrrrrrr.p..', '..drrrrrrrrr....',
-        '..ddrrrrrrr.....', '...ddrrrrr......', '....rrrrr.......', '................']),
-    'sock': ({'g': '#9aa0b0', 'w': '#eef6ff', 'r': '#ff3b3b', 'h': '#6b7080'}, [
-        '................', '....wwwwww......', '....rrrrrr......', '....wwwwww......', '....gggggg......', '....gggggg......',
-        '....gggggg......', '....gggggg......', '....ggggggg.....', '....gggggggg....', '...ggggggggggg..', '..ggggg.gggggg..',
-        '..ggggggggggggg.', '..hhgggggggghhh.', '...hhhhhhhhhhh..', '................']),
+    'xtwo': ({'Y': '#fff2a8', 'o': '#c99a1e', 'y': '#ffd23f'}, [
+        '................', '................', '.........YYYYy..', '........Yyooyyy.', '........Yo..Yyo.', '........yo..Yyo.',
+        '.Yy..Yy.....Yyo.', '.yo..Yo....Yyyo.', '..yYYo....Yyyo..', '...Yo....Yyyo...', '...Yo...Yyyo....', '..Yooy..Yyo.....',
+        '.Yo..Yy.YyyYYYy.', '.yo..yo.yoooooo.', '................', '................']),
+    'card': ({'B': '#b8dcff', 'b': '#4aa3ff', 'n': '#2a6fc0', 'o': '#c99a1e', 'y': '#ffd23f'}, [
+        '................', '................', '................', '..BBBBBBBBBBBb..', '.Bbbbbbbbbbbbbb.', '.Bbbbbbbbbbbbbn.',
+        '.Bbyyyobbbbbbbn.', '.Bbyoyobbbbbbbn.', '.Bboooobbbbbbbn.', '.Bbbbbbbbbbbbbn.', '.Bbnnnbnnnbnnbn.', '.bbbbbbbbbbbbbn.',
+        '..bnnnnnnnnnnn..', '................', '................', '................']),
+    'kidney': ({'R': '#ffa8a8', 'c': '#a8987a', 'e': '#e8dcc0', 'm': '#b8323a', 'r': '#ff4a4a'}, [
+        '................', '....RRRr........', '...Rrrrrrr......', '..Rrrrrrrrr.....', '..RrRRrrrrm.....', '..RrRrrrrm......',
+        '..Rrrrrrm.......', '..Rrrrrmeec.....', '..Rrrrrrr.ec....', '..Rrrrrrrr.ec...', '..Rrrrrrrrr.ec..', '..rrrrrrrrm.ec..',
+        '...rrrrrmm..ec..', '....rmmm....ec..', '............ec..', '................']),
+    'sock': ({'S': '#e6e8f0', 'h': '#f2f2f5', 'k': '#2a2a36', 'r': '#ff4a4a', 's': '#9aa0b0', 'z': '#5c6070'}, [
+        '................', '...hhhhhS.......', '...rrrrrr.......', '...hSSSSs.......', '...Ssssss.......', '...SSSSSs.......',
+        '...Sssssz.......', '...Sssssss......', '..Sssssssss.....', '..Ssssssssss....', '..rrsssssssrr...', '..rrssskkssrrr..',
+        '...rrssssssrrr..', '....rrzzzzrrr...', '................', '................']),
+    'gold': ({'Y': '#fff2a8', 'y': '#ffd23f', 'o': '#c99a1e'}, [
+        '................', '................', '......YYYY......', '....YYyyyyyy....', '...Yyyooooyyy...', '...Yyoyyyyoyy...',
+        '..Yyoyyooyyoyo..', '..Yyoyyooyyoyo..', '..Yyoyyooyyoyo..', '..Yyoyyooyyoyo..', '...yyoyyyyoyo...', '...yyyooooyyo...',
+        '....yyyyyyoo....', '......oooo......', '................', '................']),
+    'votes': ({'B': '#b8dcff', 'b': '#4aa3ff', 'n': '#2a6fc0'}, [
+        '................', '................', '................', '....BBBBBBbb....', '...BBBBBBBbbb...', '..BBBBBBBBbbbb..',
+        '.bbbbbbbbbbbbbb.', '.bbbbbbBBnnnnnn.', '..bbbbbBBnnnnn..', '...bbbbBBnnnn...', '....bbbBBnnn....', '.....bbBBnn.....',
+        '......bBBn......', '.......BB.......', '................', '................']),
+    'heart': ({'R': '#ffa8a8', 'r': '#ff4a4a', 'm': '#b8323a'}, [
+        '................', '................', '................', '..RRRr....RRRr..', '.Rrrrrr..Rrrrrr.', '.RrRRrrRRrrrrrm.',
+        '.RrRrrrrrrrrrrm.', '.rrrrrrrrrrrrrm.', '..rrrrrrrrrrrm..', '...rrrrrrrrrm...', '....rrrrrrrm....', '.....rrrrrm.....',
+        '......rrrm......', '.......rm.......', '................', '................']),
+    'skull': ({'E': '#fff6e0', 'e': '#e8dcc0', 'c': '#a8987a', 'k': '#2a2a36'}, [
+        '................', '................', '.....EEEEEe.....', '...EEeeeeeeee...', '..Eeeeeeeeeeee..', '..Eeeeeeeeeeec..',
+        '..Eekkkeekkkec..', '..Ekkkkeekkkkc..', '..Ekkkkeekkkkc..', '..eekkeeeekkec..', '...eeeekkeeec...', '....Eeeeeeec....',
+        '....Eekeekec....', '....eccccccc....', '................', '................']),
+    'cards': ({'r': '#ff4a4a', 'm': '#b8323a', 'h': '#f2f2f5', 'S': '#e6e8f0', 's': '#9aa0b0'}, [
+        '................', '.......hhhhhhh..', '......SssssSSSS.', '...........hSSs.', '..hhhhhhh..hrSs.', '.hSSSSSSSS.hmSs.',
+        '.hSSSSSSSs.hSSs.', '.hSSSSSSSs.hSSs.', '.hSrrSrrSs.hSSs.', '.hSrrrrmSs.hSSs.', '.hSSrrmSSs.hSSs.', '.hSSSmSSSs.Sss..',
+        '.hSSSSSSSs......', '.SSSSSSSSs......', '..sssssss.......', '................']),
+    'chest': ({'W': '#d9a066', 'w': '#a0673a', 'x': '#6b3f20', 'y': '#ffd23f', 'o': '#c99a1e', 'k': '#2a2a36'}, [
+        '................', '................', '..WyyWWWWWWyyw..', '.Wwyowwwwwwyoww.', '.Wwyowwwwwwyowx.', '.wxyoxxxxxxyoxx.',
+        '.yyyyyyyyyyyyyy.', '.WWyoWykkoWyoWw.', '.Wwyowykkowyowx.', '.Wwyowyooowyowx.', '.Wwyowwwwwwyowx.', '.Wwyowwwwwwyowx.',
+        '.wxyoxxxxxxyoxx.', '................', '................', '................']),
+    'trophy': ({'Y': '#fff2a8', 'y': '#ffd23f', 'o': '#c99a1e'}, [
+        '................', '................', '...YYYYYYYYYy...', '.YYYooooooooyyy.', '.Y.YyYYyyyyyo.o.', '.Y.YyYyyyyyyo.o.',
+        '.yooyyyyyyyyooo.', '....yyyyyyyo....', '.....yyyyyo.....', '......yyyo......', '.......Yo.......', '.......Yo.......',
+        '.....YYyyYy.....', '....Yyyyyyyy....', '....yooooooo....', '................']),
+    'crown': ({'Y': '#fff2a8', 'y': '#ffd23f', 'o': '#c99a1e', 'r': '#ff4a4a', 'b': '#4aa3ff'}, [
+        '................', '................', '.Yy....Yy....Yy.', '.Yy...Yyyy...Yo.', '.Yyy..Yyyo..Yyo.', '.Yyyy.Yyyo.Yyyo.',
+        '.YyyyYyyyyYyyyo.', '.Yyyyyyyyyyyyyo.', '.yooooooooooooo.', '.YYYYYYYYYYYYYy.', '.Yyrryybbyyrryo.', '.Yyrryybbyyrryo.',
+        '.yooooooooooooo.', '................', '................', '................']),
+    'bottle': ({'G': '#a8f0b0', 'g': '#39d353', 'f': '#1f8f3a'}, [
+        '................', '......GGGg......', '......Gggf......', '......Gggf......', '......Gggf......', '.....Gggggg.....',
+        '....Gggggggg....', '....GgGGgggf....', '....GgGggggf....', '....Gggggggf....', '....Gggggggf....', '....Gggggggf....',
+        '....Gggggggf....', '....Gggggggf....', '....gfffffff....', '................']),
+    'hourglass': ({'y': '#ffd23f', 'o': '#c99a1e', 'B': '#b8dcff', 'W': '#d9a066', 'x': '#6b3f20'}, [
+        '................', '..WWWWWWWWWWWW..', '..xxxxxxxxxxxx..', '...W.BBBBBB.x...', '...W.yyyyyy.x...', '...W..yyyo..x...',
+        '...W...yo...x...', '...W...yo...x...', '...W...BB...x...', '...W..ByyB..x...', '...W.ByyyyB.x...', '...W.yooooy.x...',
+        '..WWWWWWWWWWWW..', '..xxxxxxxxxxxx..', '................', '................']),
+    'apple': ({'R': '#ffa8a8', 'r': '#ff4a4a', 'm': '#b8323a', 'g': '#39d353', 'f': '#1f8f3a'}, [
+        '................', '..........gg....', '........gggf....', '.......f.gf.....', '...RRRRf.RRRr...', '..RrrrrRRrrrrr..',
+        '..RrRRrrrrrrrm..', '..RrRrrrrrrrrm..', '..Rrrrrrrrrrrm..', '..Rrrrrrrrrrrm..', '..Rrrrrrrrrrrm..', '..rrrrrrrrrrrm..',
+        '...rrrrmmrrrm...', '....rmm..mmm....', '................', '................']),
+    'target': ({'R': '#ffa8a8', 'r': '#ff4a4a', 'm': '#b8323a', 'S': '#e6e8f0'}, [
+        '................', '................', '......RRRR......', '....RRrrrrrr....', '...RrrSSSSrrr...', '...RrSSSSSSrr...',
+        '..RrSSSrrSSSrm..', '..RrSSrrrrSSrm..', '..RrSSrrrmSSrm..', '..RrSSSmmSSSrm..', '...rrSSSSSSrm...', '...rrrSSSSrrm...',
+        '....rrrrrrmm....', '......mmmm......', '................', '................']),
+    'spider': ({'r': '#ff4a4a', 'V': '#e0c8ff', 'v': '#b07cff', 'u': '#7448b8'}, [
+        '................', '...V........u...', '....V......u....', '...V.V.Vv.u.u...', '..V.VVVrrvuu.u..', '.V....vuuu....u.',
+        '..VV...Vv...uu..', '..V.VVVvvvuu.u..', '.V...Vvvvvv...u.', '.V.VVVvvvvuuu.u.', '...V.Vvvvvu.u...', '..V..vvvvvu..u..',
+        '..V...vuuu...u..', '..V..........u..', '................', '................']),
+    'flag': ({'R': '#ffa8a8', 'r': '#ff4a4a', 'm': '#b8323a', 'W': '#d9a066', 'x': '#6b3f20'}, [
+        '................', '..Wx............', '..WxRRRRR.......', '..WxRrrrrRRR....', '..WxRrrrrrrrRRr.', '..WxRrrrrrrrrrm.',
+        '..WxRrrrrrrrrrm.', '..WxRrrrrrrrrrm.', '..Wxrmmmrrrrrm..', '..Wx....mmmmm...', '..Wx............', '..Wx............',
+        '..Wx............', '..Wx............', '..xx............', '................']),
+    'passport': ({'y': '#ffd23f', 'o': '#c99a1e', 'R': '#ffa8a8', 'r': '#ff4a4a', 'm': '#b8323a'}, [
+        '................', '................', '...RRRRRRRRRr...', '...Rrrrrrrrrm...', '...Rryryyryrm...', '...Rryyyyyorm...',
+        '...Rrryyyorrm...', '...Rrrryorrrm...', '...Rrrrrrrrrm...', '...Rryyyyyyrm...', '...Rrrrrrrrrm...', '...Rryyyyyyrm...',
+        '...Rrrrrrrrrm...', '...rmmmmmmmmm...', '................', '................']),
+    'gun': ({'S': '#e6e8f0', 's': '#9aa0b0', 'z': '#5c6070', 'w': '#a0673a', 'x': '#6b3f20'}, [
+        '................', '................', '..S.........Ss..', '.SsSSSSSSSSSsss.', '.Sssssssssssssz.', '.Sssssssssssssz.',
+        '.szzzzzssssszzz.', '..wwwwwsszzz....', '..wwwwx.s..s....', '..wwwwx..sss....', '.wwwwx..........', '.wwwwx..........',
+        '.wwwwx..........', '.wxxxx..........', '................', '................']),
+    'cheese': ({'Y': '#fff2a8', 'y': '#ffd23f', 'o': '#c99a1e', 'O': '#8a6a10'}, [
+        '................', '................', '................', '...........YYY..', '........YYYYYy..', '.....YYYYooYYy..',
+        '..YYYyyyyyyyyy..', '.yyyyyyyyyyyyyy.', '.yyOOyyyyyOyyyo.', '.yyOOyyOyyyyyOo.', '.yyyyyyyyyOOyyo.', '.yyyyyOyyyOOyyo.',
+        '.yooooooooooooo.', '................', '................', '................']),
+    'seven': ({'R': '#ffa8a8', 'r': '#ff4a4a', 'm': '#b8323a'}, [
+        '................', '..RRRRRRRRRRRr..', '..Rrrrrrrrrrrm..', '..Rrrmmmmrrrrm..', '..Rrm....Rrrm...', '..rm.....Rrrm...',
+        '........Rrrm....', '........Rrrm....', '.......Rrrm.....', '.......Rrrm.....', '......Rrrm......', '......Rrrm......',
+        '.....Rrrm.......', '.....Rrrm.......', '.....rmmm.......', '................']),
+    'statue': ({'y': '#ffd23f', 'S': '#e6e8f0', 's': '#9aa0b0', 'z': '#5c6070'}, [
+        '................', '......Ss.....Ss.', '.....Ssss...Sz..', '.....Sssz..Sz...', '......Sz..Sz....', '....SSssSSzz....',
+        '....Sssssz......', '....Sssssz......', '.....Sszz.......', '.....sz.ss......', '..sssssssssssz..', '...sssssssssz...',
+        '...szzyyyyzzz...', '...zzzzzzzzzz...', '..zzzzzzzzzzzz..', '................']),
+    'cross': ({'r': '#ff4a4a', 'm': '#b8323a', 'S': '#e6e8f0', 's': '#9aa0b0', 'h': '#f2f2f5'}, [
+        '................', '................', '.....hhhhhS.....', '.....hrrrrs.....', '.....hrrrms.....', '..hhhSrrrmShhS..',
+        '..hrrrrrrrrrrs..', '..hrrrrrrrrrms..', '..hrrrrrrrrrms..', '..hrmmrrrrmmms..', '..SssSrrrmSsss..', '.....hrrrms.....',
+        '.....hrmmms.....', '.....Ssssss.....', '................', '................']),
+    'spina': ({'Y': '#fff2a8', 'y': '#ffd23f', 'o': '#c99a1e'}, [
+        '................', '................', '......YYYY......', '....YYyyyyyy....', '...Yyyooooyyy...', '...Yyoyyyyoyy...',
+        '..Yyoyyooyyoyo..', '..Yyoyyooyyoyo..', '..Yyoyyooyyoyo..', '..Yyoyyooyyoyo..', '...yyoyyyyoyo...', '...yyyooooyyo...',
+        '....yyyyyyoo....', '......oooo......', '................', '................']),
+    'spinb': ({'Y': '#fff2a8', 'y': '#ffd23f', 'o': '#c99a1e'}, [
+        '................', '................', '......YYYY......', '.....YoYyyy.....', '.....YoYyyy.....', '....YoYyyyyy....',
+        '....YoYyooyo....', '....YoYyooyo....', '....YoYyooyo....', '....YoYyooyo....', '....yoyyyyyo....', '.....yoyyyo.....',
+        '.....yoyyyo.....', '......oooo......', '................', '................']),
+    'spinc': ({'Y': '#fff2a8', 'y': '#ffd23f', 'o': '#c99a1e'}, [
+        '................', '................', '.......YY.......', '......Yyyy......', '......Yyyo......', '......Yyyo......',
+        '......Yyyo......', '......Yyyo......', '......Yyyo......', '......Yyyo......', '......Yyyo......', '......Yyyo......',
+        '......yyyo......', '.......oo.......', '................', '................']),
+    'spind': ({'Y': '#fff2a8', 'y': '#ffd23f', 'o': '#c99a1e'}, [
+        '................', '................', '......YYYY......', '.....YyyyYy.....', '.....YyyyYy.....', '....YyyyyyYy....',
+        '....YyooyoYo....', '....YyooyoYo....', '....YyooyoYo....', '....YyooyoYo....', '....yyyyyoYo....', '.....yyyoYo.....',
+        '.....yyyoYo.....', '......oooo......', '................', '................']),
+    'twinka': ({'Y': '#fff2a8', 'y': '#ffd23f', 'o': '#c99a1e', 'h': '#f2f2f5'}, [
+        '................', '.......Yy.......', '......Yyyy......', '......Yyyy......', '.....YyYyyy.....', '.YYYYyYhYyyYYYy.',
+        '.yyyyyYYyyyyyyo.', '..yyyyyyyyyyyo..', '...yyyyyyyyyo...', '....Yyyyyyyo....', '....Yyyyyyyo....', '...Yyyyooyyyo...',
+        '...Yyoo..yyyo...', '..Yyo......yyo..', '..yo........yo..', '................']),
+    'twinkb': ({'Y': '#fff2a8', 'y': '#ffd23f', 'o': '#c99a1e', 'h': '#f2f2f5'}, [
+        '................', '.......Yy.......', '......YYyy......', '......Yhyy......', '.....YYhYyy.....', '.YYYYhhhhhYYYYy.',
+        '.yyyyyYhYyyyyyo.', '..yyyyyhyyyyyo..', '...yyyyYyyyyo...', '....Yyyyyyyo....', '....Yyyyyyyo....', '...Yyyyooyyyo...',
+        '...Yyoo..yyyo...', '..Yyo......yyo..', '..yo........yo..', '................']),
+    'twinkc': ({'Y': '#fff2a8', 'y': '#ffd23f', 'o': '#c99a1e'}, [
+        '................', '.......Yy.......', '......Yyyy......', '......Yyyy......', '.....YyYyyy.....', '.YYYYyYYYyyYYYy.',
+        '.yyyyyYYyyyyyyo.', '..yyyyyyyyyyyo..', '...yyyyyyyyyo...', '....Yyyyyyyo....', '....Yyyyyyyo....', '...Yyyyooyyyo...',
+        '...Yyoo..yyyo...', '..Yyo......yyo..', '..yo........yo..', '................']),
+    'flasha': ({'Y': '#fff2a8', 'y': '#ffd23f', 'h': '#f2f2f5'}, [
+        '................', '.......YYYYYYY..', '......YYhhYYy...', '......YYhhYYy...', '.....YYYhYYy....', '.....YYhhYy.....',
+        '..YYYYhhhhYYYY..', '..YyyYYhhhhYy...', '.....YYYhYYy....', '.....YYhYYy.....', '.....YYhYy......', '....YYhYy.......',
+        '....YhYy........', '....YYy.........', '....Yy..........', '................']),
+    'flashb': ({'Y': '#fff2a8', 'y': '#ffd23f', 'o': '#c99a1e', 'h': '#f2f2f5'}, [
+        '................', '.......YYYYYYy..', '..h...Yyyyyyo...', '......YyYYyyo...', '.....YyyYyyo....', '.....Yyyyyo.....',
+        '..YYYyyyyyyYYy..', '..yooyyyyyyyo...', '.....Yyyyyyo....', '.....Yyyyyo.....', '.....Yyyyo....Y.', '....Yyyyo.......',
+        '....Yyyo........', '....Yyo....h....', '....yo..........', '................']),
+    'glinta': ({'B': '#b8dcff', 'b': '#4aa3ff', 'n': '#2a6fc0', 'h': '#f2f2f5'}, [
+        '................', '................', '................', '....BBhhBBbb....', '...BBhhBBBbbb...', '..BBhhBBBBbbbb..',
+        '.bbhhbbbbbbbbbb.', '.bhhbbbBBnnnnnn.', '..hbbbbBBnnnnn..', '...bbbbBBnnnn...', '....bbbBBnnn....', '.....bbBBnn.....',
+        '......bBBn......', '.......BB.......', '................', '................']),
+    'glintb': ({'B': '#b8dcff', 'b': '#4aa3ff', 'n': '#2a6fc0', 'h': '#f2f2f5'}, [
+        '................', '................', '................', '....BBBBBBbh....', '...BBBBBBBhhb...', '..BBBBBBBhhbbb..',
+        '.bbbbbbbhhbbbbb.', '.bbbbbbhhnnnnnn.', '..bbbbhhBnnnnn..', '...bbhhBBnnnn...', '....hhbBBnnn....', '.....bbBBnn.....',
+        '......bBBn......', '.......BB.......', '................', '................']),
+    'glintc': ({'B': '#b8dcff', 'b': '#4aa3ff', 'n': '#2a6fc0', 'h': '#f2f2f5'}, [
+        '................', '................', '................', '....BBBBBBbb....', '...BBBBBBBbbb...', '..BBBBBBBBbbbb..',
+        '.bbbbbbbbbbbbhh.', '.bbbbbbBBnnnhhn.', '..bbbbbBBnnhhn..', '...bbbbBBnhhn...', '....bbbBBhhn....', '.....bbBhhn.....',
+        '......bhhn......', '.......hB.......', '................', '................']),
+    'lootbox': ({'Y': '#fff2a8', 'y': '#ffd23f', 'o': '#c99a1e', 'r': '#ff4a4a', 'v': '#b07cff', 'u': '#7448b8'}, [
+        '................', '................', '..YvvYYYYYYvvy..', '.Yyvuyyyyyyvuyy.', '.Yyvuyyyyyyvuyo.', '.yovuoooooovuoo.',
+        '.vvvvvvvvvvvvvv.', '.YYvuYvrruYvuYy.', '.Yyvuyvrruyvuyo.', '.Yyvuyvuuuyvuyo.', '.Yyvuyyyyyyvuyo.', '.Yyvuyyyyyyvuyo.',
+        '.yovuoooooovuoo.', '................', '................', '................']),
+    'opena': ({'Y': '#fff2a8', 'y': '#ffd23f', 'o': '#c99a1e', 'r': '#ff4a4a', 'v': '#b07cff', 'u': '#7448b8'}, [
+        '................', '..YvvYYYYYYvvy..', '.Yyvuyyyyyyvuyy.', '.Yyvuyyyyyyvuyo.', '.yovuoooooovuoo.', '..YYYYYYYYYYYY..',
+        '.vvvvvvvvvvvvvv.', '.YYvuYvrruYvuYy.', '.Yyvuyvrruyvuyo.', '.Yyvuyvuuuyvuyo.', '.Yyvuyyyyyyvuyo.', '.Yyvuyyyyyyvuyo.',
+        '.yovuoooooovuoo.', '................', '................', '................']),
+    'openb': ({'Y': '#fff2a8', 'y': '#ffd23f', 'o': '#c99a1e', 'r': '#ff4a4a', 'v': '#b07cff', 'u': '#7448b8', 'k': '#2a2a36'}, [
+        '................', '..YvvYYYYYYvvy..', '.Yyvuyyyyyyvuyy.', '.yovuoooooovuoo.', '.YkkYkkYYkkYkky.', '.ykkkYYYYYYkkko.',
+        '.vvvvvvvvvvvvvv.', '.YYvuYvrruYvuYy.', '.Yyvuyvrruyvuyo.', '.Yyvuyvuuuyvuyo.', '.Yyvuyyyyyyvuyo.', '.Yyvuyyyyyyvuyo.',
+        '.yovuoooooovuoo.', '................', '................', '................']),
+    'openc': ({'Y': '#fff2a8', 'y': '#ffd23f', 'o': '#c99a1e', 'r': '#ff4a4a', 'v': '#b07cff', 'u': '#7448b8', 'k': '#2a2a36'}, [
+        '................', '..YYYYYYYYYYYy..', '..YuuuuuuuYuuo..', '..yuuuuuuuuuuo..', '.YkkYkkYYkkkkky.', '.ykkkYYYYYYkkko.',
+        '.vvvvvvvvvvvvvv.', '.YYvuYvrruYvuYy.', '.Yyvuyvrruyvuyo.', '.Yyvuyvuuuyvuyo.', '.Yyvuyyyyyyvuyo.', '.Yyvuyyyyyyvuyo.',
+        '.yovuoooooovuoo.', '................', '................', '................']),
+    'ad': ({'P': '#ffb3de', 'p': '#ff4fb8', 'q': '#b8307f', 's': '#9aa0b0', 'z': '#5c6070'}, [
+        '................', '................', '.........Pp.....', '........Ppq.....', '.......Pppq..p..', '......Ppppq.p.p.',
+        '.ssPPPppppq.p.p.', '.szPppPPppq.p.p.', '.szPppPpppq.p.p.', '.szpqqppppq.p.p.', '....ssppppq.p.p.', '....sz.pppq..p..',
+        '....sz..ppq.....', '....sz...pq.....', '................', '................']),
+    'baryga': ({'S': '#e6e8f0', 'c': '#a8987a', 'e': '#e8dcc0', 'k': '#2a2a36', 's': '#9aa0b0', 'z': '#5c6070'}, [
+        '................', '.....ssssss.....', '....sssssssz....', '....zzzzzzzz....', '..ssssssssssss..', '....cccccccc....',
+        '....ekSeekSc....', '...Seeecceecz...', '..SzeeecccecSs..', '..SszecccccSsz..', '..SssSzcczSssz..', '.SsssszSSzsssss.',
+        '.Sssssszzsssssz.', '.Sssssszzsssssz.', '.szzzzzzzzzzzzz.', '................']),
+    'bribe': ({'G': '#a8f0b0', 'S': '#e6e8f0', 'f': '#1f8f3a', 'g': '#39d353', 's': '#9aa0b0'}, [
+        '................', '................', '................', '..GGSSGGGGGGGGg.', '..GgSsgggffgggf.', '..GgSsggfggfggf.',
+        '..GgSsggfggfggf.', '..GgSsgggffgggf.', '..gfSsfffffffff.', '.GggSsgggggggf..', '..ffSsfffffffff.', '.GggSsgggggggf..',
+        '..ffSsfffffffff.', '................', '................', '................']),
+    'chain': ({'O': '#8a6a10', 'Y': '#fff2a8', 'o': '#c99a1e', 'y': '#ffd23f'}, [
+        '................', '.YYYy......YYYy.', '.YOOo......YOOo.', '.yooo......yooo.', '..Yo........Yo..', '.YYYy......YYYy.',
+        '.YOOo......YOOo.', '.yooo......yooo.', '..Yo........Yo..', '..YYYy....YYYy..', '..YOOoYYYYYOOo..', '..yoooYOOoyooo..',
+        '......yooo......', '.......Yo.......', '.......yo.......', '................']),
+    'drip': ({'B': '#b8dcff', 'S': '#e6e8f0', 'b': '#4aa3ff', 'n': '#2a6fc0', 'y': '#ffd23f'}, [
+        '................', '....SSSSSSSS....', '....SSS..SSS....', '...BBBBBBBBBb...', '...Bbbbbyybbn...', '...Bbbbyybbbn...',
+        '...Bbbyyyybbn...', '...Bbbbyybbbn...', '...Bbbyybbbbn...', '...bbbbbbbbbn...', '....bnnnnnnn....', '.......SS.......',
+        '.......Bb.......', '........bb......', '.........bbbS...', '................']),
+    'goldgun': ({'Y': '#fff2a8', 'o': '#c99a1e', 'w': '#a0673a', 'x': '#6b3f20', 'y': '#ffd23f'}, [
+        '................', '................', '................', '.............y..', '........y....y..', '....YYYYYYYYYo..',
+        '.wwwYyyyyowwwyy.', '.wwwwYyyyowxx...', '.wwwxyooooy.....', '.wwx..ww.YYy....', '.wx...wx..Yyy...', '.....wx...yyo...',
+        '...........yyy..', '............yo..', '................', '................']),
+    'legbat': ({'V': '#e0c8ff', 'u': '#7448b8', 'v': '#b07cff'}, [
+        '................', '..........VVVv..', '...V.....Vvvvvv.', '..VVV...VvVVvvu.', '...V...VvvVvvvu.', '.......Vvvvvvvu.',
+        '......Vvvvvvvu..', '......Vvvvvuu...', '.....Vvvuuu.....', '.....Vvu....V...', '....Vvu....VVV..', '...Vvu......V...',
+        '.VVvu...........', '.Vvvu...........', '.vuuu...........', '................']),
+    'noads': ({'R': '#ffa8a8', 'S': '#e6e8f0', 'm': '#b8323a', 'r': '#ff4a4a'}, [
+        '................', '................', '......RRRR......', '....RRrrrrrr....', '...RrrSSSSrrr...', '...RrrrSSSSrr...',
+        '..RrSrrrSSSSrm..', '..RrSSrrrSSSrm..', '..RrSSSrrrSSrm..', '..RrSSSSrrrSrm..', '...rrSSSSrrrm...', '...rrrSSSSrrm...',
+        '....rrrrrrmm....', '......mmmm......', '................', '................']),
+    'sale': ({'P': '#ffb3de', 'p': '#ff4fb8', 'q': '#b8307f'}, [
+        '................', '..PPPp.......Pp.', '.Ppqqpp.....Ppq.', '.Pq..Pq....Ppq..', '.Pq..Pq...Ppq...', '.ppPPpq..Ppq....',
+        '..pqqq..Ppq.....', '.......Ppq......', '......Ppq.......', '.....Ppq..PPPp..', '....Ppq..Ppqqpp.', '...Ppq...Pq..Pq.',
+        '..Ppq....Pq..Pq.', '.Ppq.....ppPPpq.', '.pq.......pqqq..', '................']),
+    'shield': ({'B': '#b8dcff', 'S': '#e6e8f0', 'b': '#4aa3ff', 'm': '#b8323a', 'n': '#2a6fc0', 'r': '#ff4a4a'}, [
+        '................', '.......rr.......', '......rrrr......', '.....rrrrrr.....', '....rrrrrrrr....', '..rrmmmmmmmmrr..',
+        '...BBBBBBBBBb...', '...Bbbbbbbbbn...', '...BSSSSSSSSn...', '...bSSSSSSSSn...', '....Bbbbbbbn....', '....bbbbbbbn....',
+        '.....bbbbbn.....', '......bbbn......', '.......bn.......', '................']),
 }
 
 
@@ -165,7 +342,7 @@ def main():
     sheet = Image.open(KENNEY).convert('RGBA')
     atlas = Image.new('RGBA', (16 * len(keys), 16), (0, 0, 0, 0))
     for i, k in enumerate(keys):
-        tile = kenney(sheet, *KENNEY_TILES[k]) if k in KENNEY_TILES else drawn(*DRAWN[k])
+        tile = drawn(*DRAWN[k]) if k in DRAWN else kenney(sheet, *KENNEY_TILES[k])
         atlas.paste(tile, (i * 16, 0))
     atlas.save(OUT, optimize=True)
     print(len(keys), 'icons', os.path.getsize(OUT), 'bytes')

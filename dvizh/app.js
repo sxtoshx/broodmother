@@ -1,7 +1,7 @@
 const V = new URL(import.meta.url).searchParams.get('v') || 'dev';
 const R = await import(`./rules.js?v=${V}`);
 
-const ICONS = 'gold,heart,aegis,cheese,gun,cross,pharmacy,bus,car,skull,apple,statue,bed,book,passport,scroll,chest,flag,spider,seven,crown,trophy,hourglass,target,gear,cards,strip,bottle,star,sun,rain,storm,snow,fog,moon,radio,tire,race,mvd,pin,sunset,barrier,license,meteor,bolt,shawarma,gres,ozon,wb,amber,kb,uschool,votes,chain,drip,shield,goldgun,bribe,lootbox,noads,xtwo,sale,card,kidney,sock,legbat,ad'.split(',');
+const ICONS = 'gold,heart,aegis,cheese,gun,cross,pharmacy,bus,car,skull,apple,statue,bed,book,passport,scroll,chest,flag,spider,seven,crown,trophy,hourglass,target,gear,cards,strip,bottle,star,sun,rain,storm,snow,fog,moon,radio,tire,race,mvd,pin,sunset,barrier,license,meteor,bolt,shawarma,gres,ozon,wb,amber,kb,uschool,votes,chain,drip,shield,goldgun,bribe,lootbox,noads,xtwo,sale,card,kidney,sock,legbat,ad,spina,spinb,spinc,spind,twinka,twinkb,twinkc,flasha,flashb,glinta,glintb,glintc,opena,openb,openc,baryga'.split(',');
 const ICONS_URL = `../img/gta-icons.png?v=${V}`;
 const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? `http://${location.hostname}:8787/api/dvizh` : 'https://broodmother.nouten.ru/api/dvizh';
 const TOKEN_KEY = 'dvizhToken';
@@ -18,7 +18,7 @@ const saveLocal = () => localStorage.setItem(LOCAL_KEY, JSON.stringify(local));
 
 const S = { st: null, at: 0, tab: 'district', players: null, top: null, topTab: 'week', shopTab: 'baryga', badges: {}, busy: false };
 const press = { el: null, pending: false };
-const PRESSABLE = '.btn, .task, .tab, .seg button, .odin, .coach button, .sw-btn';
+const PRESSABLE = '.btn, .task, .tab, .seg button, .coach button, .sw-btn';
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => (Math.round(n) || 0).toLocaleString('ru-RU');
@@ -41,6 +41,7 @@ const goldAmt = (n, sign) => amt('gold', n, sign);
 const amounts = (gold, auth, sign) => [gold && amt('gold', Math.abs(gold), sign), auth && amt('star', Math.abs(auth), sign)].filter(Boolean).join(' ') || 'ничего';
 const authAmt = (n, sign) => amt('star', n, sign);
 const energyAmt = (n, sign) => amt('bolt', n, sign);
+const costTag = (n) => `<span class="cost-tag">${icon('bolt')}${n}</span>`;
 const votesAmt = (n, sign) => amt('votes', n, sign);
 const hms = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((v) => String(v).padStart(2, '0')).join(':'); };
 const nameHtml = (name, b = S.badges[name]) => `<span class="nm${b?.vip ? ' vip' : ''}">${b?.vip ? icon('crown') : ''}${esc(name)}</span>${b?.title ? ` <span class="ttl">${esc(b.title)}</span>` : ''}`;
@@ -53,6 +54,16 @@ const span = (ms) => {
 const stamp = (t) => new Date(t).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Yekaterinburg' });
 document.documentElement.style.setProperty('--icons', `${ICONS.length * 100}%`);
 document.documentElement.style.setProperty('--icons-img', `url(${ICONS_URL})`);
+const FRAMES = { gold: ['spina', 4, 280], star: ['twinka', 3, 240], bolt: ['flasha', 2, 160], votes: ['glinta', 3, 240], lootbox: ['opena', 2, 300] };
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function flick(el, key, fill = 'none') {
+  const [first, frames, ms] = FRAMES[key];
+  const i = ICONS.indexOf(first);
+  if (!el || i < 0 || reduceMotion()) return null;
+  const at = (k) => `${(k / (ICONS.length - 1)) * 100}% 0`;
+  el.getAnimations().forEach((a) => a.cancel());
+  return el.animate([{ backgroundPosition: at(i) }, { backgroundPosition: at(i + frames) }], { duration: ms, easing: `steps(${frames})`, fill });
+}
 
 const serverNow = () => S.st.now + (Date.now() - S.at);
 const energy = () => R.energyNow(S.st.me.energy, S.st.now, S.st.me.cap, serverNow());
@@ -89,6 +100,7 @@ function forget() {
   token = null;
   localStorage.removeItem(TOKEN_KEY);
   S.st = null;
+  S.seen = null;
   render();
 }
 
@@ -226,8 +238,7 @@ function render() {
   if (!$('#view')) {
     app.innerHTML = `<header class="top"><div class="top-row"><span class="who"><span id="t-name"></span> <span class="lvl" id="t-lvl"></span></span>
       <span class="chip" title="Голда">${icon('gold')}<span id="t-gold"></span></span>
-      <span class="chip" title="Авторитет за неделю">${icon('star')}<span id="t-week"></span></span>
-      <button class="odin" data-act="cover" aria-label="Спрятать игру">1С</button></div>
+      <span class="chip" title="Авторитет за неделю">${icon('star')}<span id="t-week"></span></span></div>
       <div class="stats"><div class="energy" role="img" id="t-energy"><i id="t-fill"></i><span>${icon('bolt')}<span id="t-e"></span><small id="t-next"></small></span></div>
       <button class="chip votes" id="t-votes-chip" data-act="donat" aria-label="Голоса — пополнить">${icon('votes')}<span id="t-votes"></span><b>+</b></button></div></header>
       <main id="view"></main>
@@ -254,6 +265,13 @@ function renderTop() {
   $('#t-e').textContent = `${Math.floor(e)}/${me.cap}`;
   $('#t-next').textContent = e >= me.cap ? 'полная' : `+1 через ${mmss((1 - (e % 1)) * R.ENERGY_MS)}`;
   $('#t-energy').setAttribute('aria-label', `Энергия ${Math.floor(e)} из ${me.cap}`);
+  if (S.seen) {
+    if (me.gold > S.seen.gold) flick($('#t-gold').previousElementSibling, 'gold');
+    if (me.week > S.seen.week) flick($('#t-week').previousElementSibling, 'star');
+    if (me.votes > S.seen.votes) flick($('#t-votes-chip .gi'), 'votes');
+    if (e - S.seen.energy > 1.5) flick($('#t-energy .gi'), 'bolt');
+  }
+  S.seen = { gold: me.gold, week: me.week, votes: me.votes, energy: e };
 }
 
 function renderTabs() {
@@ -359,8 +377,8 @@ const VIEWS = {
       if (mastered < d.tasks.length) out.push(`<p class="muted">Освоишь все движухи по ${d.reps} раз — получишь ${goldAmt(d.gold, '+')} и ${authAmt(d.auth, '+')}.</p>`);
       for (const t of d.tasks) {
         const n = Math.min(me.mastery[t.id] || 0, d.reps);
-        out.push(`<button class="task" data-act="task" data-id="${t.id}">${icon(t.icon)}<span class="grow"><span class="title">${t.name}</span><br>
-          <span class="muted"><span class="amt">+${t.gold[0]}–${t.gold[1]}${icon('gold')}</span> ${authAmt(t.auth, '+')} ${n >= d.reps ? '<span class="done-mark">· освоено</span>' : `· ${n}/${d.reps}`}</span>
+        out.push(`<button class="task" data-act="task" data-id="${t.id}"><span class="t-ico">${icon(t.icon)}</span><span class="t-body"><span class="title">${t.name}</span>
+          <span class="t-meta"><span class="amt">+${t.gold[0]}–${t.gold[1]}${icon('gold')}</span>${authAmt(t.auth, '+')}${n >= d.reps ? '<span class="done-mark">освоено</span>' : `<span>${n}/${d.reps}</span>`}</span>
           <span class="bar"><i style="width:${(n / d.reps) * 100}%"></i></span></span><span class="cost">${icon('bolt')}${t.energy}</span></button>`);
       }
     });
@@ -376,7 +394,7 @@ const VIEWS = {
       <div class="stack">${st.daily
         ? `<div class="muted">Махач дня: ${fmt(st.daily.skill)} очков. Завтра новый</div>`
         : '<button class="btn wide gold" data-act="daily">Махач дня · одна попытка</button>'}
-      ${boss.killed ? '' : `<button class="btn wide ghost" data-act="boss">Добить босса · ${icon('bolt')}${R.COST.boss}</button>`}</div></div>`);
+      ${boss.killed ? '' : `<button class="btn wide ghost" data-act="boss">Добить босса ${costTag(R.COST.boss)}</button>`}</div></div>`);
     if (st.revenge.length) {
       out.push('<h2>Месть<small>бесплатно, добыча ×1.5</small></h2>');
       for (const r of st.revenge) {
@@ -400,10 +418,10 @@ const VIEWS = {
           : p.protectedFor > 0
           ? `<span class="status" data-until="${Date.now() + p.protectedFor}" data-prefix="Отлёживается в ЦРБ ещё ">Отлёживается в ЦРБ ещё ${mmss(p.protectedFor)}</span>`
           : p.raidedToday ? '<span class="status">Уже нагнул сегодня — завтра снова</span>'
-          : `<button class="btn small" data-act="raid" data-id="${p.id}">Наехать · ${energyAmt(R.COST.raid)}</button>`;
+          : `<button class="btn small" data-act="raid" data-id="${p.id}">Наехать ${costTag(R.COST.raid)}</button>`;
         const spit = p.spat ? '<span class="status">Плюнул сегодня</span>' : p.spitFull ? '<span class="status">Тарелка полна</span>'
-          : `<button class="btn small ghost" data-act="spit" data-id="${p.id}">Плюнуть · ${energyAmt(R.SPIT.cost)}</button>`;
-        out.push(`<div class="card foe"><div class="row"><div class="grow"><span class="title">${nameHtml(p.name)}</span> <span class="lvl">ур.${p.level}</span></div><span class="odds odds-${odds}">${ODDS[odds]}</span></div>
+          : `<button class="btn small ghost" data-act="spit" data-id="${p.id}">Плюнуть ${costTag(R.SPIT.cost)}</button>`;
+        out.push(`<div class="card foe"><div class="foe-head"><span class="title">${nameHtml(p.name)}</span><span class="lvl">ур.${p.level}</span><span class="odds odds-${odds}">${ODDS[odds]}</span></div>
           <dl class="kv"><dt>Нужно урона</dt><dd>${fmt(p.hp)} <span class="muted">· ты обычно ~${fmt(usual)}</span></dd><dt>На кону</dt><dd>${stake.gold || stake.auth ? `${goldAmt(stake.gold)} ${authAmt(stake.auth)}` : '<span class="muted">пусто — брать нечего</span>'}</dd></dl>
           <div class="foe-acts">${raid}${spit}</div></div>`);
       }
@@ -419,7 +437,7 @@ const VIEWS = {
     if (S.shopTab === 'donat') return seg + donatView();
     const st = S.st, me = st.me, out = [seg];
     out.push(`<h2>Энергетик<small>сегодня ${st.drinks}/${R.DRINK.perDay}</small></h2>
-      <div class="card row">${icon(R.DRINK.icon)}<div class="grow"><div class="title">${R.DRINK.name}</div><div class="muted">${energyAmt(R.DRINK.energy, '+')} · ${R.DRINK.note}</div></div>
+      <div class="card row"><span class="d-ico">${icon(R.DRINK.icon)}</span><div class="grow"><div class="title">${R.DRINK.name}</div><div class="muted">${energyAmt(R.DRINK.energy, '+')} · ${R.DRINK.note}</div></div>
       <button class="btn small" data-act="buy" data-id="${R.DRINK.id}" ${st.drinks >= R.DRINK.perDay ? 'disabled' : ''}>${goldAmt(R.DRINK.price)}</button></div>`);
     out.push(`<h2>Шмот и стволы<small>атака ${me.atk} · защита ${me.def}</small></h2>`);
     for (const it of R.ITEMS) {
@@ -428,15 +446,15 @@ const VIEWS = {
       const action = owned ? '<span class="done-mark">есть</span>'
         : me.level < it.level ? `<span class="muted">ур.${it.level}</span>`
         : `<button class="btn small${me.gold >= it.price ? '' : ' ghost'}" data-act="buy" data-id="${it.id}">${goldAmt(it.price)}</button>`;
-      out.push(`<div class="card row${owned ? '' : me.level < it.level ? ' lock' : ''}">${icon(it.icon)}<div class="grow"><div class="title">${it.name}</div><div class="muted">${stat} · ${it.note}</div></div>${action}</div>`);
+      out.push(`<div class="card row${owned ? '' : me.level < it.level ? ' lock' : ''}"><span class="d-ico">${icon(it.icon)}</span><div class="grow"><div class="title">${it.name}</div><div class="muted">${stat} · ${it.note}</div></div>${action}</div>`);
     }
     return out.join('');
   },
 
   games() {
     const st = S.st, plays = st.plays || {}, out = [];
-    const head = (id, desc) => `<div class="row"><span class="big-ico">${icon(R.GAMES[id]?.icon || 'seven')}</span><div class="grow"><div class="title">${id === 'slots' ? 'Казино «Крипта»' : R.GAMES[id].name}</div><div class="muted">${desc}</div></div></div>`;
-    const foot = (id, limit) => `<div class="row g-foot"><span class="muted grow">сыграно сегодня ${plays[id] || 0} из ${limit}</span><button class="btn small ghost" data-act="howto" data-id="${id}">Как играть</button></div>`;
+    const head = (id, desc) => `<div class="row"><span class="d-ico">${icon(R.GAMES[id]?.icon || 'seven')}</span><div class="grow"><div class="title">${id === 'slots' ? 'Казино «Крипта»' : R.GAMES[id].name}</div><div class="muted">${desc}</div></div></div>`;
+    const foot = (id, limit) => `<div class="row g-foot"><span class="muted grow">сегодня ${plays[id] || 0}/${limit}</span><button class="btn small ghost" data-act="howto" data-id="${id}">Как играть</button></div>`;
     const unit = { shawarma: (n) => `${n} ${plural(n, 'заказ', 'заказа', 'заказов')}`, light: (n) => `${n} мс` };
     const records = (id) => {
       const rec = st.records?.[id];
@@ -448,11 +466,11 @@ const VIEWS = {
     const done = (id, limit) => (plays[id] || 0) >= limit;
     out.push('<h2>Мини-игры<small>новые попытки в полночь</small></h2>');
     out.push(`<div class="card" data-game="shells">${head('shells', `Следи за шариком. Угадал — ставка ${icon('gold')} ×2`)}${st.donat.bribe > 0 ? `<p class="g-rec">${icon('bribe')} Напёрсточник подкуплен: подмигнёт в следующей игре ×${st.donat.bribe}</p>` : ''}
-      <div class="g-levels">${done('shells', R.GAMES.shells.perDay) ? '<span class="muted">на сегодня всё</span>' : R.SHELLS.levels.map((l, i) => `<button class="btn small" data-act="game" data-id="shells" data-level="${i}">Ставка ${goldAmt(l.bet)}</button>`).join('')}</div>
+      <div class="g-levels">${done('shells', R.GAMES.shells.perDay) ? '<span class="muted">на сегодня всё</span>' : R.SHELLS.levels.map((l, i) => `<button class="btn small" data-act="game" data-id="shells" data-level="${i}">${goldAmt(l.bet)}</button>`).join('')}</div>
       ${foot('shells', R.GAMES.shells.perDay)}</div>`);
     for (const [id, desc] of [['shawarma', 'Запомни заказ и собери шаурму. Каждый раунд длиннее'], ['light', 'Жми на зелёный быстрее всех. Фальстарт — мимо']]) {
       out.push(`<div class="card" data-game="${id}">${head(id, desc)}
-        <div class="g-levels">${done(id, R.GAMES[id].perDay) ? '<span class="muted">на сегодня всё</span>' : `<button class="btn small" data-act="game" data-id="${id}">Играть · ${energyAmt(R.GAMES[id].cost)}</button>`}</div>
+        <div class="g-levels">${done(id, R.GAMES[id].perDay) ? '<span class="muted">на сегодня всё</span>' : `<button class="btn small" data-act="game" data-id="${id}">Играть ${costTag(R.GAMES[id].cost)}</button>`}</div>
         ${records(id)}${foot(id, R.GAMES[id].perDay)}</div>`);
     }
     out.push(`<div class="card" data-game="slots">${head('slots', 'Однорукий бандит. Три семёрки — ×' + R.SLOTS.jackpot)}
@@ -516,7 +534,8 @@ const VIEWS = {
       <div class="card stack">
         <button class="btn wide ghost" data-act="sound">Звук: ${local.sound ? 'вкл' : 'выкл'}</button>
         <button class="btn wide ghost" data-act="reset-guide">Показать подсказки заново</button>
-        <div class="muted">Кнопка «1С» наверху мгновенно прячет игру за приказом. Тапни по приказу, чтобы вернуться.</div>
+        <button class="btn wide ghost" data-act="cover">Спрятать игру за приказом</button>
+        <div class="muted">Тапни по приказу, чтобы вернуться. На компе — клавиша Esc.</div>
       </div>
       <h2>Что было</h2>${feed ? `<ul class="feed">${feed}</ul>` : '<p class="muted">Пока тихо.</p>'}`;
   },
@@ -901,7 +920,8 @@ async function chestReveal(drop) {
   m.innerHTML = `<div class="sheet"><div class="drop-big shake">${icon('lootbox')}</div><p class="title center">Открываем сундук…</p></div>`;
   document.body.append(m);
   sfx('chest');
-  await sleep(matchMedia('(prefers-reduced-motion: reduce)').matches ? 200 : 900);
+  await sleep(reduceMotion() ? 200 : 900);
+  await flick(m.querySelector('.gi'), 'lootbox', 'forwards')?.finished.catch(() => {});
   m.remove();
   const legend = drop.id === 'legbat' && !drop.dup;
   if (legend) sfx('legend');
@@ -1144,9 +1164,11 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('#fight')) cover(!$('#cover'));
 });
 
+let ticks = 0;
 setInterval(() => {
   if (!S.st || document.hidden) return;
   renderTop();
+  if (++ticks % 9 === 0 && !S.st.donat.pays.mama) flick($('#t-votes-chip .gi'), 'votes');
   document.querySelectorAll('[data-until]').forEach((el) => {
     const left = Number(el.dataset.until) - Date.now();
     const f = el.dataset.format;

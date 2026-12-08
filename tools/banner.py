@@ -1,10 +1,11 @@
 import os
+import re
 import sys
 
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from icons import KENNEY, KENNEY_TILES, ROOT, hexrgb, kenney
+from icons import KENNEY, OUT as ATLAS, ROOT, hexrgb, kenney
 
 OUT = os.path.join(ROOT, 'img', 'donat-banner.png')
 W, H = 128, 56
@@ -37,8 +38,27 @@ def text(img, word, x, y, scale, color):
                     fill(img, x + (k * 6 + gx) * scale, y + gy * scale, x + (k * 6 + gx + 1) * scale, y + (gy + 1) * scale, color)
 
 
+def atlas_tiles():
+    keys = re.search(r"const ICONS = '([a-z,]+)'\.split", open(os.path.join(ROOT, 'js', 'gta.js'), encoding='utf-8').read()).group(1).split(',')
+    atlas = Image.open(ATLAS).convert('RGBA')
+    return {k: atlas.crop((i * 16, 0, i * 16 + 16, 16)) for i, k in enumerate(keys)}
+
+
+def outlined(tile):
+    alpha = tile.split()[3]
+    out = Image.new('RGBA', tile.size, (0, 0, 0, 0))
+    black = Image.new('RGBA', tile.size, (0, 0, 0, 255))
+    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        shifted = Image.new('L', tile.size, 0)
+        shifted.paste(alpha, (dx, dy))
+        out.paste(black, (0, 0), shifted)
+    out.alpha_composite(tile)
+    return out
+
+
 def main():
     sheet = Image.open(KENNEY).convert('RGBA')
+    tiles = atlas_tiles()
     img = Image.new('RGBA', (W, H), hexrgb(WALL))
     for y in range(13, 46, 6):
         fill(img, 0, y, W, y + 1, BRICK)
@@ -53,14 +73,14 @@ def main():
     fill(img, 0, 46, W, 48, WOOD_TOP)
     for x in range(12, W, 20):
         fill(img, x, 49, x + 1, 56, PLANK)
-    keeper = kenney(sheet, *SHOPKEEPER).resize((32, 32), Image.NEAREST)
+    keeper = outlined(tiles['baryga'] if 'baryga' in tiles else kenney(sheet, *SHOPKEEPER)).resize((32, 32), Image.NEAREST)
     img.alpha_composite(keeper, (4, 14))
     word_w = (5 * 6 - 1) * 2
     sx = 40 + (W - 40 - word_w) // 2
     text(img, 'ДОНАТ', sx + 2, 17, 2, SHADOW)
     text(img, 'ДОНАТ', sx, 15, 2, GOLD)
     for k, key in enumerate(GOODS):
-        img.alpha_composite(kenney(sheet, *KENNEY_TILES[key]), (44 + k * 16, 31))
+        img.alpha_composite(outlined(tiles[key]), (44 + k * 16, 31))
     img.save(OUT, optimize=True)
     print(OUT, img.size, os.path.getsize(OUT), 'bytes')
 

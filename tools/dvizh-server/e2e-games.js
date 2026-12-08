@@ -118,7 +118,7 @@ async (page) => {
     out.slots = { spins, sub: await a.$eval('#sl-sub', (e) => e.textContent) };
     await a.tap('[data-close]');
     await a.waitForSelector('#game', { state: 'detached' });
-    out.gamesView = await a.$eval("#view", (e) => e.innerText.match(/сыграно сегодня \d+ из \d+/g));
+    out.gamesView = await a.$eval("#view", (e) => e.innerText.match(/сегодня \d+\/\d+/g));
 
     await join(b, `Плевака${stamp}`);
     await b.tap('[data-tab="fight"]');
@@ -154,6 +154,7 @@ async (page) => {
     out.shawarma?.score !== 2 && 'shawarma scores rounds until the mistake',
     !(out.light?.falseStarts >= 1 && out.light?.times?.length === 5) && 'light counts the false start',
     !out.slots?.spins.every((s) => s.shownCount === 3) && 'slots show three reels',
+    !out.gamesView?.length && 'games screen shows plays left today',
     out.spit?.drained !== 5 && 'spit drains 5 energy',
     !out.feed?.includes('плюнул тебе в тарелку') && 'victim feed shows the spit',
     !out.chronicle?.some((l) => l.includes('плюнул в тарелку')) && 'chronicle shows the spit',

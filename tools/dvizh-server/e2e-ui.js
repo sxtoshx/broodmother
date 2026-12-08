@@ -70,10 +70,10 @@ async (page) => {
     await p.waitForTimeout(250);
     out.taskCancelled = await task.evaluate((el) => ({ cls: el.classList.contains('is-pressed'), transform: getComputedStyle(el).transform }));
 
-    const odin = await p.$('[data-act="cover"]');
-    const before = await odin.evaluate((el) => el === document.querySelector('[data-act="cover"]'));
+    const chip = await p.$('#t-votes-chip');
+    const before = await chip.evaluate((el) => el === document.querySelector('#t-votes-chip'));
     await p.waitForTimeout(1200);
-    out.headerStable = before && (await odin.evaluate((el) => el.isConnected));
+    out.headerStable = before && (await chip.evaluate((el) => el.isConnected));
   } finally {
     await ctx.close();
   }
