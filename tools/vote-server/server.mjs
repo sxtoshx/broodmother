@@ -1,3 +1,4 @@
+import '../fileenv.mjs';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { createHmac, timingSafeEqual } from 'node:crypto';
