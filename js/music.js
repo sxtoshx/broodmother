@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  var TRACKS = [
+  var BUILTIN_TRACKS = [
     { src: 'music/01.mp3', title: '🙏  .  .  .' },
     { src: 'music/02.mp3', title: 'БЕГИИИИ АХАХАХ +madk1d' },
     { src: 'music/03.mp3', title: 'О бруде' },
@@ -18,6 +18,7 @@
     { src: 'music/09.mp3', title: 'madk1d, тёмный принц - люблю' }
   ];
 
+  var TRACKS = BUILTIN_TRACKS.slice();
   var S = { site: 0, last: .5, mode: 'site', radio: false, gvol: .6, started: false, idx: -1, bag: [], errors: 0, lastV: 0 };
   var audio, ctx, gain, analyser, bins, srcNode;
 
@@ -59,12 +60,13 @@
   function setup() {
     if (audio) return;
     audio = new Audio();
+    audio.crossOrigin = 'anonymous';
     audio.preload = 'auto';
     audio.addEventListener('ended', function () { next(); });
     audio.addEventListener('error', function () {
       console.error('[music] не загрузился трек', audio.src, 'код', audio.error && audio.error.code);
       if (++S.errors > TRACKS.length) {
-        if (S.errors === TRACKS.length + 1) showToast('\u26A0 Музыка не загрузилась', 'Файлы в папке music/ не найдены или не открываются. Проверь, что папка залита на GitHub.', 7000);
+        if (S.errors === TRACKS.length + 1) showToast('\u26A0 Музыка не загрузилась', 'Не удалось воспроизвести треки. Попробуй обновить страницу.', 7000);
         return;
       }
       next(true);
@@ -86,18 +88,35 @@
     } catch (e) { ctx = gain = analyser = null; }
   }
 
-  function next(silent) {
-    S.idx = pickNext();
+  function playIndex(index, silent) {
+    S.idx = index;
     audio.src = TRACKS[S.idx].src;
     var p = audio.play();
     if (p && p.catch) p.catch(function () {});
     if (!silent) announce(TRACKS[S.idx].title);
+  }
+  function next(silent) { playIndex(pickNext(), silent); }
+
+  function setUploadedTracks(uploaded) {
+    var fresh = BUILTIN_TRACKS.concat(uploaded);
+    if (fresh.length === TRACKS.length && fresh.every(function (t, i) { return t.src === TRACKS[i].src && t.title === TRACKS[i].title; })) return;
+    var current = TRACKS[S.idx];
+    TRACKS = fresh;
+    S.bag = [];
+    S.idx = current ? TRACKS.findIndex(function (t) { return t.src === current.src; }) : -1;
+    if (current && S.idx < 0 && audio) {
+      if (eff() > 0) next();
+      else {
+        audio.pause(); audio.removeAttribute('src'); audio.load(); S.started = false;
+      }
+    }
   }
 
   function apply() {
     var v = eff(), was = S.lastV;
     S.lastV = v;
     if (v > 0 && !S.started && shouldPlay()) {
+      if (window.BroodTracks) window.BroodTracks.refresh();
       setup();
       S.started = true;
       if (ctx && ctx.state === 'suspended') ctx.resume().catch(function () {});
@@ -255,6 +274,20 @@
       else S.mode = 'site';
       if (S.mode === 'game') clearFx();
       apply();
+    },
+    setUploadedTracks: setUploadedTracks,
+    get tracks() { return TRACKS.map(function (t) { return { src: t.src, title: t.title, uploaded: !!t.uploaded }; }); },
+    playTrack: function (src) {
+      var index = TRACKS.findIndex(function (t) { return t.src === src; });
+      if (index < 0 || S.mode !== 'site') return false;
+      setup();
+      if (ctx && ctx.state === 'suspended') ctx.resume().catch(function () {});
+      if (!S.site) S.site = S.last || .5;
+      S.started = true; S.errors = 0;
+      S.bag = S.bag.filter(function (i) { return i !== index; });
+      playIndex(index);
+      apply();
+      return true;
     },
     get volume() { return eff(); }
   };

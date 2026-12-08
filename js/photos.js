@@ -17,6 +17,7 @@
       wrap = $('loginWrap'), form = $('loginForm'), errEl = $('loginErr'), lb = $('lightbox'),
       lbImg = lb.querySelector('img');
   var sb = null, role = null, photos = [], started = false, lastFocus = null, reloadTimer = 0;
+  var clientPromise = null, sessionRevision = 0;
 
   function uid() {
     return window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
@@ -37,6 +38,25 @@
     gallery.appendChild(p);
   }
 
+  function connect() {
+    if (!clientPromise) {
+      clientPromise = loadSdk().then(function () {
+        sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        sb.auth.onAuthStateChange(function (_e, session) { setTimeout(function () { applySession(session); }, 0); });
+        return sb;
+      }).catch(function (error) { clientPromise = null; throw error; });
+    }
+    return clientPromise;
+  }
+  window.BroodMedia = {
+    connect: connect,
+    openLogin: function () { openLogin(); },
+    logout: function () { if (sb) sb.auth.signOut(); },
+    get role() { return role; },
+    url: SUPABASE_URL,
+    publishableKey: SUPABASE_KEY
+  };
+
   /* ---------- запуск при первом открытии раздела ---------- */
   async function start() {
     if (started) return;
@@ -47,10 +67,8 @@
       return;
     }
     note('Загружаю фото…');
-    try { await loadSdk(); }
+    try { await connect(); }
     catch (e) { started = false; note('Не удалось загрузить библиотеку. Проверьте соединение и откройте раздел заново.'); return; }
-    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-    sb.auth.onAuthStateChange(function (_e, session) { setTimeout(function () { applySession(session); }, 0); });
     await load();
     sb.channel('photos-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'photos' }, function () {
@@ -60,19 +78,22 @@
 
   /* ---------- сессия и роли ---------- */
   async function applySession(session) {
+    var revision = ++sessionRevision;
     role = null;
     if (session) {
       var r = await sb.from('admins').select('role').eq('user_id', session.user.id).maybeSingle();
-      role = r.data && ROLE_NAME[r.data.role] ? r.data.role : null;
+      if (revision !== sessionRevision) return;
+      role = !r.error && r.data && Object.hasOwn(ROLE_NAME, r.data.role) ? r.data.role : null;
       if (!role) {
-        errEl.textContent = 'У этого аккаунта нет прав админа.';
+        errEl.textContent = r.error ? 'Не удалось проверить права админа.' : 'У этого аккаунта нет прав админа.';
         await sb.auth.signOut();
         return;
       }
       if (!wrap.hidden) closeLogin();
     }
     renderWho();
-    render();
+    if (started) render();
+    dispatchEvent(new CustomEvent('brood:media-role'));
   }
   function renderWho() {
     var on = !!role;
@@ -194,12 +215,15 @@
     e.preventDefault();
     var name = $('loginName').value.trim().toLowerCase(), pass = $('loginPass').value;
     if (!name || !pass) { errEl.textContent = 'Введите логин и пароль.'; return; }
-    if (!sb) { errEl.textContent = 'Сервер фото недоступен. Закройте окно и откройте раздел заново.'; return; }
     var btn = form.querySelector('[type=submit]');
     btn.disabled = true; errEl.textContent = '';
-    var r = await sb.auth.signInWithPassword({ email: name.indexOf('@') > -1 ? name : name + '@' + LOGIN_DOMAIN, password: pass });
-    btn.disabled = false;
-    if (r.error) errEl.textContent = /invalid/i.test(r.error.message) ? 'Неверный логин или пароль.' : 'Не удалось войти: ' + r.error.message;
+    try {
+      await connect();
+      var r = await sb.auth.signInWithPassword({ email: name.indexOf('@') > -1 ? name : name + '@' + LOGIN_DOMAIN, password: pass });
+      if (r.error) errEl.textContent = /invalid/i.test(r.error.message) ? 'Неверный логин или пароль.' : 'Не удалось войти. Попробуйте ещё раз.';
+    } catch (e) {
+      errEl.textContent = 'Не удалось подключиться к серверу. Попробуйте ещё раз.';
+    } finally { btn.disabled = false; }
   });
 
   /* ---------- просмотр ---------- */
