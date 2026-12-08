@@ -263,9 +263,10 @@ html.serious .btn{display:inline;padding:0;border:0;border-radius:0;background:n
 html.serious .menu{max-width:none;padding:6px 56px 0}
 html.serious .menu-grid{display:block}
 html.serious .menu-btn{display:block;width:100%;margin:0;padding:6px 0;border:0;border-radius:0;background:none;box-shadow:none;color:#111;text-align:left;transform:none}
-html.serious .menu-btn:hover,html.serious .menu-btn:focus-visible{text-decoration:underline;box-shadow:none;transform:none}
+html.serious .menu-btn:not(.menu-vote):hover,html.serious .menu-btn:focus-visible{text-decoration:underline;box-shadow:none;transform:none}
 html.serious .menu-btn span{display:inline}
 html.serious .menu-btn b{display:inline;font-size:1rem;font-weight:400;text-decoration:underline}
+html.serious .menu-vote b{text-decoration:none}
 html.serious .menu-btn b::before{counter-increment:pt;content:counter(pt) ".\00a0";display:inline-block;text-decoration:none}
 html.serious .menu-btn small{display:inline;margin:0;color:#4a4a4a;font-size:1rem}
 html.serious .menu-btn small::before{content:" (";color:#4a4a4a}
@@ -314,7 +315,10 @@ html.serious .notice a{padding:0;border:0;border-radius:0;background:none;color:
 .menu-btn img{width:72px;height:72px;flex:none;object-fit:cover;border-radius:10px;border:2px solid rgba(241,227,200,.3)}
 .menu-btn b{display:block;font:700 1.7rem Georgia,serif}
 .menu-btn small{display:block;margin-top:4px;color:var(--muted);font-size:.9rem;line-height:1.35}
-.menu-btn:hover,.menu-btn:focus-visible{border-color:var(--ember2);transform:translateY(-3px);box-shadow:0 6px 20px rgba(226,116,43,.35)}
+.menu-btn:not(.menu-vote):hover,.menu-btn:focus-visible{border-color:var(--ember2);transform:translateY(-3px);box-shadow:0 6px 20px rgba(226,116,43,.35)}
+.menu-btn.menu-vote{cursor:default}
+#renameCountdown{font-variant-numeric:tabular-nums}
+#renameCountdown:empty{display:none}
 .menu-btn:focus-visible{outline:3px solid var(--ember2);outline-offset:3px}
 .menu-btn[aria-expanded=true]{border-color:rgba(255,196,77,.6);box-shadow:0 0 30px rgba(255,150,40,.15)}
 .view{position:relative;z-index:1;max-width:980px;margin:0 auto;padding:40px 20px;color:var(--bone)}
@@ -385,7 +389,10 @@ html.serious .notice a{padding:0;border:0;border-radius:0;background:none;color:
 
 <section class="menu" id="menu" aria-label="Разделы сайта">
   <div class="menu-grid">
-    <button type="button" class="menu-btn menu-vote" data-view="voteView" aria-controls="voteView" aria-expanded="false"><img src="img/ubil_troih.webp" alt=""><span><b>Новое название репа</b><small>Бои один на один до победителя, голосуют все</small></span></button>
+    <div class="menu-btn menu-vote">
+      <img src="img/ubil_troih.webp" alt="">
+      <span><b>Выбираем новое название <time id="renameDate" datetime="2027-01-02T00:00:00+05:00">2 января</time></b><small id="renameCountdown" role="timer" aria-label="До выбора нового названия"></small></span>
+    </div>
     <a class="menu-btn menu-dvizh" href="dvizh/"><img src="img/item_brick.webp" alt=""><span><b>ДВИЖ</b><small>Игра на каждый день: движухи, махачи с кентами, босс недели. Кто смотрящий?</small></span></a>
     <button type="button" class="menu-btn" data-view="heroesView" aria-controls="heroesView" aria-expanded="false"><img src="img/beastmaster.webp" alt=""><span><b>Герои</b><small>Способности и изменения патчей</small></span></button>
     <button type="button" class="menu-btn" data-view="photosView" aria-controls="photosView" aria-expanded="false"><img src="avatar.webp" alt=""><span><b>Фото</b><small>Галерея, которую пополняют админы</small></span></button>
@@ -2557,7 +2564,7 @@ html.serious .notice a{padding:0;border:0;border-radius:0;background:none;color:
 </div>
 <script>
 (function(){
-  [].forEach.call(document.querySelectorAll('.menu-btn,#photosView .ui-btn,#loginForm .ui-btn'),window.loudBtn);
+  [].forEach.call(document.querySelectorAll('.menu-btn:not(.menu-vote),#photosView .ui-btn,#loginForm .ui-btn'),window.loudBtn);
   var btns=[].slice.call(document.querySelectorAll('.menu-btn[data-view]')),menu=document.getElementById('menu');
   btns.forEach(function(b){
     b.addEventListener('click',function(){
@@ -2588,6 +2595,23 @@ html.serious .notice a{padding:0;border:0;border-radius:0;background:none;color:
     if(!document.getElementById('voteView').hidden)location.hash='vote';
     location.reload();
   });
+})();
+</script>
+<script>
+(function(){
+  var target=Date.parse(document.getElementById('renameDate').dateTime);
+  var output=document.getElementById('renameCountdown'), interval;
+  function tick(){
+    var left=Math.ceil((target-Date.now())/1000);
+    if(left<=0){
+      output.textContent='Время выбирать новое название!';
+      clearInterval(interval);
+      return false;
+    }
+    output.textContent=Math.floor(left/86400)+' д '+Math.floor(left/3600)%24+' ч '+Math.floor(left/60)%60+' мин '+left%60+' сек';
+    return true;
+  }
+  if(tick())interval=setInterval(tick,1000);
 })();
 </script>
 <script src="js/photos.js" defer></script>
