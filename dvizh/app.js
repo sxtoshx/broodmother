@@ -1312,10 +1312,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !S
 render();
 if (token) {
   await refresh();
-  requestAnimationFrame(() => {
-    render();
-    window.scrollTo(0, 0);
-  });
   const news = S.st?.feed.filter((f) => f.at > (local.seenFeed || 0) && (f.kind === 'raided' || f.kind === 'avenged'));
   if (news?.length) toastHtml(`Пока тебя не было: ${feedLine(news[0])}`, true);
 }
