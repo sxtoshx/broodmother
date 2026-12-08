@@ -387,6 +387,44 @@ html.winter:not(.serious) .menu-vote{border-color:#92daeb5c;background:linear-gr
 html.winter:not(.serious) #renameCountdown{color:#ffe1ab;font-weight:700}
 @media(max-width:720px){html.winter:not(.serious) .hero main{gap:16px}}
 @media(prefers-reduced-motion:reduce){html.winter{scroll-behavior:auto}html.winter .down,html.winter .portrait-art.spin{animation:none}}
+
+.winter-scene{display:none}
+html.winter:not(.serious) .hero{isolation:isolate;padding-bottom:calc(58px + env(safe-area-inset-bottom))}
+html.winter:not(.serious) .winter-scene{display:block;position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1}
+.winter-garland{position:absolute;top:calc(65px + env(safe-area-inset-top));left:0;width:100%;height:clamp(34px,6.6vw,82px);filter:drop-shadow(0 0 5px #ffe2aa7d)}
+.winter-snow{position:absolute;inset:0}
+.winter-snow i{
+  position:absolute;left:var(--x);top:-30px;color:#e3f7ff;font:normal var(--size)/1 "Segoe UI Symbol",system-ui,sans-serif;
+  text-shadow:0 0 8px #bdefff6e;animation:winter-fall var(--duration) linear var(--delay) infinite;
+}
+.winter-snow i:nth-child(3n){color:#9edbed}
+.winter-snow.is-idle i{animation-play-state:paused}
+@keyframes winter-fall{
+  0%{opacity:0;transform:translate3d(0,0,0) rotate(0deg)}
+  12%,78%{opacity:.72}
+  100%{opacity:0;transform:translate3d(var(--wind),calc(100vh + 36px),0) rotate(230deg)}
+}
+html.winter:not(.serious) .hero .winter-headline{
+  display:grid;justify-items:center;gap:.45rem;max-width:100%;
+  margin:0;color:#e7f8ff;text-shadow:none;
+  font:700 clamp(2.15rem,8vw,5.25rem)/1 Georgia,"Times New Roman",serif;letter-spacing:-.045em;
+}
+html.winter:not(.serious) .winter-headline-name{
+  background:linear-gradient(180deg,#f8fdff 10%,#b4e8fb 68%,#73bfdc 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 4px 12px #397a9b70);
+}
+html.winter:not(.serious) .winter-headline-sub{
+  display:flex;align-items:center;gap:.75em;color:#ffe0a6;
+  font:700 clamp(.69rem,2vw,.86rem)/1.35 "Trebuchet MS",system-ui,sans-serif;letter-spacing:.23em;text-transform:uppercase;
+}
+html.winter:not(.serious) .winter-headline-sub::before,html.winter:not(.serious) .winter-headline-sub::after{
+  content:"";width:2em;height:1px;background:linear-gradient(90deg,transparent,#fad28f);
+}
+html.winter:not(.serious) .winter-headline-sub::after{transform:scaleX(-1)}
+@media(max-width:600px){.winter-snow i:nth-child(odd):nth-child(n+9){display:none}}
+@media(max-height:700px){html.winter:not(.serious) .hero main{gap:14px}html.winter:not(.serious) .portrait{width:min(235px,64vw)}}
+@media(prefers-reduced-motion:reduce){.winter-snow{display:none}}
 </style>
 </head>
 <body>
@@ -404,6 +442,34 @@ html.winter:not(.serious) #renameCountdown{color:#ffe1ab;font-weight:700}
 <canvas id="fx" aria-hidden="true"></canvas>
 
 <section class="hero">
+  <div class="winter-scene" aria-hidden="true">
+    <svg class="winter-garland" viewBox="0 0 1200 100" preserveAspectRatio="none" focusable="false">
+      <path d="M-20 1Q120 97 322 27T683 29Q866 90 1015 49T1220 4" fill="none" stroke="#90b5ad" stroke-opacity=".45" stroke-width="2"/>
+      <g fill="#ffd88f"><circle cx="55" cy="38" r="3.5"/><circle cx="176" cy="59" r="4"/><circle cx="291" cy="39" r="3"/><circle cx="449" cy="7" r="3"/><circle cx="620" cy="19" r="3.5"/><circle cx="758" cy="52" r="4"/><circle cx="902" cy="63" r="3"/><circle cx="1047" cy="42" r="4"/><circle cx="1148" cy="18" r="3"/></g>
+      <g fill="#8fe7ef"><circle cx="97" cy="51" r="3"/><circle cx="237" cy="52" r="4"/><circle cx="375" cy="15" r="3"/><circle cx="531" cy="8" r="4"/><circle cx="692" cy="37" r="3"/><circle cx="818" cy="62" r="3.5"/><circle cx="970" cy="57" r="3"/><circle cx="1105" cy="29" r="3.5"/></g>
+      <g fill="#fb8b98"><circle cx="133" cy="56" r="3.5"/><circle cx="331" cy="26" r="4"/><circle cx="571" cy="12" r="3"/><circle cx="723" cy="45" r="3.5"/><circle cx="855" cy="65" r="4"/><circle cx="1009" cy="51" r="3.5"/></g>
+    </svg>
+    <div class="winter-snow">
+      <i style="--x:4%;--size:14px;--duration:13s;--delay:-4s;--wind:45px">❄</i>
+      <i style="--x:11%;--size:8px;--duration:17s;--delay:-10s;--wind:-34px">•</i>
+      <i style="--x:17%;--size:19px;--duration:15s;--delay:-9s;--wind:55px">❅</i>
+      <i style="--x:23%;--size:11px;--duration:12s;--delay:-2s;--wind:34px">•</i>
+      <i style="--x:29%;--size:7px;--duration:18s;--delay:-15s;--wind:-40px">❄</i>
+      <i style="--x:34%;--size:14px;--duration:20s;--delay:-11s;--wind:48px">•</i>
+      <i style="--x:40%;--size:10px;--duration:16s;--delay:-14s;--wind:-44px">❅</i>
+      <i style="--x:46%;--size:13px;--duration:13s;--delay:-8s;--wind:35px">•</i>
+      <i style="--x:52%;--size:8px;--duration:19s;--delay:-3s;--wind:-30px">❄</i>
+      <i style="--x:58%;--size:17px;--duration:14s;--delay:-10s;--wind:49px">•</i>
+      <i style="--x:64%;--size:9px;--duration:15s;--delay:-7s;--wind:42px">❅</i>
+      <i style="--x:70%;--size:13px;--duration:19s;--delay:-15s;--wind:-50px">•</i>
+      <i style="--x:76%;--size:19px;--duration:16s;--delay:-4s;--wind:61px">❄</i>
+      <i style="--x:81%;--size:8px;--duration:12s;--delay:-6s;--wind:-37px">•</i>
+      <i style="--x:86%;--size:11px;--duration:16s;--delay:-13s;--wind:-30px">❅</i>
+      <i style="--x:91%;--size:14px;--duration:14s;--delay:-11s;--wind:-46px">•</i>
+      <i style="--x:96%;--size:8px;--duration:17s;--delay:-4s;--wind:30px">❄</i>
+      <i style="--x:99%;--size:16px;--duration:20s;--delay:-16s;--wind:-55px">•</i>
+    </div>
+  </div>
   <div class="ticker"><span>СЛИВ ПАТЧА 7.42b ✦ Добрянка: прирост бандитизма увеличен с 2.0 до 8.1 ✦ Триада: +15 к броне, иммунитет к МВД ✦ МВД Добрянки: время приезда на вызов увеличено с 40 минут до «ну завтра наберите» ✦ Азалина: прирост подписчиков снижен с 3 до 2 (мама отписалась) ✦ Pis`master: кабан теперь платит Триаде за крышу ✦ Добрянская ГРЭС: +200% к ауре пиздеца в радиусе 30 км ✦ Broodmother: пауки получили прописку в Добрянке, Триада в ахуе ✦ Pudge: хук теперь дотягивается до Перми ✦ Азалинаприст: канал перемещён из категории «говно» в категорию «анал» ✦ Кама: вода пахнет ещё хуже, это бафф</span></div>
   <main>
     <p class="winter-greeting">С Новым 2027 годом</p>
@@ -423,7 +489,7 @@ html.winter:not(.serious) #renameCountdown{color:#ffe1ab;font-weight:700}
         <path d="M335 62Q341 53 351 57" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
       </svg>
     </div></div>
-    <h1>АЗАЛИНАПРИСТ ПОДПИСАТЬСЯ</h1>
+    <h1 class="winter-headline"><span class="winter-headline-name">Азалинаприст</span> <span class="winter-headline-sub">Подписаться</span></h1>
     <a class="btn" href="https://t.me/azalinapriest">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.8 15.6l-.4 4.2c.6 0 .9-.3 1.2-.6l2.9-2.7 6 4.4c1.1.6 1.9.3 2.2-1l3.9-18.3c.4-1.6-.6-2.3-1.7-1.9L1.3 9.5c-1.6.6-1.6 1.5-.3 1.9l5.9 1.8L20.6 4.6c.6-.4 1.2-.2.7.2z"/></svg>
       брудской Telegram-анал
@@ -2660,6 +2726,16 @@ html.winter:not(.serious) #renameCountdown{color:#ffe1ab;font-weight:700}
     return true;
   }
   if(tick())interval=setInterval(tick,1000);
+})();
+</script>
+<script>
+(function(){
+  var snow=document.querySelector('.winter-snow');
+  if(!snow||document.documentElement.classList.contains('serious')||!('IntersectionObserver' in window))return;
+  var visible=true;
+  function refresh(){snow.classList.toggle('is-idle',!visible||document.hidden);}
+  new IntersectionObserver(function(entries){visible=entries[0].isIntersecting;refresh();}).observe(snow.closest('.hero'));
+  document.addEventListener('visibilitychange',refresh);
 })();
 </script>
 <script src="js/photos.js" defer></script>
