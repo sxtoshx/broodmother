@@ -1,14 +1,13 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" class="winter">
 <head>
 <meta charset="utf-8">
 <script>try{if(localStorage.getItem('bmSerious')==='1')document.documentElement.classList.add('serious')}catch(e){}</script>
-<script src="js/loud.js?v=1"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>broodmother</title>
 <meta property="og:title" content="broodmother">
 <meta property="og:image" content="https://broodmother.ru/avatar.png">
-<meta name="theme-color" content="#120a24">
+<meta name="theme-color" content="#081426">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -163,7 +162,8 @@ body:is(.pudge,.invoker,.monkey,.cm,.furion,.meepo,.qop,.brew,.pango,.bat) #bgBe
 @keyframes meme{0%{opacity:0;scale:.2;rotate:-20deg}15%{opacity:1;scale:1.05;rotate:4deg}75%{opacity:1;scale:1;rotate:-2deg}100%{opacity:0;scale:1.3;rotate:0deg}}
 @keyframes gg{from{scale:.3;opacity:0}20%{scale:1.1;opacity:1}70%{opacity:1}to{scale:1.5;opacity:0}}
 .portrait img{cursor:pointer}
-.portrait img.spin{animation:spin .9s cubic-bezier(.3,1.5,.5,1)}
+.portrait-art{position:relative;width:100%;height:100%}
+.portrait-art.spin{animation:spin .9s cubic-bezier(.3,1.5,.5,1)}
 @keyframes spin{to{rotate:1turn}}
 .leak,.neutrals{position:relative;z-index:1;max-width:980px;margin:0 auto;padding:0 20px 40px;color:var(--bone)}
 .leak .sec,.neutrals .sec{margin-top:0}
@@ -359,6 +359,34 @@ html.serious .notice a{padding:0;border:0;border-radius:0;background:none;color:
 .login .row{display:flex;gap:8px;margin-top:6px}
 .login .row .ui-btn{flex:1}
 @media(max-width:720px){.menu{padding-top:40px}.menu-grid{grid-template-columns:1fr}}
+
+/* Winter coat: static scenery, no particle engine or extra requests. */
+.winter-hat,.winter-greeting{display:none}
+html.winter:not(.serious) body:not(.visage){--bg:#081426;--bg2:#183957;--violet:#1b5b78;--pink:#70d8dd;--glow:#ddfbff;--bone:#e5f4ff;--muted:#a9c5d6;--ember:#bf6655;--ember2:#ffd296}
+html.winter:not(.serious) #bgBeast{background:radial-gradient(ellipse at 50% 104%,#275a67 0%,transparent 66%),linear-gradient(180deg,#071423,#102332)}
+html.winter:not(.serious) .hero::before{
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+  background:
+    radial-gradient(circle at 17px 39px,#d8f8ff65 0 1px,transparent 1.8px) 0 0/103px 127px,
+    radial-gradient(circle at 33px 16px,#edffff52 0 1.4px,transparent 2.2px) 0 0/149px 107px,
+    radial-gradient(circle at 63px 58px,#bfedff33 0 2px,transparent 3px) 0 0/173px 159px,
+    radial-gradient(ellipse at 50% 36%,#46839848,transparent 62%);
+}
+html.winter:not(.serious) .portrait{animation:none}
+html.winter:not(.serious) .portrait::before{background:linear-gradient(150deg,#86e3fc,#28618a 55%,#ffd294);filter:blur(16px);opacity:.6;animation:none}
+html.winter:not(.serious) .portrait img{border-color:#b4edff99}
+html.winter:not(.serious) .winter-hat{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+html.winter:not(.serious) .winter-greeting{
+  display:inline-flex;align-items:center;gap:.55rem;border:1px solid #ffd29673;border-radius:999px;
+  padding:.42rem .85rem;color:#ffe1ab;background:#10273d;font-size:.81rem;font-weight:700;letter-spacing:.11em;text-transform:uppercase;
+}
+html.winter:not(.serious) .winter-greeting::before,html.winter:not(.serious) .winter-greeting::after{content:"✦";color:#fed28d;font-size:.7em}
+html.winter:not(.serious) .hero h1{background:none;color:#edfaff;animation:none;filter:none;text-shadow:0 2px 18px #65cfe654}
+html.winter:not(.serious) .hero .btn{background:linear-gradient(135deg,#a41e43,#742445);box-shadow:0 4px 20px #55152a80,inset 0 0 0 1px #ffdbb93d}
+html.winter:not(.serious) .menu-vote{border-color:#92daeb5c;background:linear-gradient(125deg,#18364f,#111f34)}
+html.winter:not(.serious) #renameCountdown{color:#ffe1ab;font-weight:700}
+@media(max-width:720px){html.winter:not(.serious) .hero main{gap:16px}}
+@media(prefers-reduced-motion:reduce){html.winter{scroll-behavior:auto}html.winter .down,html.winter .portrait-art.spin{animation:none}}
 </style>
 </head>
 <body>
@@ -378,7 +406,23 @@ html.serious .notice a{padding:0;border:0;border-radius:0;background:none;color:
 <section class="hero">
   <div class="ticker"><span>СЛИВ ПАТЧА 7.42b ✦ Добрянка: прирост бандитизма увеличен с 2.0 до 8.1 ✦ Триада: +15 к броне, иммунитет к МВД ✦ МВД Добрянки: время приезда на вызов увеличено с 40 минут до «ну завтра наберите» ✦ Азалина: прирост подписчиков снижен с 3 до 2 (мама отписалась) ✦ Pis`master: кабан теперь платит Триаде за крышу ✦ Добрянская ГРЭС: +200% к ауре пиздеца в радиусе 30 км ✦ Broodmother: пауки получили прописку в Добрянке, Триада в ахуе ✦ Pudge: хук теперь дотягивается до Перми ✦ Азалинаприст: канал перемещён из категории «говно» в категорию «анал» ✦ Кама: вода пахнет ещё хуже, это бафф</span></div>
   <main>
-    <div class="portrait" id="portrait"><img src="avatar.webp" alt="Azalina"></div>
+    <p class="winter-greeting">С Новым 2027 годом</p>
+    <div class="portrait" id="portrait"><div class="portrait-art">
+      <img src="avatar.webp" width="600" height="600" fetchpriority="high" decoding="async" alt="Азалина">
+      <svg class="winter-hat" viewBox="0 0 600 600" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="winterVelvet" x2="0.85" y2="1"><stop stop-color="#f44b63"/><stop offset=".62" stop-color="#c01e42"/><stop offset="1" stop-color="#71152e"/></linearGradient>
+          <linearGradient id="winterFur" x2="0" y2="1"><stop stop-color="#fffdf3"/><stop offset="1" stop-color="#c7e9f4"/></linearGradient>
+        </defs>
+        <path d="M132 147C152 118 155 77 191 48C223 22 254 26 284 43C299 52 323 48 343 64C330 72 315 83 309 99C300 119 311 141 320 158Z" fill="#14142b" opacity=".48" transform="translate(2 8)"/>
+        <path d="M132 147C152 118 155 77 191 48C223 22 254 26 284 43C299 52 323 48 343 64C330 72 315 83 309 99C300 119 311 141 320 158Z" fill="url(#winterVelvet)" stroke="#791b38" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M178 108C186 74 219 48 248 47M292 74C289 94 280 107 264 117" fill="none" stroke="#ff9a9e" stroke-opacity=".48" stroke-width="6" stroke-linecap="round"/>
+        <path d="M136 130Q180 123 217 130Q264 137 309 140Q324 141 326 157Q327 170 309 174Q261 174 216 163Q176 156 136 160Q120 161 120 148Q120 135 136 130Z" fill="url(#winterFur)" stroke="#9bc5d9" stroke-width="3"/>
+        <path d="M137 142Q175 137 216 144Q269 156 311 153" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="5" stroke-linecap="round"/>
+        <circle cx="345" cy="66" r="20" fill="url(#winterFur)" stroke="#a4d2e1" stroke-width="3"/>
+        <path d="M335 62Q341 53 351 57" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+      </svg>
+    </div></div>
     <h1>АЗАЛИНАПРИСТ ПОДПИСАТЬСЯ</h1>
     <a class="btn" href="https://t.me/azalinapriest">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.8 15.6l-.4 4.2c.6 0 .9-.3 1.2-.6l2.9-2.7 6 4.4c1.1.6 1.9.3 2.2-1l3.9-18.3c.4-1.6-.6-2.3-1.7-1.9L1.3 9.5c-1.6.6-1.6 1.5-.3 1.9l5.9 1.8L20.6 4.6c.6-.4 1.2-.2.7.2z"/></svg>
@@ -391,13 +435,13 @@ html.serious .notice a{padding:0;border:0;border-radius:0;background:none;color:
 <section class="menu" id="menu" aria-label="Разделы сайта">
   <div class="menu-grid">
     <div class="menu-btn menu-vote">
-      <img src="img/ubil_troih.webp" alt="">
+      <img loading="lazy" decoding="async" src="img/ubil_troih.webp" alt="">
       <span><b>Выбираем новое название <time id="renameDate" datetime="2027-01-02T15:00:00+05:00">2 января</time></b><small>15:00–18:00 — приём названий. С 18:00 — раунды по 40 минут (UTC+5).</small><small id="renameCountdown" role="timer" aria-label="До выбора нового названия"></small></span>
     </div>
     <button id="renameVoteButton" type="button" class="menu-btn" data-view="voteView" aria-controls="voteView" aria-expanded="false" hidden><span><b>Открыть выборы названия</b><small>Предложить вариант или посмотреть сетку</small></span></button>
-    <a class="menu-btn menu-dvizh" href="dvizh/"><img src="img/item_brick.webp" alt=""><span><b>ДВИЖ</b><small>Игра на каждый день: движухи, махачи с кентами, босс недели. Кто смотрящий?</small></span></a>
-    <button type="button" class="menu-btn" data-view="heroesView" aria-controls="heroesView" aria-expanded="false"><img src="img/beastmaster.webp" alt=""><span><b>Герои</b><small>Способности и изменения патчей</small></span></button>
-    <button type="button" class="menu-btn" data-view="photosView" aria-controls="photosView" aria-expanded="false"><img src="avatar.webp" alt=""><span><b>Фото</b><small>Галерея, которую пополняют админы</small></span></button>
+    <a class="menu-btn menu-dvizh" href="dvizh/"><img loading="lazy" decoding="async" src="img/item_brick.webp" alt=""><span><b>ДВИЖ</b><small>Игра на каждый день: движухи, махачи с кентами, босс недели. Кто смотрящий?</small></span></a>
+    <button type="button" class="menu-btn" data-view="heroesView" aria-controls="heroesView" aria-expanded="false"><img loading="lazy" decoding="async" src="img/beastmaster.webp" alt=""><span><b>Герои</b><small>Способности и изменения патчей</small></span></button>
+    <button type="button" class="menu-btn" data-view="photosView" aria-controls="photosView" aria-expanded="false"><img loading="lazy" decoding="async" src="avatar.webp" alt=""><span><b>Фото</b><small>Галерея, которую пополняют админы</small></span></button>
   </div>
 </section>
 
@@ -2098,11 +2142,12 @@ html.serious .notice a{padding:0;border:0;border-radius:0;background:none;color:
 
 <footer>Dota 2 и Beastmaster и Visage принадлежат Valve. Это пиздёж. Они принадлежат нам. Триада Добрянка МВД.<p class="counter">Вы посетитель № <b id="visitorNo"></b><br>Онлайн: <span id="online"></span></p><p class="order-sign"><span>Участковый уполномоченный полиции г. Добрянки</span><span>______________ /подпись/</span><i>М.П.</i></p></footer>
 
+<script src="js/loud.js?v=1"></script>
 <script>
 (function(){
   var c=document.getElementById('fx'),x=c.getContext('2d'),W,H,bolts=[],embers=[],p=0;
   var still=document.documentElement.classList.contains('serious'),clickFlash=0,lastFlash=0;
-  function size(){var d=devicePixelRatio||1;W=c.width=innerWidth*d;H=c.height=innerHeight*d;x.setTransform(d,0,0,d,0,0);W/=d;H/=d}
+  function size(){var d=Math.min(1.5,devicePixelRatio||1);W=c.width=innerWidth*d;H=c.height=innerHeight*d;x.setTransform(d,0,0,d,0,0);W/=d;H/=d}
   size();addEventListener('resize',size);
 
   function upd(){p=Math.min(1,Math.max(0,scrollY/(innerHeight*.85)));document.documentElement.style.setProperty('--p',p)}
@@ -2121,12 +2166,11 @@ html.serious .notice a{padding:0;border:0;border-radius:0;background:none;color:
   function path(a){x.beginPath();x.moveTo(a[0][0],a[0][1]);for(var i=1;i<a.length;i++)x.lineTo(a[i][0],a[i][1]);x.stroke()}
 
   var audioCtx=null, thunderNoise=null, thunderBuffers=[], thunderVoices=0;
-  var thunderBytes=['sfx/thunder1.mp3','sfx/thunder2.mp3'].map(function(src){
-    return fetch(src).then(function(r){return r.ok?r.arrayBuffer():null}).catch(function(){return null});
-  });
   function decodeThunders(){
-    thunderBytes.forEach(function(bytes){
-      bytes.then(function(b){if(b)audioCtx.decodeAudioData(b,function(buf){thunderBuffers.push(buf)},function(){})});
+    ['sfx/thunder1.mp3','sfx/thunder2.mp3'].forEach(function(src){
+      fetch(src).then(function(r){return r.ok?r.arrayBuffer():null})
+        .then(function(b){if(b)audioCtx.decodeAudioData(b,function(buf){thunderBuffers.push(buf)},function(){})})
+        .catch(function(){});
     });
   }
   var thunderReverb=null,thunderBus=null;
@@ -2399,13 +2443,13 @@ html.serious .notice a{padding:0;border:0;border-radius:0;background:none;color:
   });
 
   var pokes=0,pokeLines=['не тыкай, Азалина и так в депрессии','ещё раз ткнёшь — Триада приедет','Азалина подала заяву в МВД Добрянки','+25 MMR за домогательство к аватарке','хватит, блять, она живая'];
-  var portraitImg=document.querySelector('#portrait img');
+  var portraitImg=document.querySelector('#portrait img'),portraitArt=portraitImg.parentElement;
   portraitImg.addEventListener('click',function(){
     if(++pokes%5)return;
-    portraitImg.classList.add('spin');
+    portraitArt.classList.add('spin');
     toast(pokeLines[(pokes/5-1)%pokeLines.length]);
   });
-  portraitImg.addEventListener('animationend',function(){portraitImg.classList.remove('spin')});
+  portraitArt.addEventListener('animationend',function(){portraitArt.classList.remove('spin')});
 
   var leakHeroes=['Триада','МВД Добрянки','Азалина','Pis`master','Добрянская ГРЭС','Broodmother','Участковый','Pudge','Кама'];
   var leakStats=['бандитизм','крыша','откаты','подписчики','перегар','скорость приезда на вызов','аура пиздеца','прописка','уважение на районе'];
@@ -2421,7 +2465,7 @@ html.serious .notice a{padding:0;border:0;border-radius:0;background:none;color:
   leak();
 
   var vfx=document.getElementById('vfx'),vx=vfx.getContext('2d'),sparks=[],labels=[],vfxRunning=false,vw,vh;
-  function vfxSize(){var d=Math.min(2,devicePixelRatio||1);vw=innerWidth;vh=innerHeight;vfx.width=vw*d;vfx.height=vh*d;vx.setTransform(d,0,0,d,0,0)}
+  function vfxSize(){var d=Math.min(1.5,devicePixelRatio||1);vw=innerWidth;vh=innerHeight;vfx.width=vw*d;vfx.height=vh*d;vx.setTransform(d,0,0,d,0,0)}
   vfxSize();addEventListener('resize',vfxSize);
   function themePalette(){var s=getComputedStyle(document.body);return [s.getPropertyValue('--pink'),s.getPropertyValue('--glow'),s.getPropertyValue('--ember2'),'#fff']}
   function spark(x,y,vx0,vy0,r,c,decay){if(sparks.length<400)sparks.push({x:x,y:y,vx:vx0,vy:vy0,r:r,c:c,d:decay,life:1})}
@@ -2619,7 +2663,7 @@ html.serious .notice a{padding:0;border:0;border-radius:0;background:none;color:
 </script>
 <script src="js/photos.js" defer></script>
 <script src="js/vote.js?v=8" defer></script>
-<script src="js/music.js?v=2" defer></script>
+<script src="js/music.js?v=3" defer></script>
 <script src="js/warp.js?v=2" defer></script>
 </body>
 </html>

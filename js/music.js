@@ -124,18 +124,6 @@
     if (shouldPlay() && audio.paused && audio.src) { var p = audio.play(); if (p && p.catch) p.catch(function () {}); }
   }
   ['pointerdown', 'keydown', 'touchend'].forEach(function (ev) { addEventListener(ev, kick, true); });
-  /* тихий старт с первого клика: когда поднимешь громкость, музыка уже играет */
-  function warm() {
-    ['pointerdown', 'keydown'].forEach(function (ev) { removeEventListener(ev, warm, true); });
-    if (S.started || S.mode !== 'site') return;
-    setup();
-    S.started = true;
-    if (ctx && ctx.state === 'suspended') ctx.resume().catch(function () {});
-    next(true);
-    apply();
-  }
-  ['pointerdown', 'keydown'].forEach(function (ev) { addEventListener(ev, warm, true); });
-
   /* ---------- всплывающее название ---------- */
   var toast, toastT1, toastT2;
   function showToast(label, title, ms) {
