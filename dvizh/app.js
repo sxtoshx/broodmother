@@ -8,7 +8,7 @@ const TOKEN_KEY = 'dvizhToken';
 const LOCAL_KEY = 'dvizhLocal';
 const TG_SCRIPT = 'https://oauth.telegram.org/js/telegram-login.js?6';
 const tgAvailable = () => /^(broodmother\.ru|localhost|127\.0\.0\.1)$/.test(location.hostname);
-const SFX = { hit: 'splat', combo5: 'doublekill', combo10: 'triplekill', combo15: 'ultrakill', combo20: 'rampage', win: 'cash', coins: 'coins', boss: 'roshan', first: 'firstblood' };
+const SFX = { hit: 'splat', combo5: 'doublekill', combo10: 'triplekill', combo15: 'ultrakill', combo20: 'rampage', win: 'cash', coins: 'coins', boss: 'roshan', first: 'firstblood', register: 'register', chest: 'chest', legend: 'legend' };
 const TABS = [['district', 'Район', 'pin'], ['fight', 'Махач', 'skull'], ['games', 'Игры', 'cards'], ['shop', 'Барыга', 'chest'], ['top', 'Топ', 'trophy'], ['me', 'Я', 'heart']];
 
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -798,6 +798,7 @@ function donatCard({ id, title, ico, name, note, fine, price, was, status, cls =
 function donatView() {
   const st = S.st, me = st.me, d = st.donat, D = R.DONAT, now = serverNow(), out = [];
   const until = (t, label) => (t ? ` · <b class="lvl">${label} ещё <span data-until="${Date.now() + (t - now)}" data-format="span">${span(t - now)}</span></b>` : '');
+  out.push(`<img class="donat-banner" src="../img/donat-banner.png?v=${V}" alt="Лавка доната" width="128" height="56">`);
   out.push(`<div class="card row donat-head"><span class="d-ico">${icon('votes')}</span><div class="grow"><div class="title">Голоса: ${fmt(me.votes)}</div><div class="muted">донат обязателен. Должников Триада находит сама</div></div><button class="btn small green" data-act="topup">Пополнить</button></div>`);
   if (!d.bought.noads) out.push(`<div class="card ad row">${icon('ad')}<div class="grow"><small>РЕКЛАМА</small>${ADS[Math.floor(now / 60000) % ADS.length]}</div></div>`);
   if (!d.bought.starter) {
@@ -884,7 +885,7 @@ async function topupFlow() {
   if (!method) return;
   const m = R.PAY[method];
   const r = await paying(PAY_STEPS[method], () => api('POST', '/topup', { method }));
-  sfx('win');
+  sfx('register');
   const no = `${S.st.me.id}-${String(serverNow() % 100000).padStart(5, '0')}`;
   await sheet(`<h3>Чек № 228-${no}</h3>
     <div class="receipt"><div><span>Товар</span><span>${fmt(p.votes)} голосов</span></div><div><span>Цена</span><span>${fmt(p.rub)} ₽</span></div>
@@ -899,10 +900,11 @@ async function chestReveal(drop) {
   m.className = 'modal';
   m.innerHTML = `<div class="sheet"><div class="drop-big shake">${icon('lootbox')}</div><p class="title center">Открываем сундук…</p></div>`;
   document.body.append(m);
+  sfx('chest');
   await sleep(matchMedia('(prefers-reduced-motion: reduce)').matches ? 200 : 900);
   m.remove();
   const legend = drop.id === 'legbat' && !drop.dup;
-  if (legend) sfx('combo20');
+  if (legend) sfx('legend');
   const gain = drop.dup ? `${drop.item ? 'Вторую биту кот Шрёдингера унёс' : 'Ты и так везунчик'}. Взамен ${goldAmt(drop.gold, '+')}`
     : drop.gold ? goldAmt(drop.gold, '+') : drop.energy ? energyAmt(drop.energy, '+') : drop.charge ? 'заряд на следующий наезд'
     : drop.title ? 'титул уже в «Я»' : drop.item ? `+${R.ITEM[drop.item].atk} атаки навсегда` : esc(drop.note || '');
