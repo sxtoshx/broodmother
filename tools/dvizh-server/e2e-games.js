@@ -137,10 +137,11 @@ async (page) => {
     await a.tap('[data-tab="me"]');
     out.feed = await a.$eval('.feed', (e) => e.innerText).catch(() => null);
     await a.tap('[data-tab="top"]');
-    await a.waitForSelector('[data-act="top-tab"][data-id="chronicle"]');
-    await a.tap('[data-act="top-tab"][data-id="chronicle"]');
-    await a.waitForSelector('.feed li', { timeout: 10000 });
-    out.chronicle = await a.$$eval('.feed li', (els) => els.slice(0, 6).map((e) => e.innerText));
+    await a.waitForSelector('#chronicle');
+    await a.tap('#chronicle');
+    await a.waitForSelector('.sheet .feed li', { timeout: 10000 });
+    out.chronicle = await a.$$eval('.sheet .feed li', (els) => els.slice(0, 6).map((e) => e.innerText));
+    await a.tap('.sheet [data-result="1"]');
     await a.tap('[data-act="top-tab"][data-id="day"]');
     await a.waitForTimeout(300);
     out.dayTop = await a.$eval('#view', (e) => e.innerText.replace(/\n+/g, ' | ').slice(0, 400));

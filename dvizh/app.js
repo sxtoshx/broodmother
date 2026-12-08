@@ -165,7 +165,7 @@ const STEPS = [
   { id: 'games', when: (st) => !Object.values(st.plays || {}).some(Boolean), tab: 'games', target: '[data-game="shells"]', title: 'Мини-игры', text: 'Напёрстки, шаурма, светофор и казино. Перед первой игрой покажу правила, потом — «Как играть».' },
   { id: 'raid', when: () => !local.raided && S.players?.length, tab: 'fight', target: '[data-act="raid"]', title: 'Наезд', text: `Нагни кента: заберёшь часть его ${icon('gold')} и ${icon('star')}. Отомстить он сможет сутки.` },
   { id: 'spit', when: () => !local.spat && S.players?.length, tab: 'fight', target: '[data-act="spit"]', title: 'Подстава', text: `Плюнь кенту в тарелку: у него ${energyAmt(R.SPIT.drain, '−')}, у тебя ${energyAmt(R.SPIT.cost, '−')}. Раз в день на кента.` },
-  { id: 'chronicle', when: () => !local.chronicle, tab: 'top', target: '[data-id="chronicle"]', title: 'Хроника района', text: 'Кто кого нагнул, кто сорвал джекпот и кто стал Смотрящим.' },
+  { id: 'chronicle', when: () => !local.chronicle, tab: 'top', target: '#chronicle', title: 'Хроника района', text: 'Кто кого нагнул, кто сорвал джекпот и кто стал Смотрящим.' },
   { id: 'telegram', when: (st) => tgAvailable() && !st.me.tg, tab: 'me', target: '#tg-link', title: 'Привяжи Telegram', text: 'Тогда с любого телефона зайдёшь кнопкой «Войти через Telegram», без кода. Прогресс останется.' },
   { id: 'code', when: (st) => !local.codeSaved && !st.me.tg, tab: 'me', target: '#code-copy', title: 'Сохрани код входа', text: 'Без него или Telegram с другого телефона и с экрана «Домой» не зайдёшь.' },
   { id: 'install', when: () => !standalone(), tab: 'me', target: '#install', title: 'ДВИЖ на экран телефона', text: 'Поставь игру как приложение: своя иконка, без адресной строки, открывается одним тапом.' },
@@ -372,6 +372,7 @@ const BOARD = (() => {
     for (const t of d.tasks) nodes.push({ kind: 'task', id: t.id, d, t });
     nodes.push({ kind: 'corner', id: `d-${d.id}`, d });
   }
+  nodes.push({ kind: 'task', id: 'ghost-1', ghost: true }, { kind: 'task', id: 'ghost-2', ghost: true }, { kind: 'corner', id: 'soon' });
   let x = 70;
   nodes.forEach((n, i) => {
     const corner = n.kind === 'corner';
@@ -380,11 +381,18 @@ const BOARD = (() => {
     n.y = corner ? height / 2 : Math.round((height * lanes[i % lanes.length] + (((i * 37) % 7) - 3) * 4) / 8) * 8;
     x += 96 + (corner ? 40 : 0);
   });
-  return { nodes, width: x + 20, byId: Object.fromEntries(nodes.map((n) => [n.id, n])) };
+  const width = x + 20;
+  const zones = R.DISTRICTS.map((d) => {
+    const first = nodes.findIndex((n) => n.d === d), last = nodes.findLastIndex((n) => n.d === d);
+    return { id: d.id, name: d.name, left: (nodes[first - 1].x + nodes[first].x) / 2, right: (nodes[last].x + nodes[last + 1].x) / 2 };
+  });
+  zones.push({ id: 'soon', name: 'Скоро', left: zones.at(-1).right, right: width });
+  return { nodes, width, zones, byId: Object.fromEntries(nodes.map((n) => [n.id, n])) };
 })();
 
 function tileState(n, st) {
   if (n.id === 'start') return st.bonus.ready ? 'ready' : 'got';
+  if (!n.d) return 'soon';
   if (!st.open.includes(n.d.id)) return 'locked';
   if (n.kind === 'corner') return R.districtDone(n.d, st.me.mastery) ? 'got' : 'todo';
   return (st.me.mastery[n.id] || 0) >= n.d.reps ? 'mastered' : 'open';
@@ -396,24 +404,28 @@ const pawnAt = (n) => `translate(${n.x - TILE[n.kind][0] / 2 - 12}px,${n.y - TIL
 
 function tileHtml(n, st, sel) {
   const s = tileState(n, st), [w, h] = TILE[n.kind];
+  const at = `left:${n.x - w / 2}px;top:${n.y - h / 2}px`;
+  if (n.ghost) return `<span class="tile task ghost" aria-hidden="true" style="${at}"><span class="band">?</span><span class="ico">?</span></span>`;
   let body;
-  if (n.id === 'start') body = `<b>Старт</b>${icon('chest')}<span>Общак</span>`;
+  if (n.id === 'soon') body = `<b>Пермь</b>${icon('barrier')}<span>скоро</span>`;
+  else if (n.id === 'start') body = `<b>Старт</b>${icon('chest')}<span>Общак</span>`;
   else if (n.kind === 'corner') body = `<b>${ZONE_SHORT[n.d.id]}</b>${icon(s === 'got' ? 'trophy' : 'chest')}<span>${s === 'got' ? 'взято' : `+${fmt(n.d.gold)}`}</span>`;
   else {
     const k = Math.min(st.me.mastery[n.id] || 0, n.d.reps);
     const pips = Array.from({ length: n.d.reps }, (_, j) => `<i${j < k ? ' class="on"' : ''}></i>`).join('');
     body = `<span class="band">${icon('bolt')}${n.t.energy}</span><span class="ico">${icon(n.t.icon)}</span><span class="pips">${pips}</span>${s === 'mastered' ? `<span class="badge">${icon('star')}</span>` : ''}`;
   }
-  const label = n.t ? n.t.name : n.d ? `${n.d.name}: награда за район` : 'Общак';
+  const label = n.t ? n.t.name : n.d ? `${n.d.name}: награда за район` : n.id === 'soon' ? 'Пермь: скоро' : 'Общак';
   const kind = n.id === 'start' ? 'corner start' : n.kind === 'corner' ? 'corner' : 'task';
   return `<button class="tile ${kind} ${s}${sel ? ' sel' : ''}" data-act="pick" data-pick="${n.id}" aria-label="${label}" aria-pressed="${sel}"
-    style="--c:${n.d ? ZONE[n.d.id] : 'var(--gold)'};left:${n.x - w / 2}px;top:${n.y - h / 2}px">${body}</button>`;
+    style="--c:${n.d ? ZONE[n.d.id] : 'var(--gold)'};${at}">${body}</button>`;
 }
 
 function boardPanel(st, n) {
   const s = tileState(n, st);
   const row = (ico, title, ...lines) => `<div class="bp-row">${icon(ico)}<div class="bp-body"><div class="title">${title}</div>${lines.filter(Boolean).join('')}</div></div>`;
   const meta = (html) => `<div class="bp-meta">${html}</div>`;
+  if (n.id === 'soon') return row('barrier', 'Пермь: скоро', meta('Мост перекрыт блокпостом МВД. Откроем, когда договоримся с сержантом.'));
   if (n.id === 'start') {
     const b = st.bonus;
     return b.ready
@@ -439,15 +451,11 @@ function boardHtml(st, pick) {
   const fi = BOARD.nodes.indexOf(frontier(st));
   const trails = BOARD.nodes.slice(1).map((b, k) => {
     const a = BOARD.nodes[k], mid = Math.round((a.x + b.x) / 2);
-    const cls = tileState(b, st) === 'locked' ? 'locked' : k < fi ? 'trav' : 'ahead';
+    const cls = ['locked', 'soon'].includes(tileState(b, st)) ? 'locked' : k < fi ? 'trav' : 'ahead';
     return { d: `M${a.x} ${a.y}H${mid}V${b.y}H${b.x}`, cls: k === fi && cls === 'ahead' ? 'ahead next' : cls };
   });
-  const zones = R.DISTRICTS.map((d) => {
-    const xs = BOARD.nodes.filter((n) => n.d === d).map((n) => n.x);
-    const x0 = Math.min(...xs) - 60, x1 = Math.max(...xs) + 60;
-    return `<div class="zone" style="--c:${ZONE[d.id]};left:${x0}px;width:${x1 - x0}px"></div>
-      <div class="zlabel" style="--c:${ZONE[d.id]};left:${Math.min(...xs) - 32}px">${d.name}</div>`;
-  }).join('');
+  const zones = BOARD.zones.map((z) => `<div class="zone z-${z.id}" style="left:${z.left}px;width:${z.right - z.left}px"></div>
+    <div class="zlabel" style="--c:${ZONE[z.id] || 'var(--muted)'};left:${z.left + 14}px">${z.name}</div>`).join('');
   return `<div class="map" id="map"><div class="map-in" style="width:${BOARD.width}px">${zones}
     <svg width="${BOARD.width}" height="336" shape-rendering="crispEdges">${trails.map((t) => `<path class="groove" d="${t.d}"/>`).join('')}${trails.map((t) => `<path class="trail ${t.cls}" d="${t.d}"/>`).join('')}</svg>
     ${BOARD.nodes.map((n) => tileHtml(n, st, n === pick)).join('')}
@@ -478,7 +486,7 @@ function placeBoard() {
 const VIEWS = {
   district() {
     const st = S.st, pick = picked(st);
-    return `${dnavHtml(st, (pick.d || R.DISTRICTS[0]).id)}${boardHtml(st, pick)}<div class="card map-panel" id="map-panel">${boardPanel(st, pick)}</div>`;
+    return `<div class="map-card">${dnavHtml(st, (pick.d || (pick.id === 'soon' ? R.DISTRICTS.at(-1) : R.DISTRICTS[0])).id)}${boardHtml(st, pick)}</div><div class="card map-panel" id="map-panel">${boardPanel(st, pick)}</div>`;
   },
 
   fight() {
@@ -581,7 +589,7 @@ const VIEWS = {
     out.push(t.smotryashchiy
       ? `<div class="card crown row">${icon('crown')}<div class="grow"><div class="title">Смотрящий: ${nameHtml(t.smotryashchiy)}</div><div class="muted">лучший прошлой недели</div></div></div>`
       : '<div class="card crown row">' + icon('crown') + '<div class="grow"><div class="title">Смотрящего пока нет</div><div class="muted">лучший этой недели получит корону в понедельник</div></div></div>');
-    out.push(`<div class="seg" role="group">${[['week', 'Неделя'], ['day', 'Сегодня'], ['all', 'Всё'], ['chronicle', 'Хроника']].map(([id, name]) => `<button data-act="top-tab" data-id="${id}" aria-pressed="${S.topTab === id}">${name}</button>`).join('')}</div>`);
+    out.push(`<div class="seg" role="group">${[['week', 'Неделя'], ['day', 'Сегодня'], ['all', 'Всё']].map(([id, name]) => `<button data-act="top-tab" data-id="${id}" aria-pressed="${S.topTab === id}">${name}</button>`).join('')}</div>`);
     const mine = { week: S.st.me.week, all: S.st.me.auth, day: S.st.daily?.skill ?? 0 };
     const flex = (id) => (S.st.donat.flex > serverNow() ? { score: t[id].find((r) => r.name === S.st.me.name)?.score ?? mine[id] } : null);
     const board = (rows, unit = '', bought = null) => {
@@ -591,16 +599,15 @@ const VIEWS = {
         ? `<ol class="board">${shown.map((r) => `<li class="${r.name === S.st.me.name ? 'me' : ''}"><span class="pos">${r.pos}</span><span>${nameHtml(r.name)}</span><span class="pts">${fmt(r.score)}${unit}</span></li>`).join('')}</ol>${bought ? '<p class="fine">*первое место куплено. Видно только тебе</p>' : ''}`
         : '<div class="card">Пока пусто. Будь первым.</div>';
     };
-    if (S.topTab === 'chronicle') {
-      out.push('<p class="muted">Заметные события района. Время примерное — до части дня.</p>');
-      if (!S.chronicle) out.push('<div class="loading">Листаем хронику…</div>');
-      else out.push(S.chronicle.length ? `<ul class="feed">${S.chronicle.map((e) => `<li><time>${esc(e.when)}</time>${chronicleLine(e)}</li>`).join('')}</ul>` : '<div class="card">Пока тихо.</div>');
-    } else if (S.topTab === 'day') {
+    if (S.topTab === 'day') {
       out.push('<h2>Махач дня</h2>', board(t.day, '', flex('day')), '<h2>Шаурма<small>заказов подряд</small></h2>', board(t.records?.shawarma || []), '<h2>Светофор<small>средняя реакция</small></h2>', board(t.records?.light || [], ' мс'));
     } else {
-      if (S.topTab === 'week') out.push(`<p class="muted">До конца сезона: <span data-until="${Date.now() + (t.weekEnds - serverNow())}" data-format="span">${span(t.weekEnds - serverNow())}</span></p>`);
-      out.push(board(t[S.topTab], '', flex(S.topTab)));
+      out.push(S.topTab === 'week'
+        ? `<p class="muted">По ${icon('star')} авторитету за неделю. До конца сезона: <span data-until="${Date.now() + (t.weekEnds - serverNow())}" data-format="span">${span(t.weekEnds - serverNow())}</span></p>`
+        : `<p class="muted">По ${icon('star')} авторитету за всё время</p>`);
+      out.push(board(t[S.topTab], icon('star'), flex(S.topTab)));
     }
+    out.push('<button class="btn ghost wide" data-act="chronicle" id="chronicle">Хроника района</button>');
     return out.join('');
   },
 
@@ -678,7 +685,6 @@ async function refresh() {
       S.top = await api('GET', '/top');
       S.badges = S.top.badges;
     }
-    if (S.tab === 'top' && S.topTab === 'chronicle') ({ events: S.chronicle, badges: S.badges } = await api('GET', '/chronicle'));
     render();
   } catch (e) {
     if (token) toast(e.message, true);
@@ -1186,12 +1192,16 @@ const ACTIONS = {
   uncover: () => cover(false),
   'top-tab': (el) => {
     S.topTab = el.dataset.id;
-    if (S.topTab === 'chronicle') {
-      local.chronicle = true;
-      saveLocal();
-    }
     render();
-    if (S.topTab === 'chronicle') refresh();
+  },
+  async chronicle() {
+    local.chronicle = true;
+    saveLocal();
+    renderCoach();
+    const r = await api('GET', '/chronicle');
+    S.badges = r.badges;
+    await sheet(`<h3>Хроника района</h3><p class="muted">Заметные события района. Время примерное — до части дня.</p>
+      ${r.events.length ? `<ul class="feed">${r.events.map((e) => `<li><time>${esc(e.when)}</time>${chronicleLine(e)}</li>`).join('')}</ul>` : '<p>Пока тихо.</p>'}`, { ok: 'Закрыть' });
   },
   async 'copy-code'() {
     try {
@@ -1302,6 +1312,10 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !S
 render();
 if (token) {
   await refresh();
+  requestAnimationFrame(() => {
+    render();
+    window.scrollTo(0, 0);
+  });
   const news = S.st?.feed.filter((f) => f.at > (local.seenFeed || 0) && (f.kind === 'raided' || f.kind === 'avenged'));
   if (news?.length) toastHtml(`Пока тебя не было: ${feedLine(news[0])}`, true);
 }

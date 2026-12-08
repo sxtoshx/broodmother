@@ -79,10 +79,11 @@ async (page) => {
     await b.waitForSelector('.foe .nm.vip', { timeout: 10000 });
     out.badgeSeenByOther = await b.$$eval('.foe .title', (els, name) => els.filter((e) => e.querySelector('.nm.vip') && e.innerText.includes(name)).map((e) => e.innerText)[0] || null, `Мажор${stamp}`);
     await b.tap('[data-tab="top"]');
-    await b.waitForSelector('[data-act="top-tab"][data-id="chronicle"]');
-    await b.tap('[data-act="top-tab"][data-id="chronicle"]');
-    await b.waitForSelector('.feed li', { timeout: 10000 });
-    out.chronicle = await b.$$eval('.feed li', (els) => els.map((e) => e.innerText).filter((t) => /VIP|почку/.test(t)));
+    await b.waitForSelector('#chronicle');
+    await b.tap('#chronicle');
+    await b.waitForSelector('.sheet .feed li', { timeout: 10000 });
+    out.chronicle = await b.$$eval('.sheet .feed li', (els) => els.map((e) => e.innerText).filter((t) => /VIP|почку/.test(t)));
+    await b.tap('.sheet [data-result="1"]');
 
     await a.tap('[data-tab="district"]');
     await a.waitForSelector('[data-pick="start"]');
