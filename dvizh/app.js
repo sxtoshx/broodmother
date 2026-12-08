@@ -1,7 +1,7 @@
 const V = new URL(import.meta.url).searchParams.get('v') || 'dev';
 const R = await import(`./rules.js?v=${V}`);
 
-const ICONS = 'gold,heart,aegis,cheese,gun,cross,pharmacy,bus,car,skull,apple,statue,bed,book,passport,scroll,chest,flag,spider,seven,crown,trophy,hourglass,target,gear,cards,strip,bottle,star,sun,rain,storm,snow,fog,moon,radio,tire,race,mvd,pin,sunset,barrier,license,meteor,bolt,shawarma,gres,ozon,wb,amber,kb,uschool,votes,chain,drip,shield,goldgun,bribe,lootbox,noads,xtwo,sale,card,kidney,sock,legbat,ad,spina,spinb,spinc,spind,twinka,twinkb,twinkc,flasha,flashb,glinta,glintb,glintc,opena,openb,openc,baryga'.split(',');
+const ICONS = 'gold,heart,aegis,cheese,gun,cross,pharmacy,bus,car,skull,apple,statue,bed,book,passport,scroll,chest,flag,spider,seven,crown,trophy,hourglass,target,gear,cards,strip,bottle,star,sun,rain,storm,snow,fog,moon,radio,tire,race,mvd,pin,sunset,barrier,license,meteor,bolt,shawarma,gres,ozon,wb,amber,kb,uschool,votes,chain,drip,shield,goldgun,bribe,lootbox,noads,xtwo,sale,card,kidney,sock,legbat,ad,spina,spinb,spinc,spind,twinka,twinkb,twinkc,flasha,flashb,glinta,glintb,glintc,opena,openb,openc,baryga,pawn'.split(',');
 const ICONS_URL = `../img/gta-icons.png?v=${V}`;
 const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? `http://${location.hostname}:8787/api/dvizh` : 'https://broodmother.nouten.ru/api/dvizh';
 const TOKEN_KEY = 'dvizhToken';
@@ -16,9 +16,9 @@ let token = localStorage.getItem(TOKEN_KEY);
 const local = { dismissed: {}, ...read(LOCAL_KEY, {}) };
 const saveLocal = () => localStorage.setItem(LOCAL_KEY, JSON.stringify(local));
 
-const S = { st: null, at: 0, tab: 'district', players: null, top: null, topTab: 'week', shopTab: 'baryga', badges: {}, busy: false };
+const S = { st: null, at: 0, tab: 'district', players: null, top: null, topTab: 'week', shopTab: 'baryga', badges: {}, busy: false, pick: null, boardX: null };
 const press = { el: null, pending: false };
-const PRESSABLE = '.btn, .task, .tab, .seg button, .coach button, .sw-btn';
+const PRESSABLE = '.btn, .tile, .tab, .seg button, .coach button, .sw-btn';
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => (Math.round(n) || 0).toLocaleString('ru-RU');
@@ -101,6 +101,8 @@ function forget() {
   localStorage.removeItem(TOKEN_KEY);
   S.st = null;
   S.seen = null;
+  S.pick = null;
+  S.boardX = null;
   render();
 }
 
@@ -154,8 +156,8 @@ function floatAt(target, html) {
 }
 
 const STEPS = [
-  { id: 'task', when: (st) => !Object.keys(st.me.mastery).length, tab: 'district', target: '[data-id="seeds"]', title: 'Первая движуха', text: `Жми «Толкнуть семки». Движухи тратят ${icon('bolt')} энергию и дают ${icon('gold')} голду и ${icon('star')} авторитет.` },
-  { id: 'bonus', when: (st) => st.bonus.ready, tab: 'district', target: '[data-act="bonus"]', title: 'Общак', text: 'Заходи каждый день: серия до 7 дней, общак жирнеет.' },
+  { id: 'task', when: (st) => !Object.keys(st.me.mastery).length, tab: 'district', target: '[data-pick="seeds"]', title: 'Первая движуха', text: `Тапни клетку «Толкнуть семки» и жми «Сделать». Движухи тратят ${icon('bolt')} энергию и дают ${icon('gold')} голду и ${icon('star')} авторитет.` },
+  { id: 'bonus', when: (st) => st.bonus.ready, tab: 'district', target: '[data-pick="start"]', title: 'Общак', text: 'Клетка «Старт» — общак. Забирай каждый день: серия до 7 дней, общак жирнеет.' },
   { id: 'shop', when: (st) => !st.me.items.length, tab: 'shop', target: '[data-id="bahily"]', title: 'Загляни к Барыге', text: `Бахилы за ${goldAmt(15)} дают +1 защиты. Стволы поднимают урон.` },
   { id: 'donat', when: (st) => !st.me.votes && !st.donat.pays.mama, tab: 'shop', target: '#t-votes-chip', title: 'Донат', text: `${icon('votes')} Голоса — донатная валюта района. Мамина карта даёт 7 в день. Донат обязателен.` },
   { id: 'practice', when: () => !local.practiced, tab: 'fight', target: '[data-act="practice"]', title: 'Как махаться', text: 'Кулаки летят по двум дорожкам. Жми левую или правую половину экрана, когда кулак в рамке.' },
@@ -248,6 +250,7 @@ function render() {
   renderTop();
   renderTabs();
   $('#view').innerHTML = VIEWS[S.tab]();
+  if (S.tab === 'district') placeBoard();
   if (S.tab === 'me') preloadTg();
   renderCoach();
 }
@@ -359,30 +362,123 @@ function telegramAuth() {
   ]);
 }
 
+const ZONE = { center: '#ff4fb8', kama: '#4aa3ff', triada: '#ff4a4a' };
+const ZONE_SHORT = { center: 'Центр', kama: 'Кама', triada: 'Триада' };
+const TILE = { task: [64, 76], corner: [92, 92] };
+const BOARD = (() => {
+  const height = 336, lanes = [0.3, 0.68, 0.42, 0.74, 0.26, 0.58];
+  const nodes = [{ kind: 'corner', id: 'start' }];
+  for (const d of R.DISTRICTS) {
+    for (const t of d.tasks) nodes.push({ kind: 'task', id: t.id, d, t });
+    nodes.push({ kind: 'corner', id: `d-${d.id}`, d });
+  }
+  let x = 70;
+  nodes.forEach((n, i) => {
+    const corner = n.kind === 'corner';
+    if (corner && i) x += 40;
+    n.x = x;
+    n.y = corner ? height / 2 : Math.round((height * lanes[i % lanes.length] + (((i * 37) % 7) - 3) * 4) / 8) * 8;
+    x += 96 + (corner ? 40 : 0);
+  });
+  return { nodes, width: x + 20, byId: Object.fromEntries(nodes.map((n) => [n.id, n])) };
+})();
+
+function tileState(n, st) {
+  if (n.id === 'start') return st.bonus.ready ? 'ready' : 'got';
+  if (!st.open.includes(n.d.id)) return 'locked';
+  if (n.kind === 'corner') return R.districtDone(n.d, st.me.mastery) ? 'got' : 'todo';
+  return (st.me.mastery[n.id] || 0) >= n.d.reps ? 'mastered' : 'open';
+}
+const frontier = (st) => BOARD.nodes.find((n) => n.kind === 'task' && tileState(n, st) === 'open') || BOARD.nodes.at(-1);
+const picked = (st) => BOARD.byId[S.pick] || (st.bonus.ready ? BOARD.byId.start : frontier(st));
+const masteredIn = (d, st) => d.tasks.filter((t) => (st.me.mastery[t.id] || 0) >= d.reps).length;
+const pawnAt = (n) => `translate(${n.x - TILE[n.kind][0] / 2 - 12}px,${n.y - TILE[n.kind][1] / 2 - 26}px)`;
+
+function tileHtml(n, st, sel) {
+  const s = tileState(n, st), [w, h] = TILE[n.kind];
+  let body;
+  if (n.id === 'start') body = `<b>Старт</b>${icon('chest')}<span>Общак</span>`;
+  else if (n.kind === 'corner') body = `<b>${ZONE_SHORT[n.d.id]}</b>${icon(s === 'got' ? 'trophy' : 'chest')}<span>${s === 'got' ? 'взято' : `+${fmt(n.d.gold)}`}</span>`;
+  else {
+    const k = Math.min(st.me.mastery[n.id] || 0, n.d.reps);
+    const pips = Array.from({ length: n.d.reps }, (_, j) => `<i${j < k ? ' class="on"' : ''}></i>`).join('');
+    body = `<span class="band">${icon('bolt')}${n.t.energy}</span><span class="ico">${icon(n.t.icon)}</span><span class="pips">${pips}</span>${s === 'mastered' ? `<span class="badge">${icon('star')}</span>` : ''}`;
+  }
+  const label = n.t ? n.t.name : n.d ? `${n.d.name}: награда за район` : 'Общак';
+  const kind = n.id === 'start' ? 'corner start' : n.kind === 'corner' ? 'corner' : 'task';
+  return `<button class="tile ${kind} ${s}${sel ? ' sel' : ''}" data-act="pick" data-pick="${n.id}" aria-label="${label}" aria-pressed="${sel}"
+    style="--c:${n.d ? ZONE[n.d.id] : 'var(--gold)'};left:${n.x - w / 2}px;top:${n.y - h / 2}px">${body}</button>`;
+}
+
+function boardPanel(st, n) {
+  const s = tileState(n, st);
+  const row = (ico, title, ...lines) => `<div class="bp-row">${icon(ico)}<div class="bp-body"><div class="title">${title}</div>${lines.filter(Boolean).join('')}</div></div>`;
+  const meta = (html) => `<div class="bp-meta">${html}</div>`;
+  if (n.id === 'start') {
+    const b = st.bonus;
+    return b.ready
+      ? `${row('chest', `Общак: ${b.streak}-й день подряд`, meta(`${goldAmt(b.gold, '+')} ${energyAmt(b.energy, '+')} ${authAmt(b.auth, '+')}`), meta('Заходи каждый день: серия до 7 дней, общак жирнеет'))}<button class="btn gold wide" data-act="bonus">Забрать</button>`
+      : row('chest', 'Общак на сегодня забран', meta(`Серия ${b.streak} д. Завтра снова здесь`));
+  }
+  if (n.kind === 'corner') {
+    const next = R.DISTRICTS[R.DISTRICTS.indexOf(n.d) + 1];
+    const how = s === 'got' ? (next ? `Открыт проход в «${next.name}»` : 'Весь район твой') : `Освой каждую движуху по ${n.d.reps} раз${next ? `, и откроется «${next.name}»` : ''}`;
+    return row(s === 'got' ? 'trophy' : 'chest', `${n.d.name}: ${s === 'got' ? 'освоен' : 'награда за район'}`, meta(`${goldAmt(n.d.gold, '+')} ${authAmt(n.d.auth, '+')}`), meta(how));
+  }
+  const t = n.t;
+  if (s === 'locked') {
+    const prev = R.DISTRICTS[R.DISTRICTS.indexOf(n.d) - 1];
+    return row(t.icon, t.name, meta(`Сначала освой «${prev.name}»: каждую движуху по ${prev.reps} раз`));
+  }
+  const k = Math.min(st.me.mastery[t.id] || 0, n.d.reps);
+  return `${row(t.icon, t.name, meta(`<span class="amt">+${t.gold[0]}–${t.gold[1]}${icon('gold')}</span>${authAmt(t.auth, '+')}${k >= n.d.reps ? '<span class="done-mark">освоено</span>' : `<span>${k}/${n.d.reps}</span>`}`),
+    `<span class="bar"><i style="width:${(k / n.d.reps) * 100}%"></i></span>`)}<button class="btn wide" data-act="task" data-id="${t.id}">Сделать ${costTag(t.energy)}</button>`;
+}
+
+function boardHtml(st, pick) {
+  const fi = BOARD.nodes.indexOf(frontier(st));
+  const trails = BOARD.nodes.slice(1).map((b, k) => {
+    const a = BOARD.nodes[k], mid = Math.round((a.x + b.x) / 2);
+    const cls = tileState(b, st) === 'locked' ? 'locked' : k < fi ? 'trav' : 'ahead';
+    return { d: `M${a.x} ${a.y}H${mid}V${b.y}H${b.x}`, cls: k === fi && cls === 'ahead' ? 'ahead next' : cls };
+  });
+  const zones = R.DISTRICTS.map((d) => {
+    const xs = BOARD.nodes.filter((n) => n.d === d).map((n) => n.x);
+    const x0 = Math.min(...xs) - 60, x1 = Math.max(...xs) + 60;
+    return `<div class="zone" style="--c:${ZONE[d.id]};left:${x0}px;width:${x1 - x0}px"></div>
+      <div class="zlabel" style="--c:${ZONE[d.id]};left:${Math.min(...xs) - 32}px">${d.name}</div>`;
+  }).join('');
+  return `<div class="map" id="map"><div class="map-in" style="width:${BOARD.width}px">${zones}
+    <svg width="${BOARD.width}" height="336" shape-rendering="crispEdges">${trails.map((t) => `<path class="groove" d="${t.d}"/>`).join('')}${trails.map((t) => `<path class="trail ${t.cls}" d="${t.d}"/>`).join('')}</svg>
+    ${BOARD.nodes.map((n) => tileHtml(n, st, n === pick)).join('')}
+    <span class="pawn" style="transform:${pawnAt(pick)}">${icon('pawn')}</span></div></div>`;
+}
+
+function dnavHtml(st, current) {
+  return `<nav class="dnav">${R.DISTRICTS.map((d) => {
+    const locked = !st.open.includes(d.id);
+    return `<button data-act="board-jump" data-d="${d.id}" style="--c:${ZONE[d.id]}" aria-current="${d.id === current}"${locked ? ' class="locked"' : ''}><i class="sw"></i>${ZONE_SHORT[d.id]} ${locked ? icon('skull') : `${masteredIn(d, st)}/${d.tasks.length}`}</button>`;
+  }).join('')}</nav>`;
+}
+
+function boardCentre() {
+  const board = $('#map');
+  if (!board) return null;
+  const mid = board.scrollLeft + board.clientWidth / 2;
+  return BOARD.nodes.filter((n) => n.d).reduce((a, b) => (Math.abs(b.x - mid) < Math.abs(a.x - mid) ? b : a)).d.id;
+}
+
+function placeBoard() {
+  const board = $('#map');
+  if (!board) return;
+  board.scrollLeft = S.boardX ?? picked(S.st).x - board.clientWidth * 0.4;
+  S.boardX = board.scrollLeft;
+}
+
 const VIEWS = {
   district() {
-    const st = S.st, me = st.me, out = [];
-    if (st.bonus.ready) {
-      out.push(`<div class="card hot row"><span class="big-ico">${icon('chest')}</span><div class="grow"><div class="title">Общак: ${st.bonus.streak}-й день подряд</div>
-        <div class="muted">${goldAmt(st.bonus.gold, '+')} ${energyAmt(st.bonus.energy, '+')} ${authAmt(st.bonus.auth, '+')}</div></div>
-        <button class="btn gold" data-act="bonus">Забрать</button></div>`);
-    }
-    R.DISTRICTS.forEach((d, i) => {
-      const mastered = d.tasks.filter((t) => (me.mastery[t.id] || 0) >= d.reps).length;
-      out.push(`<h2>${d.name}<small>${mastered}/${d.tasks.length} освоено</small></h2>`);
-      if (!st.open.includes(d.id)) {
-        out.push(`<div class="card lock">Освой «${R.DISTRICTS[i - 1].name}» целиком: каждую движуху по ${R.DISTRICTS[i - 1].reps} раза. За это район откроется, а сверху ${goldAmt(R.DISTRICTS[i - 1].gold, '+')}.</div>`);
-        return;
-      }
-      if (mastered < d.tasks.length) out.push(`<p class="muted">Освоишь все движухи по ${d.reps} раз — получишь ${goldAmt(d.gold, '+')} и ${authAmt(d.auth, '+')}.</p>`);
-      for (const t of d.tasks) {
-        const n = Math.min(me.mastery[t.id] || 0, d.reps);
-        out.push(`<button class="task" data-act="task" data-id="${t.id}"><span class="t-ico">${icon(t.icon)}</span><span class="t-body"><span class="title">${t.name}</span>
-          <span class="t-meta"><span class="amt">+${t.gold[0]}–${t.gold[1]}${icon('gold')}</span>${authAmt(t.auth, '+')}${n >= d.reps ? '<span class="done-mark">освоено</span>' : `<span>${n}/${d.reps}</span>`}</span>
-          <span class="bar"><i style="width:${(n / d.reps) * 100}%"></i></span></span><span class="cost">${icon('bolt')}${t.energy}</span></button>`);
-      }
-    });
-    return out.join('');
+    const st = S.st, pick = picked(st);
+    return `${dnavHtml(st, (pick.d || R.DISTRICTS[0]).id)}${boardHtml(st, pick)}<div class="card map-panel" id="map-panel">${boardPanel(st, pick)}</div>`;
   },
 
   fight() {
@@ -974,7 +1070,26 @@ const ACTIONS = {
     const r = await api('POST', '/bonus');
     toastHtml(`Общак забран: ${goldAmt(r.gold, '+')} ${energyAmt(r.energy, '+')} ${authAmt(r.auth, '+')} · серия ${r.streak} д.`);
     sfx('coins');
+    S.pick = frontier(S.st).id;
     render();
+    const board = $('#map');
+    board?.scrollTo({ left: BOARD.byId[S.pick].x - board.clientWidth * 0.4, behavior: reduceMotion() ? 'auto' : 'smooth' });
+  },
+  pick(el) {
+    const n = BOARD.byId[el.dataset.pick];
+    S.pick = n.id;
+    document.querySelectorAll('.tile.sel').forEach((t) => {
+      t.classList.remove('sel');
+      t.setAttribute('aria-pressed', 'false');
+    });
+    el.classList.add('sel');
+    el.setAttribute('aria-pressed', 'true');
+    $('.pawn').style.transform = pawnAt(n);
+    $('#map-panel').innerHTML = boardPanel(S.st, n);
+  },
+  'board-jump': (el) => {
+    const n = BOARD.nodes.find((x) => x.d?.id === el.dataset.d);
+    $('#map').scrollTo({ left: n.x - 60, behavior: reduceMotion() ? 'auto' : 'smooth' });
   },
   async buy(el) {
     const id = el.dataset.id;
@@ -1159,6 +1274,12 @@ document.addEventListener('pointerdown', (e) => {
   el.classList.add('is-pressed');
 });
 document.addEventListener('pointerup', release);
+document.addEventListener('scroll', (e) => {
+  if (e.target.id !== 'map') return;
+  S.boardX = e.target.scrollLeft;
+  const current = boardCentre();
+  document.querySelectorAll('.dnav button').forEach((b) => b.setAttribute('aria-current', String(b.dataset.d === current)));
+}, { capture: true, passive: true });
 document.addEventListener('pointercancel', release);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('#fight')) cover(!$('#cover'));

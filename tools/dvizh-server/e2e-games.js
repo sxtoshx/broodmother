@@ -12,7 +12,7 @@ async (page) => {
     const joined = p.waitForResponse((r) => r.url().includes('/api/dvizh/join'));
     await p.tap('#join-form button');
     const { state } = await (await joined).json();
-    await p.waitForSelector('.task');
+    await p.waitForSelector('#map');
     return state.me.id;
   };
   const center = async (el) => { const r = await el.boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
@@ -42,6 +42,7 @@ async (page) => {
     const stamp = Date.now() % 100000;
     const aId = await join(a, `Игрок${stamp}`);
     await rules(a);
+    await a.tap('[data-pick="start"]');
     await a.tap('[data-act="bonus"]');
     await a.waitForTimeout(500);
     await a.tap('[data-tab="games"]');

@@ -11,7 +11,7 @@ async (page) => {
     await p.goto(BASE);
     await p.fill('#name', name);
     await p.tap('#join-form button');
-    await p.waitForSelector('.task');
+    await p.waitForSelector('#map');
   };
   const votes = (p) => p.$eval('#t-votes', (e) => Number(e.textContent.replace(/\D/g, '')));
   const okSheet = (p) => p.tap('.sheet [data-result="1"]');
@@ -85,7 +85,8 @@ async (page) => {
     out.chronicle = await b.$$eval('.feed li', (els) => els.map((e) => e.innerText).filter((t) => /VIP|почку/.test(t)));
 
     await a.tap('[data-tab="district"]');
-    await a.waitForSelector('[data-act="bonus"]');
+    await a.waitForSelector('[data-pick="start"]');
+    await a.tap('[data-pick="start"]');
     await a.tap('[data-act="bonus"]');
     await a.waitForTimeout(400);
     await a.tap('#t-votes-chip');

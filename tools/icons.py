@@ -310,6 +310,10 @@ DRAWN = {
         '................', '.......rr.......', '......rrrr......', '.....rrrrrr.....', '....rrrrrrrr....', '..rrmmmmmmmmrr..',
         '...BBBBBBBBBb...', '...Bbbbbbbbbn...', '...BSSSSSSSSn...', '...bSSSSSSSSn...', '....Bbbbbbbn....', '....bbbbbbbn....',
         '.....bbbbbn.....', '......bbbn......', '.......bn.......', '................']),
+    'pawn': ({'P': '#ffb3de', 'p': '#ff4fb8', 'q': '#b8307f'}, [
+        '................', '......PPpp......', '.....PPpppp.....', '.....Pppppq.....', '.....Pppppq.....', '......ppqq......',
+        '.....PPppqq.....', '......Pppq......', '......Pppq......', '.....Ppppqq.....', '....PPppppqq....', '....Pppppppq....',
+        '...PPppppppqq...', '...Pppppppppq...', '..qqqqqqqqqqqq..', '................']),
 }
 
 

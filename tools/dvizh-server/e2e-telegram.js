@@ -28,7 +28,7 @@ async (page) => {
     out.clientId = await a.evaluate(() => window.__tgOpts?.client_id);
     out.popupInsideTap = await a.evaluate(() => window.__tgGesture);
     await a.tap('#join-form button');
-    await a.waitForSelector('.task');
+    await a.waitForSelector('#map');
     await a.tap('[data-tab="me"]');
     out.linkedCard = await a.$eval('#view', (e) => e.innerText.includes('Telegram привязан'));
     const nameA = await a.$eval('#t-name', (e) => e.textContent);
@@ -36,14 +36,14 @@ async (page) => {
     const a2 = await phone(fixture.fresh);
     pages.push(a2);
     await a2.tap('[data-act="tg-login"]');
-    await a2.waitForSelector('.task', { timeout: 10000 });
+    await a2.waitForSelector('#map', { timeout: 10000 });
     out.secondDeviceSameName = (await a2.$eval('#t-name', (e) => e.textContent)) === nameA;
 
     const b = await phone(fixture.linker);
     pages.push(b);
     await b.fill('#name', `Старый${Date.now() % 10000}`);
     await b.tap('#join-form button');
-    await b.waitForSelector('.task');
+    await b.waitForSelector('#map');
     const nameB = await b.$eval('#t-name', (e) => e.textContent);
     await b.tap('[data-tab="me"]');
     await b.waitForSelector('#tg-link');
@@ -55,7 +55,7 @@ async (page) => {
     const b2 = await phone(fixture.linker);
     pages.push(b2);
     await b2.tap('[data-act="tg-login"]');
-    await b2.waitForSelector('.task', { timeout: 10000 });
+    await b2.waitForSelector('#map', { timeout: 10000 });
     out.oldAccountFromNewPhone = (await b2.$eval('#t-name', (e) => e.textContent)) === nameB;
 
     await b.tap('[data-act="tg-unlink"]');

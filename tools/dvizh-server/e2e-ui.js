@@ -10,10 +10,12 @@ async (page) => {
     await p.goto(BASE);
     await p.fill('#name', `Гайд${Date.now() % 100000}`);
     await p.tap('#join-form button');
-    await p.waitForSelector('.task');
+    await p.waitForSelector('#map');
 
-    await p.tap('[data-id="seeds"]');
+    await p.tap('[data-pick="seeds"]');
+    await p.tap('[data-act="task"][data-id="seeds"]');
     await p.waitForTimeout(400);
+    await p.tap('[data-pick="start"]');
     await p.tap('[data-act="bonus"]');
     await p.waitForTimeout(400);
     await p.tap('[data-tab="shop"]');
@@ -59,7 +61,7 @@ async (page) => {
     out.tabSwitched = await p.$eval('[data-tab="fight"]', (el) => el.getAttribute('aria-current'));
 
     await p.tap('[data-tab="district"]');
-    const task = await p.$('[data-id="polo"]');
+    const task = await p.$('[data-pick="polo"]');
     const tb = await task.boundingBox();
     await p.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
     await p.mouse.down();
