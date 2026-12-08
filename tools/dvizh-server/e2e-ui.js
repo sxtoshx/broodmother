@@ -80,7 +80,7 @@ async (page) => {
   out.errors = errors;
   const fails = [
     errors.length && 'page errors',
-    out.replayed.length !== 12 && 'guide replay must show all 12 tips',
+    out.replayed.length !== 13 && 'guide replay must show all 13 tips',
     out.coachAfterReplay && 'guide must end after replay',
     !(out.tabPressed.cls && out.tabPressed.transform !== 'none') && 'tab press phase',
     !(out.tabReleasing.connected && !out.tabReleasing.cls) && 'tab release phase',

@@ -73,11 +73,12 @@ const SCHEMA = `
   create table if not exists boss_kills (week integer primary key, hp integer not null, at integer not null);
 `;
 
-export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBotId = null, jwks = undefined, logger = console.log }) {
+export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBotId = null, jwks = undefined, logger = console.log, roll = (n) => randomInt(n) }) {
   if (!secret) throw new Error('DVIZH_SECRET is required');
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);
   if (!db.prepare('pragma table_info(players)').all().some((col) => col.name === 'tg_id')) db.exec('alter table players add column tg_id integer');
+  if (!db.prepare('pragma table_info(events)').all().some((col) => col.name === 'votes')) db.exec('alter table events add column votes integer not null default 0');
   db.exec('create unique index if not exists players_tg on players (tg_id) where tg_id is not null');
   const verifyTg = tgBotId ? telegramVerifier({ botId: tgBotId, jwks, log: logger }) : null;
 
@@ -91,7 +92,7 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBot
     byTg: db.prepare('select * from players where tg_id = ?'),
     setTg: db.prepare('update players set tg_id = ? where id = ?'),
     setEnergy: db.prepare('update players set energy = ?, energy_at = ? where id = ?'),
-    sums: db.prepare(`select coalesce(sum(gold), 0) as gold, coalesce(sum(auth), 0) as auth,
+    sums: db.prepare(`select coalesce(sum(gold), 0) as gold, coalesce(sum(auth), 0) as auth, coalesce(sum(votes), 0) as votes,
       coalesce(sum(case when auth > 0 then auth end), 0) as xp,
       coalesce(sum(case when week = ? then auth end), 0) as week
       from events where player = ?`),
@@ -100,7 +101,11 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBot
     districts: db.prepare("select ref from events where player = ? and kind = 'district'"),
     countKindDay: db.prepare('select count(*) as n from events where player = ? and kind = ? and day = ?'),
     bonusDays: db.prepare("select day from events where player = ? and kind = 'bonus' order by day desc limit 8"),
-    event: db.prepare('insert into events (player, kind, ref, gold, auth, other, at, day, week) values (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    event: db.prepare('insert into events (player, kind, ref, gold, auth, other, at, day, week, votes) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    donatRows: db.prepare("select kind, ref, at from events where player = ? and kind in ('donat', 'drop', 'use', 'title', 'topup') order by at, id"),
+    usedFor: db.prepare("select 1 from events where player = ? and kind = 'use' and ref = ?"),
+    allDonatRows: db.prepare(`select p.name, e.kind, e.ref, e.at from events e join players p on p.id = e.player
+      where e.kind in ('donat', 'drop', 'use', 'title') order by e.at, e.id`),
     lastRaided: db.prepare("select max(at) as at from events where player = ? and kind = 'raided'"),
     pairRaids: db.prepare("select count(*) as n from events where player = ? and other = ? and kind = 'raid' and day = ?"),
     pairDefends: db.prepare("select count(*) as n from events where player = ? and other = ? and kind = 'defended' and day = ?"),
@@ -119,6 +124,8 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBot
           join players p on p.id = e.player left join players o on o.id = e.other
           where (e.kind in ('raid', 'revenge') and (e.gold > 0 or e.auth > 0)) or e.kind in ('district', 'spit')
             or (e.kind = 'slots' and e.gold >= 100) or (e.kind = 'shawarma' and e.auth >= 6)
+            or (e.kind = 'donat' and e.ref in ('vip', 'shield', 'starter')) or (e.kind = 'drop' and e.ref = 'legbat')
+            or (e.kind = 'topup' and e.ref = 'kidney')
         union all select * from (select created_at, 'join', name, null, 0, 0, null from players order by created_at desc limit 5)
         union all select at, 'boss', null, null, 0, 0, week from boss_kills
       ) order by at desc limit 200`),
@@ -173,7 +180,7 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBot
     const items = q.items.all(p.id).map((r) => r.ref);
     const mastery = Object.fromEntries(q.mastery.all(p.id).map((r) => [r.ref, r.n]));
     return {
-      id: p.id, name: p.name, tg: p.tg_id != null, gold: s.gold, auth: s.auth, xp: s.xp, week: s.week, level, cap,
+      id: p.id, name: p.name, tg: p.tg_id != null, gold: s.gold, auth: s.auth, votes: s.votes, xp: s.xp, week: s.week, level, cap,
       energy: R.energyNow(p.energy, p.energy_at, cap, c.t), items, mastery, ...R.statsOf(items),
     };
   };
@@ -184,8 +191,15 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBot
   };
   const addEnergy = (p, prof, amount, c) => q.setEnergy.run(prof.energy + amount, c.t, p.id);
 
-  const log = (player, kind, c, { ref = null, gold = 0, auth = 0, other = null } = {}) =>
-    q.event.run(player, kind, ref === null ? null : String(ref), gold, auth, other, c.t, c.day, c.week);
+  const log = (player, kind, c, { ref = null, gold = 0, auth = 0, other = null, votes = 0 } = {}) =>
+    q.event.run(player, kind, ref === null ? null : String(ref), gold, auth, other, c.t, c.day, c.week, votes);
+
+  const donat = (id, c) => R.donatOf(q.donatRows.all(id), c.t);
+  const shieldOf = (id, c) => Math.max(0, donat(id, c).shield - c.t);
+  const badges = (c) => {
+    const rows = Map.groupBy(q.allDonatRows.all(), (r) => r.name);
+    return Object.fromEntries([...rows].map(([name, list]) => [name, R.badgeOf(R.donatOf(list, c.t))]).filter(([, b]) => b.vip || b.title));
+  };
 
   const streakOf = (p, c) => {
     const days = q.bonusDays.all(p.id).map((r) => r.day);
@@ -215,8 +229,10 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBot
     const prof = profile(p, c);
     const daily = q.daily.get(p.id, c.day);
     const bonus = streakOf(p, c);
+    const d = donat(p.id, c);
     return {
-      me: prof,
+      me: { ...prof, ...R.badgeOf(d) },
+      donat: d,
       now: c.t,
       day: c.day,
       week: c.week,
@@ -233,6 +249,7 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBot
       daily: daily ? { done: !!daily.done_at, skill: daily.skill ?? 0 } : null,
       boss: bossState(c, p.id),
       protectedFor: isProtected(p.id, c),
+      shieldFor: Math.max(0, d.shield - c.t),
       revenge: q.revengeable.all(p.id, c.t - R.REVENGE_MS).map((r) => ({ fight: r.ref, name: r.other && r.name, gold: -r.gold, auth: -r.auth, until: r.at + R.REVENGE_MS })),
       feed: q.feed.all(p.id),
     };
@@ -250,12 +267,15 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBot
 
   const startFight = (p, body, c) => tx(() => {
     const prof = profile(p, c);
+    const d = donat(p.id, c);
     const kind = typeof body.kind === 'string' ? body.kind : '';
     let target = null, revenge = null, hp = null, diff = R.DAILY_DIFF, name, bet = 0;
     if (kind === 'raid') {
       const v = q.byId.get(Number(body.target));
       if (!v || v.id === p.id) throw new Fail(404, 'Нет такого пацана');
+      if (d.shield) throw new Fail(400, 'Ты под крышей МВД — пока она есть, наезжать нельзя');
       if (isProtected(v.id, c)) throw new Fail(400, `${v.name} отлёживается в ЦРБ, не трогай`);
+      if (shieldOf(v.id, c)) throw new Fail(400, `${v.name} под крышей МВД, не трогай`);
       if (q.pairRaids.get(p.id, v.id, c.day).n >= R.RAID_PER_PAIR_PER_DAY) throw new Fail(400, `Сегодня ты ${v.name} уже нагнул`);
       const vv = victimView(v, c);
       target = v.id; hp = vv.hp; diff = vv.diff; name = v.name;
@@ -284,14 +304,19 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBot
     spendEnergy(p, prof, Object.hasOwn(R.GAMES, kind) ? R.GAMES[kind].cost : R.COST[kind], c);
     const id = randomBytes(12).toString('base64url');
     const seed = seedFor(kind, c);
+    const golden = (kind === 'raid' || kind === 'revenge') && d.kalash > 0;
+    const atk = prof.atk + (golden ? R.DONAT.kalash.atk : 0);
+    const tip = kind === 'shells' && d.bribe > 0 ? R.shellAnswer(R.shellSwaps(seed, diff)) : null;
     try {
-      q.insertFight.run(id, p.id, kind, target, revenge, seed, diff, hp, prof.atk, c.day, c.week, c.t);
+      q.insertFight.run(id, p.id, kind, target, revenge, seed, diff, hp, atk, c.day, c.week, c.t);
     } catch (e) {
       if (String(e.message).includes('UNIQUE')) throw new Fail(400, kind === 'daily' ? 'Махач дня уже был. Завтра новый' : 'Уже мстил');
       throw e;
     }
     if (bet) log(p.id, 'bet', c, { ref: id, gold: -bet });
-    return { id, kind, seed, diff, level: diff, bet, hp, atk: prof.atk, name, version: R.VERSION };
+    if (golden) log(p.id, 'use', c, { ref: `kalash:${id}` });
+    if (tip !== null) log(p.id, 'use', c, { ref: `bribe:${id}` });
+    return { id, kind, seed, diff, level: diff, bet, hp, atk, golden, tip, name, version: R.VERSION };
   });
 
   const killBossIfDead = (c) => {
@@ -352,8 +377,9 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBot
       return { done: [result.skill, damage, 0], out };
     }
     const revenge = f.kind === 'revenge';
-    const blocked = !revenge && (q.pairRaids.get(p.id, v.id, c.day).n >= R.RAID_PER_PAIR_PER_DAY || isProtected(v.id, c));
-    out.loot = blocked ? { gold: 0, auth: 0, blocked: true } : R.raidLoot(profile(v, c), revenge);
+    const blocked = !revenge && (q.pairRaids.get(p.id, v.id, c.day).n >= R.RAID_PER_PAIR_PER_DAY || isProtected(v.id, c) || shieldOf(v.id, c) > 0 || shieldOf(p.id, c) > 0);
+    out.golden = !!q.usedFor.get(p.id, `kalash:${f.id}`);
+    out.loot = blocked ? { gold: 0, auth: 0, blocked: true } : { ...R.raidLoot(profile(v, c), revenge), ...(out.golden ? { auth: 0 } : {}) };
     if (!blocked) {
       log(p.id, revenge ? 'revenge' : 'raid', c, { ref: f.id, gold: out.loot.gold, auth: out.loot.auth, other: v.id });
       log(v.id, revenge ? 'avenged' : 'raided', c, { ref: f.id, gold: -out.loot.gold, auth: -out.loot.auth, other: p.id });
@@ -401,13 +427,72 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBot
       addEnergy(p, prof, R.DRINK.energy, c);
       return { energy: R.DRINK.energy };
     }
-    const item = R.ITEM[body.id];
-    if (!item) throw new Fail(404, 'Барыга такого не возит');
+    const item = typeof body.id === 'string' && Object.hasOwn(R.ITEM, body.id) ? R.ITEM[body.id] : null;
+    if (!item || item.chest) throw new Fail(404, 'Барыга такого не возит');
     if (prof.items.includes(item.id)) throw new Fail(400, 'Уже есть');
     if (prof.level < item.level) throw new Fail(400, `Нужен ${item.level} уровень`);
     if (prof.gold < item.price) throw new Fail(400, 'Не хватает голды');
     log(p.id, 'item', c, { ref: item.id, gold: -item.price });
     return { item: item.id };
+  });
+
+  const topup = (p, body, c) => tx(() => {
+    const id = typeof body.method === 'string' && Object.hasOwn(R.PAY, body.method) ? body.method : null;
+    if (!id) throw new Fail(400, 'Таким не платят');
+    const m = R.PAY[id];
+    if (donat(p.id, c).pays[id] >= (m.once ? 1 : m.perDay)) throw new Fail(400, m.limit);
+    const prof = profile(p, c);
+    if (m.gold && prof.gold < m.gold) throw new Fail(400, 'Триада в долг не верит: не хватает голды');
+    if (m.energy) spendEnergy(p, prof, m.energy, c);
+    log(p.id, 'topup', c, { ref: id, gold: -(m.gold || 0), votes: m.votes });
+    return { method: id, votes: m.votes };
+  });
+
+  const openChest = (p, prof, d, c) => {
+    const drop = R.chestDrop(roll(R.CHEST.of));
+    if ((drop.item && prof.items.includes(drop.item)) || (drop.title && d.titles.includes(drop.title))) {
+      log(p.id, 'drop', c, { ref: `${drop.id}:dup`, gold: drop.dupGold });
+      return { ...drop, dup: true, gold: drop.dupGold };
+    }
+    log(p.id, 'drop', c, { ref: drop.id, gold: drop.gold || 0 });
+    if (drop.item) log(p.id, 'item', c, { ref: drop.item });
+    if (drop.energy) addEnergy(p, prof, drop.energy, c);
+    return drop;
+  };
+
+  const buyDonat = (p, body, c) => tx(() => {
+    const prof = profile(p, c);
+    const d = donat(p.id, c);
+    const pay = (price) => {
+      if (prof.votes < price) throw new Fail(400, 'Не хватает голосов — пополни');
+    };
+    if (body.id === 'title') {
+      const t = typeof body.title === 'string' && Object.hasOwn(R.TITLES, body.title) ? R.TITLES[body.title] : null;
+      if (!t?.price) throw new Fail(404, 'Такой титул не продаётся');
+      if (d.titles.includes(body.title)) throw new Fail(400, 'Уже твой — надень в профиле');
+      pay(t.price);
+      log(p.id, 'donat', c, { ref: `title:${body.title}`, votes: -t.price });
+      return { bought: 'title', title: body.title };
+    }
+    const id = typeof body.id === 'string' && Object.hasOwn(R.DONAT, body.id) ? body.id : null;
+    if (!id) throw new Fail(404, 'Такого в донате нет');
+    const item = R.DONAT[id];
+    if (item.once && d.bought[id]) throw new Fail(400, 'Уже куплено. Это навсегда');
+    if (item.perDay && d.drips >= item.perDay) throw new Fail(400, 'Вторую капельницу ЦРБ не ставит. Завтра');
+    const cooldown = item.cooldownHours ? d.shieldAt + item.cooldownHours * 3600000 - c.t : 0;
+    if (cooldown > 0) throw new Fail(400, `МВД крышует раз в двое суток. Следующая крыша через ${Math.ceil(cooldown / 3600000)} ч`);
+    pay(item.price);
+    log(p.id, 'donat', c, { ref: id, votes: -item.price });
+    if (item.energy) addEnergy(p, prof, item.energy, c);
+    return { bought: id, drop: id === 'chest' ? openChest(p, prof, d, c) : null };
+  });
+
+  const wearTitle = (p, body, c) => tx(() => {
+    if (typeof body.id !== 'string') throw new Fail(400, 'Кривой титул');
+    const id = body.id;
+    if (id && !donat(p.id, c).titles.includes(id)) throw new Fail(400, 'Этот титул не твой');
+    log(p.id, 'title', c, { ref: id });
+    return { title: id || null };
   });
 
   const claimBonus = (p, c) => tx(() => {
@@ -425,7 +510,7 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBot
       const v = victimView(o, c);
       return {
         id: o.id, name: o.name, level: v.level, def: v.def, atk: v.atk, gold: v.gold, week: v.week, hp: v.hp,
-        protectedFor: isProtected(o.id, c), raidedToday: q.pairRaids.get(p.id, o.id, c.day).n >= R.RAID_PER_PAIR_PER_DAY,
+        protectedFor: isProtected(o.id, c), shieldFor: shieldOf(o.id, c), raidedToday: q.pairRaids.get(p.id, o.id, c.day).n >= R.RAID_PER_PAIR_PER_DAY,
         spat: q.pairSpits.get(p.id, o.id, c.day).n > 0, spitFull: q.spatOn.get(o.id, c.day).n >= R.SPIT.perVictimPerDay,
         revenge: revenge.get(o.id) || null,
       };
@@ -442,6 +527,7 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBot
       smotryashchiy: prev ? prev.name : null,
       records: { shawarma: q.recordsHigh.all('shawarma', c.day), light: q.recordsLow.all('light', c.day) },
       weekEnds: R.weekStart(c.week + 1),
+      badges: badges(c),
     };
   };
 
@@ -492,7 +578,8 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBot
       .slice(0, 40)
       .map(({ at, kind, who, whom, gold, auth, ref }) => ({
         when: whenOf(at, c), kind, who, whom, gold, auth,
-        ref: kind === 'boss' ? R.bossOf(Number(ref)).name : kind === 'slots' ? ref : kind === 'district' ? R.DISTRICTS.find((d) => d.id === ref)?.name : kind === 'spit' ? Number(ref) : null,
+        ref: kind === 'boss' ? R.bossOf(Number(ref)).name : kind === 'slots' || kind === 'donat' || kind === 'drop' || kind === 'topup' ? ref
+          : kind === 'district' ? R.DISTRICTS.find((d) => d.id === ref)?.name : kind === 'spit' ? Number(ref) : null,
       }));
   };
 
@@ -565,13 +652,16 @@ export function createApp({ file, secret, now = Date.now, joinsPerIp = 50, tgBot
     'POST /task': (req, body, ip, c) => { const p = authed(req); return withState(p, c, doTask(p, body, c)); },
     'POST /buy': (req, body, ip, c) => { const p = authed(req); return withState(p, c, buy(p, body, c)); },
     'POST /bonus': (req, body, ip, c) => { const p = authed(req); return withState(p, c, claimBonus(p, c)); },
-    'GET /players': (req, body, ip, c) => ({ players: players(authed(req), c) }),
+    'GET /players': (req, body, ip, c) => ({ players: players(authed(req), c), badges: badges(c) }),
+    'POST /topup': (req, body, ip, c) => { const p = authed(req); return withState(p, c, topup(p, body, c)); },
+    'POST /donat': (req, body, ip, c) => { const p = authed(req); return withState(p, c, buyDonat(p, body, c)); },
+    'POST /title': (req, body, ip, c) => { const p = authed(req); return withState(p, c, wearTitle(p, body, c)); },
     'POST /fight': (req, body, ip, c) => { const p = authed(req); return withState(p, c, { fight: startFight(p, body, c) }); },
     'POST /hit': (req, body, ip, c) => { const p = authed(req); return withState(p, c, finishFight(p, body, c)); },
     'GET /top': (req, body, ip, c) => top(c),
     'POST /slots': (req, body, ip, c) => { const p = authed(req); return withState(p, c, spin(p, body, c)); },
     'POST /spit': (req, body, ip, c) => { const p = authed(req); return withState(p, c, spit(p, body, c)); },
-    'GET /chronicle': (req, body, ip, c) => ({ events: chronicle(authed(req), c) }),
+    'GET /chronicle': (req, body, ip, c) => ({ events: chronicle(authed(req), c), badges: badges(c) }),
   };
 
   const send = (res, status, body) => {

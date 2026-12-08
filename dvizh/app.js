@@ -1,8 +1,8 @@
 const V = new URL(import.meta.url).searchParams.get('v') || 'dev';
 const R = await import(`./rules.js?v=${V}`);
 
-const ICONS = 'gold,heart,aegis,cheese,gun,cross,pharmacy,bus,car,skull,apple,statue,bed,book,passport,scroll,chest,flag,spider,seven,crown,trophy,hourglass,target,gear,cards,strip,bottle,star,sun,rain,storm,snow,fog,moon,radio,tire,race,mvd,pin,sunset,barrier,license,meteor,bolt,shawarma,gres,ozon,wb,amber,kb,uschool'.split(',');
-const ICONS_URL = '../img/gta-icons.png';
+const ICONS = 'gold,heart,aegis,cheese,gun,cross,pharmacy,bus,car,skull,apple,statue,bed,book,passport,scroll,chest,flag,spider,seven,crown,trophy,hourglass,target,gear,cards,strip,bottle,star,sun,rain,storm,snow,fog,moon,radio,tire,race,mvd,pin,sunset,barrier,license,meteor,bolt,shawarma,gres,ozon,wb,amber,kb,uschool,votes,chain,drip,shield,goldgun,bribe,lootbox,noads,xtwo,sale,card,kidney,sock,legbat,ad'.split(',');
+const ICONS_URL = `../img/gta-icons.png?v=${V}`;
 const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? `http://${location.hostname}:8787/api/dvizh` : 'https://broodmother.nouten.ru/api/dvizh';
 const TOKEN_KEY = 'dvizhToken';
 const LOCAL_KEY = 'dvizhLocal';
@@ -16,7 +16,7 @@ let token = localStorage.getItem(TOKEN_KEY);
 const local = { dismissed: {}, ...read(LOCAL_KEY, {}) };
 const saveLocal = () => localStorage.setItem(LOCAL_KEY, JSON.stringify(local));
 
-const S = { st: null, at: 0, tab: 'district', players: null, top: null, topTab: 'week', busy: false };
+const S = { st: null, at: 0, tab: 'district', players: null, top: null, topTab: 'week', shopTab: 'baryga', badges: {}, busy: false };
 const press = { el: null, pending: false };
 const PRESSABLE = '.btn, .task, .tab, .seg button, .odin, .coach button, .sw-btn';
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -41,6 +41,9 @@ const goldAmt = (n, sign) => amt('gold', n, sign);
 const amounts = (gold, auth, sign) => [gold && amt('gold', Math.abs(gold), sign), auth && amt('star', Math.abs(auth), sign)].filter(Boolean).join(' ') || 'ничего';
 const authAmt = (n, sign) => amt('star', n, sign);
 const energyAmt = (n, sign) => amt('bolt', n, sign);
+const votesAmt = (n, sign) => amt('votes', n, sign);
+const hms = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((v) => String(v).padStart(2, '0')).join(':'); };
+const nameHtml = (name, b = S.badges[name]) => `<span class="nm${b?.vip ? ' vip' : ''}">${b?.vip ? icon('crown') : ''}${esc(name)}</span>${b?.title ? ` <span class="ttl">${esc(b.title)}</span>` : ''}`;
 const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const span = (ms) => {
   const m = Math.max(0, Math.round(ms / 60000));
@@ -49,6 +52,7 @@ const span = (ms) => {
 };
 const stamp = (t) => new Date(t).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Yekaterinburg' });
 document.documentElement.style.setProperty('--icons', `${ICONS.length * 100}%`);
+document.documentElement.style.setProperty('--icons-img', `url(${ICONS_URL})`);
 
 const serverNow = () => S.st.now + (Date.now() - S.at);
 const energy = () => R.energyNow(S.st.me.energy, S.st.now, S.st.me.cap, serverNow());
@@ -141,6 +145,7 @@ const STEPS = [
   { id: 'task', when: (st) => !Object.keys(st.me.mastery).length, tab: 'district', target: '[data-id="seeds"]', title: 'Первая движуха', text: `Жми «Толкнуть семки». Движухи тратят ${icon('bolt')} энергию и дают ${icon('gold')} голду и ${icon('star')} авторитет.` },
   { id: 'bonus', when: (st) => st.bonus.ready, tab: 'district', target: '[data-act="bonus"]', title: 'Общак', text: 'Заходи каждый день: серия до 7 дней, общак жирнеет.' },
   { id: 'shop', when: (st) => !st.me.items.length, tab: 'shop', target: '[data-id="bahily"]', title: 'Загляни к Барыге', text: `Бахилы за ${goldAmt(15)} дают +1 защиты. Стволы поднимают урон.` },
+  { id: 'donat', when: (st) => !st.me.votes && !st.donat.pays.mama, tab: 'shop', target: '#t-votes-chip', title: 'Донат', text: `${icon('votes')} Голоса — донатная валюта. Мамина карта даёт 7 в день. Денег не берём — это прикол.` },
   { id: 'practice', when: () => !local.practiced, tab: 'fight', target: '[data-act="practice"]', title: 'Как махаться', text: 'Кулаки летят по двум дорожкам. Жми левую или правую половину экрана, когда кулак в рамке.' },
   { id: 'daily', when: (st) => !st.daily, tab: 'fight', target: '[data-act="daily"]', title: 'Махач дня', text: 'Раз в сутки, у всех одинаковый. Очки идут в рейтинг дня и бьют босса недели.' },
   { id: 'games', when: (st) => !Object.values(st.plays || {}).some(Boolean), tab: 'games', target: '[data-game="shells"]', title: 'Мини-игры', text: 'Напёрстки, шаурма, светофор и казино. Перед первой игрой покажу правила, потом — «Как играть».' },
@@ -176,6 +181,11 @@ const GUIDES = {
     `Три семёрки — ×${R.SLOTS.jackpot}, три одинаковых — ×${R.SLOTS.triple}, пара — ×${R.SLOTS.pair}.`,
     'Чистая удача, и в среднем казино оставляет себе около 8% ставок. Джекпоты попадают в Хронику.',
     `${R.SLOTS.perDay} спинов в день.`] },
+  donat: { title: 'Донат', lines: [
+    'Донат ненастоящий: ни рубля не спишем, карту не спросим, вводить ничего не надо.',
+    `${icon('votes')} Голоса добываются даром: мамина карта раз в день, почка один раз, смены на ГРЭС за энергию, Триада за голду.`,
+    'Часть покупок работает по-настоящему, часть — развод мелким шрифтом. Читай мелкий шрифт.',
+    'Авторитет за голоса не продаётся: наезд с золотым калашом приносит только голду.'] },
   spit: { title: 'Подстава', lines: [
     `Плюнь кенту в тарелку: он теряет ${energyAmt(R.SPIT.drain)}, ты тратишь ${energyAmt(R.SPIT.cost)}.`,
     `Одному кенту — раз в день. В одну тарелку за день плюют максимум ${R.SPIT.perVictimPerDay}.`,
@@ -218,7 +228,8 @@ function render() {
       <span class="chip" title="Голда">${icon('gold')}<span id="t-gold"></span></span>
       <span class="chip" title="Авторитет за неделю">${icon('star')}<span id="t-week"></span></span>
       <button class="odin" data-act="cover" aria-label="Спрятать игру">1С</button></div>
-      <div class="stats"><div class="energy" role="img" id="t-energy"><i id="t-fill"></i><span>${icon('bolt')}<span id="t-e"></span><small id="t-next"></small></span></div></div></header>
+      <div class="stats"><div class="energy" role="img" id="t-energy"><i id="t-fill"></i><span>${icon('bolt')}<span id="t-e"></span><small id="t-next"></small></span></div>
+      <button class="chip votes" id="t-votes-chip" data-act="donat" aria-label="Голоса — пополнить">${icon('votes')}<span id="t-votes"></span><b>+</b></button></div></header>
       <main id="view"></main>
       <nav class="tabs"><div class="tabs-in">${TABS.map(([id, name, ico]) => `<button class="tab" data-act="tab" data-tab="${id}">${icon(ico)}${name}<span class="dot" hidden></span></button>`).join('')}</div></nav>
       <div id="coach-slot"></div>`;
@@ -234,10 +245,11 @@ function renderTop() {
   if (!$('#t-name') || !S.st) return;
   const me = S.st.me;
   const e = energy();
-  $('#t-name').textContent = me.name;
+  $('#t-name').innerHTML = nameHtml(me.name, { vip: me.vip });
   $('#t-lvl').textContent = `ур.${me.level}`;
   $('#t-gold').textContent = fmt(me.gold);
   $('#t-week').textContent = fmt(me.week);
+  $('#t-votes').textContent = fmt(me.votes);
   $('#t-fill').style.width = `${Math.min(100, (e / me.cap) * 100)}%`;
   $('#t-e').textContent = `${Math.floor(e)}/${me.cap}`;
   $('#t-next').textContent = e >= me.cap ? 'полная' : `+1 через ${mmss((1 - (e % 1)) * R.ENERGY_MS)}`;
@@ -372,6 +384,7 @@ const VIEWS = {
           <button class="btn red small" data-act="revenge" data-fight="${esc(r.fight)}">Отомстить</button></div>`);
       }
     }
+    if (st.donat.kalash > 0) out.push(`<div class="card hot row"><span class="d-ico">${icon('goldgun')}</span><div class="grow"><div class="title">Золотой калаш заряжен ×${st.donat.kalash}</div><div class="muted">следующий наезд или месть: +${R.DONAT.kalash.atk} атаки, потом рассыпется</div></div></div>`);
     out.push(`<h2>Наехать на кента<small>твой урон ×${R.atkMult(me.atk).toFixed(2)}</small></h2>
       <p class="muted">Махач против кента: набьёшь нужный урон — заберёшь часть его ${icon('gold')} и ${icon('star')}. На каждого — раз в день, потом он сутки может отомстить.</p>
       <button class="linkish" data-act="howto" data-id="spit">Что за подстава «Плюнуть»?</button>`);
@@ -382,24 +395,29 @@ const VIEWS = {
       for (const p of S.players) {
         const odds = R.raidOdds(p.hp, me.atk);
         const stake = R.raidLoot(p, false);
-        const raid = p.protectedFor > 0
+        const raid = st.shieldFor > 0 ? '<span class="status">Ты под крышей — наезды отключены</span>'
+          : p.shieldFor > 0 ? `<span class="status" data-until="${Date.now() + p.shieldFor}" data-format="span" data-prefix="Под крышей МВД ещё ">Под крышей МВД ещё ${span(p.shieldFor)}</span>`
+          : p.protectedFor > 0
           ? `<span class="status" data-until="${Date.now() + p.protectedFor}" data-prefix="Отлёживается в ЦРБ ещё ">Отлёживается в ЦРБ ещё ${mmss(p.protectedFor)}</span>`
           : p.raidedToday ? '<span class="status">Уже нагнул сегодня — завтра снова</span>'
           : `<button class="btn small" data-act="raid" data-id="${p.id}">Наехать · ${energyAmt(R.COST.raid)}</button>`;
         const spit = p.spat ? '<span class="status">Плюнул сегодня</span>' : p.spitFull ? '<span class="status">Тарелка полна</span>'
           : `<button class="btn small ghost" data-act="spit" data-id="${p.id}">Плюнуть · ${energyAmt(R.SPIT.cost)}</button>`;
-        out.push(`<div class="card foe"><div class="row"><div class="grow"><span class="title">${esc(p.name)}</span> <span class="lvl">ур.${p.level}</span></div><span class="odds odds-${odds}">${ODDS[odds]}</span></div>
+        out.push(`<div class="card foe"><div class="row"><div class="grow"><span class="title">${nameHtml(p.name)}</span> <span class="lvl">ур.${p.level}</span></div><span class="odds odds-${odds}">${ODDS[odds]}</span></div>
           <dl class="kv"><dt>Нужно урона</dt><dd>${fmt(p.hp)} <span class="muted">· ты обычно ~${fmt(usual)}</span></dd><dt>На кону</dt><dd>${stake.gold || stake.auth ? `${goldAmt(stake.gold)} ${authAmt(stake.auth)}` : '<span class="muted">пусто — брать нечего</span>'}</dd></dl>
           <div class="foe-acts">${raid}${spit}</div></div>`);
       }
     }
     out.push(`<h2>Тренировка</h2><button class="btn wide ghost" data-act="practice">Груша в спортзале · без наград</button>`);
+    if (st.shieldFor > 0) out.push(`<p class="muted">${icon('shield')} Ты под крышей МВД ещё <span data-until="${Date.now() + st.shieldFor}" data-format="span">${span(st.shieldFor)}</span>. Наезжать нельзя, отомстить тебе — можно</p>`);
     if (st.protectedFor > 0) out.push(`<p class="muted" data-until="${Date.now() + st.protectedFor}" data-prefix="Тебя только что нагнули — отлёживаешься в ЦРБ, никто не тронет ещё ">Тебя только что нагнули — отлёживаешься в ЦРБ ещё ${mmss(st.protectedFor)}</p>`);
     return out.join('');
   },
 
   shop() {
-    const st = S.st, me = st.me, out = [];
+    const seg = `<div class="seg" role="group">${[['baryga', 'Барыга', 'chest'], ['donat', 'Донат', 'votes']].map(([id, name, ico]) => `<button data-act="shop-tab" data-id="${id}" aria-pressed="${S.shopTab === id}">${icon(ico)} ${name}</button>`).join('')}</div>`;
+    if (S.shopTab === 'donat') return seg + donatView();
+    const st = S.st, me = st.me, out = [seg];
     out.push(`<h2>Энергетик<small>сегодня ${st.drinks}/${R.DRINK.perDay}</small></h2>
       <div class="card row">${icon(R.DRINK.icon)}<div class="grow"><div class="title">${R.DRINK.name}</div><div class="muted">${energyAmt(R.DRINK.energy, '+')} · ${R.DRINK.note}</div></div>
       <button class="btn small" data-act="buy" data-id="${R.DRINK.id}" ${st.drinks >= R.DRINK.perDay ? 'disabled' : ''}>${goldAmt(R.DRINK.price)}</button></div>`);
@@ -429,7 +447,7 @@ const VIEWS = {
     };
     const done = (id, limit) => (plays[id] || 0) >= limit;
     out.push('<h2>Мини-игры<small>новые попытки в полночь</small></h2>');
-    out.push(`<div class="card" data-game="shells">${head('shells', `Следи за шариком. Угадал — ставка ${icon('gold')} ×2`)}
+    out.push(`<div class="card" data-game="shells">${head('shells', `Следи за шариком. Угадал — ставка ${icon('gold')} ×2`)}${st.donat.bribe > 0 ? `<p class="g-rec">${icon('bribe')} Напёрсточник подкуплен: подмигнёт в следующей игре ×${st.donat.bribe}</p>` : ''}
       <div class="g-levels">${done('shells', R.GAMES.shells.perDay) ? '<span class="muted">на сегодня всё</span>' : R.SHELLS.levels.map((l, i) => `<button class="btn small" data-act="game" data-id="shells" data-level="${i}">Ставка ${goldAmt(l.bet)}</button>`).join('')}</div>
       ${foot('shells', R.GAMES.shells.perDay)}</div>`);
     for (const [id, desc] of [['shawarma', 'Запомни заказ и собери шаурму. Каждый раунд длиннее'], ['light', 'Жми на зелёный быстрее всех. Фальстарт — мимо']]) {
@@ -447,21 +465,27 @@ const VIEWS = {
     const t = S.top, out = [];
     if (!t) return '<div class="loading">Считаем авторитет…</div>';
     out.push(t.smotryashchiy
-      ? `<div class="card crown row">${icon('crown')}<div class="grow"><div class="title">Смотрящий: ${esc(t.smotryashchiy)}</div><div class="muted">лучший прошлой недели</div></div></div>`
+      ? `<div class="card crown row">${icon('crown')}<div class="grow"><div class="title">Смотрящий: ${nameHtml(t.smotryashchiy)}</div><div class="muted">лучший прошлой недели</div></div></div>`
       : '<div class="card crown row">' + icon('crown') + '<div class="grow"><div class="title">Смотрящего пока нет</div><div class="muted">лучший этой недели получит корону в понедельник</div></div></div>');
     out.push(`<div class="seg" role="group">${[['week', 'Неделя'], ['day', 'Сегодня'], ['all', 'Всё'], ['chronicle', 'Хроника']].map(([id, name]) => `<button data-act="top-tab" data-id="${id}" aria-pressed="${S.topTab === id}">${name}</button>`).join('')}</div>`);
-    const board = (rows, unit = '') => (rows.length
-      ? `<ol class="board">${rows.map((r, i) => `<li class="${r.name === S.st.me.name ? 'me' : ''}"><span class="pos">${i + 1}</span><span>${esc(r.name)}</span><span class="pts">${fmt(r.score)}${unit}</span></li>`).join('')}</ol>`
-      : '<div class="card">Пока пусто. Будь первым.</div>');
+    const mine = { week: S.st.me.week, all: S.st.me.auth, day: S.st.daily?.skill ?? 0 };
+    const flex = (id) => (S.st.donat.flex > serverNow() ? { score: t[id].find((r) => r.name === S.st.me.name)?.score ?? mine[id] } : null);
+    const board = (rows, unit = '', bought = null) => {
+      const list = rows.map((r, i) => ({ ...r, pos: i + 1 }));
+      const shown = bought ? [{ name: S.st.me.name, score: bought.score, pos: '1*' }, ...list.filter((r) => r.name !== S.st.me.name)] : list;
+      return shown.length
+        ? `<ol class="board">${shown.map((r) => `<li class="${r.name === S.st.me.name ? 'me' : ''}"><span class="pos">${r.pos}</span><span>${nameHtml(r.name)}</span><span class="pts">${fmt(r.score)}${unit}</span></li>`).join('')}</ol>${bought ? '<p class="fine">*первое место куплено. Видно только тебе</p>' : ''}`
+        : '<div class="card">Пока пусто. Будь первым.</div>';
+    };
     if (S.topTab === 'chronicle') {
       out.push('<p class="muted">Заметные события района. Время примерное — до части дня.</p>');
       if (!S.chronicle) out.push('<div class="loading">Листаем хронику…</div>');
       else out.push(S.chronicle.length ? `<ul class="feed">${S.chronicle.map((e) => `<li><time>${esc(e.when)}</time>${chronicleLine(e)}</li>`).join('')}</ul>` : '<div class="card">Пока тихо.</div>');
     } else if (S.topTab === 'day') {
-      out.push('<h2>Махач дня</h2>', board(t.day), '<h2>Шаурма<small>заказов подряд</small></h2>', board(t.records?.shawarma || []), '<h2>Светофор<small>средняя реакция</small></h2>', board(t.records?.light || [], ' мс'));
+      out.push('<h2>Махач дня</h2>', board(t.day, '', flex('day')), '<h2>Шаурма<small>заказов подряд</small></h2>', board(t.records?.shawarma || []), '<h2>Светофор<small>средняя реакция</small></h2>', board(t.records?.light || [], ' мс'));
     } else {
       if (S.topTab === 'week') out.push(`<p class="muted">До конца сезона: <span data-until="${Date.now() + (t.weekEnds - serverNow())}" data-format="span">${span(t.weekEnds - serverNow())}</span></p>`);
-      out.push(board(t[S.topTab]));
+      out.push(board(t[S.topTab], '', flex(S.topTab)));
     }
     return out.join('');
   },
@@ -474,6 +498,7 @@ const VIEWS = {
       <div class="card"><div class="row"><span class="grow">Опыт ${fmt(me.xp - lo)} / ${fmt(hi - lo)}</span><span class="muted">всего ${authAmt(me.auth)}</span></div>
         <div class="bar green"><i style="width:${((me.xp - lo) / (hi - lo)) * 100}%"></i></div>
         <p class="muted">Атака ${me.atk} · защита ${me.def} · урон ×${R.atkMult(me.atk).toFixed(2)} · максимум ${energyAmt(me.cap)}</p></div>
+      ${titlesHtml(st)}
       ${tgAvailable() ? `<h2>Вход через Telegram</h2>
       <div class="card stack">${me.tg
         ? '<div class="muted">Telegram привязан. С любого телефона жми «Войти через Telegram» — и ты дома. Код входа тоже работает.</div><button class="linkish" data-act="tg-unlink">Отвязать Telegram</button>'
@@ -511,7 +536,7 @@ function feedLine(f) {
 }
 
 function chronicleLine(e) {
-  const who = `<b>${esc(e.who)}</b>`, whom = `<b>${esc(e.whom)}</b>`;
+  const who = `<b>${nameHtml(e.who)}</b>`, whom = `<b>${nameHtml(e.whom)}</b>`;
   switch (e.kind) {
     case 'raid': return `${who} нагнул ${whom}: ${amounts(e.gold, e.auth, '+')}`;
     case 'revenge': return `${who} отомстил ${whom}: ${amounts(e.gold, e.auth, '+')}`;
@@ -519,6 +544,9 @@ function chronicleLine(e) {
     case 'district': return `${who} подмял район «${esc(e.ref)}»`;
     case 'slots': return `${who} сорвал джекпот в «Крипте»: ${goldAmt(e.gold, '+')}`;
     case 'shawarma': return `${who} собрал ${fmt(e.gold / 15)} заказов шаурмы подряд`;
+    case 'donat': return { vip: `${who} купил VIP за ${R.DONAT.vip.price} голосов. Мама в шоке`, shield: `${who} купил крышу у МВД. Ссыкло`, starter: `${who} повёлся на стартовый набор −90%` }[e.ref] || '';
+    case 'drop': return `${who} выбил ${icon('legbat')} Биту Шрёдингера из сундука`;
+    case 'topup': return `${who} продал почку за ${R.PAY.kidney.votes} голосов`;
     case 'join': return `${who} заехал на район`;
     case 'boss': return `Босс недели «${esc(e.ref)}» повержен`;
     case 'king': return `${who} стал Смотрящим: ${authAmt(e.auth)} за неделю`;
@@ -530,9 +558,12 @@ async function refresh() {
   if (!token) return;
   try {
     await api('GET', '/me');
-    if (S.tab === 'fight') S.players = (await api('GET', '/players')).players;
-    if (S.tab === 'top') S.top = await api('GET', '/top');
-    if (S.tab === 'top' && S.topTab === 'chronicle') S.chronicle = (await api('GET', '/chronicle')).events;
+    if (S.tab === 'fight') ({ players: S.players, badges: S.badges } = await api('GET', '/players'));
+    if (S.tab === 'top') {
+      S.top = await api('GET', '/top');
+      S.badges = S.top.badges;
+    }
+    if (S.tab === 'top' && S.topTab === 'chronicle') ({ events: S.chronicle, badges: S.badges } = await api('GET', '/chronicle'));
     render();
   } catch (e) {
     if (token) toast(e.message, true);
@@ -612,10 +643,11 @@ function outcome(kind, fight, out) {
   if (kind === 'raid' || kind === 'revenge') {
     if (!out.won) return `<h3>${esc(fight.name)} отбился</h3><p>Нужно было ${fmt(out.hp)} урона, у тебя ${fmt(out.damage)}.${out.lost ? ` Он забрал у тебя ${authAmt(out.lost)}.` : ''} Купи ствол у Барыги или потренируйся.</p>${grades(r)}`;
     const loot = out.loot;
-    const text = loot.blocked ? 'Его уже нагнули — лежит в ЦРБ. Без добычи.'
+    const text = loot.blocked ? 'Без добычи: он лежит в ЦРБ или кто-то из вас под крышей МВД.'
       : loot.gold || loot.auth ? `${goldAmt(loot.gold, '+')} ${authAmt(loot.auth, '+')} — ровно столько ${esc(fight.name)} и потерял.`
       : `У ${esc(fight.name)} пусто: ни ${icon('gold')}, ни ${icon('star')} за неделю.`;
-    return `<h3>${kind === 'revenge' ? 'Отомстил' : 'Нагнул'} ${esc(fight.name)}!</h3><p>${text}</p>${grades(r)}`;
+    const golden = out.golden ? '<p class="muted">Золотой калаш рассыпался. Авторитет за такой наезд не дают — только голду.</p>' : '';
+    return `<h3>${kind === 'revenge' ? 'Отомстил' : 'Нагнул'} ${esc(fight.name)}!</h3><p>${text}</p>${golden}${grades(r)}`;
   }
   return `<h3>${head}</h3>${body}${grades(r)}`;
 }
@@ -729,6 +761,164 @@ function cover(on) {
   document.title = 'Приказ № 228 — 1С:Предприятие';
 }
 
+const ADS = [
+  'Казино «Крипта»: ×100 к депозиту. Вывод через Триаду',
+  'Знакомства: 3 одинокие бабушки в 200 м от тебя',
+  'Курсы трейдинга от Азиза: из нуля в ноль за 3 дня',
+  'Шаурма 24: вторая шаурма бесплатно, если первая выжила',
+  'Займ до зарплаты под 1337% годовых. Без справок, под почку',
+];
+const PAY_STEPS = {
+  mama: ['Звоним маме…', 'Мама ищет очки…', 'Мама думает…'],
+  kidney: ['Ищем покупателя…', 'Едем в ЦРБ…', 'Главврач надевает бахилы…'],
+  gres: ['Едем на ГРЭС…', 'Таскаем медь…', 'Мастер подписывает табель…'],
+  triada: ['Звоним Триаде…', 'Триада считает…', 'Триада пишет в тетрадку…'],
+};
+const PAY_VERDICT = { mama: 'мама одобрила', kidney: 'за почку дали', gres: 'смена принесла', triada: 'Триада отсыпала' };
+const OFFER_END = Date.now() + R.DAY - 1000;
+const BOUGHT = {
+  starter: () => `Стартовый набор твой: ${icon('crown')} VIP на 3 дня, ${icon('goldgun')} калаш заряжен, ${energyAmt(R.DONAT.starter.energy, '+')}`,
+  vip: () => `${icon('crown')} Ты VIP. Мама в шоке`,
+  drip: () => `Капельница поставлена: ${energyAmt(R.DONAT.drip.energy, '+')}`,
+  kalash: () => `${icon('goldgun')} Золотой калаш заряжен на следующий наезд`,
+  shield: () => `${icon('shield')} Ты под крышей МВД на сутки. Район уже в курсе`,
+  bribe: () => `${icon('bribe')} Напёрсточник подкуплен. Подмигнёт в следующей игре`,
+  flex: () => `${icon('trophy')} Сутки ты первый в топе. На своём экране`,
+  noads: () => 'Реклама отключена. Навсегда. Её было много',
+  xtwo: () => `${icon('xtwo')} Опыт удвоен*. *в твоём воображении`,
+};
+
+function donatCard({ id, title, ico, name, note, fine, price, was, status, cls = '' }) {
+  const action = status ? `<span class="status">${status}</span>`
+    : `<button class="btn small ${S.st.me.votes >= price ? 'gold' : 'ghost'}" data-act="donat-buy" data-id="${id}"${title ? ` data-title="${title}"` : ''}>${was ? `<s class="was">${was}</s>` : ''}${votesAmt(price)}</button>`;
+  return `<div class="card row${cls}"><span class="d-ico">${icon(ico)}</span><div class="grow"><div class="title">${name}</div><div class="muted">${note}</div>${fine ? `<div class="fine">${fine}</div>` : ''}</div>${action}</div>`;
+}
+
+function donatView() {
+  const st = S.st, me = st.me, d = st.donat, D = R.DONAT, now = serverNow(), out = [];
+  const until = (t, label) => (t ? ` · <b class="lvl">${label} ещё <span data-until="${Date.now() + (t - now)}" data-format="span">${span(t - now)}</span></b>` : '');
+  out.push(`<div class="card row donat-head"><span class="d-ico">${icon('votes')}</span><div class="grow"><div class="title">Голоса: ${fmt(me.votes)}</div><div class="muted">донат ненастоящий: ни рубля не спишем, карту не спросим</div></div><button class="btn small green" data-act="topup">Пополнить</button></div>`);
+  if (!d.bought.noads) out.push(`<div class="card ad row">${icon('ad')}<div class="grow"><small>РЕКЛАМА</small>${ADS[Math.floor(now / 60000) % ADS.length]}</div></div>`);
+  if (!d.bought.starter) {
+    out.push('<h2>Акция<small>только сегодня*</small></h2>');
+    out.push(donatCard({ id: 'starter', ico: 'sale', name: `${D.starter.name} −90%`, note: D.starter.note, price: D.starter.price, was: D.starter.was, cls: ' offer',
+      fine: `до конца акции <span data-until="${OFFER_END}" data-format="hms">${hms(OFFER_END - Date.now())}</span> · *продлевается каждый раз, как ты заходишь` }));
+  }
+  out.push('<h2>Статус<small>видно всем</small></h2>');
+  out.push(donatCard({ id: 'vip', ico: 'crown', name: D.vip.name, note: `на ${D.vip.vipDays} дней: ${D.vip.note}${until(d.vip, 'активен')}`, fine: D.vip.fine, price: D.vip.price }));
+  const titleRows = Object.entries(R.TITLES).filter(([, t]) => t.price).map(([id, t]) => {
+    const act = d.titles.includes(id) ? `<span class="status">${d.title === id ? 'надет' : 'твой'}</span>`
+      : `<button class="btn small ${me.votes >= t.price ? 'gold' : 'ghost'}" data-act="donat-buy" data-id="title" data-title="${id}">${votesAmt(t.price)}</button>`;
+    return `<div class="row title-row"><span class="grow">«${t.name}»</span>${act}</div>`;
+  }).join('');
+  out.push(`<div class="card"><div class="row"><span class="d-ico">${icon('chain')}</span><div class="grow"><div class="title">Титул рядом с ником</div><div class="muted">в топе, хронике и у кентов. Надеть и снять — в «Я»</div></div></div>${titleRows}</div>`);
+  out.push('<h2>Буст<small>работает по-настоящему</small></h2>');
+  out.push(donatCard({ id: 'drip', ico: 'drip', name: D.drip.name, note: `${energyAmt(D.drip.energy, '+')} · ${D.drip.note}`, price: D.drip.price, status: d.drips >= D.drip.perDay ? 'вене нужен отдых — завтра' : null }));
+  out.push(donatCard({ id: 'kalash', ico: 'goldgun', name: D.kalash.name, note: `+${D.kalash.atk} атаки ${D.kalash.note}${d.kalash ? ` · <b class="lvl">заряжено ×${d.kalash}</b>` : ''}`, fine: D.kalash.fine, price: D.kalash.price }));
+  const shieldNext = d.shieldAt + D.shield.cooldownHours * 3600000 - now;
+  out.push(donatCard({ id: 'shield', ico: 'shield', name: D.shield.name, note: `${D.shield.note}${until(d.shield, 'под крышей')}`, fine: D.shield.fine, price: D.shield.price,
+    status: d.shieldAt && shieldNext > 0 && !d.shield ? `следующая через ${span(shieldNext)}` : d.shield ? 'крыша есть' : null }));
+  out.push(donatCard({ id: 'bribe', ico: 'bribe', name: D.bribe.name, note: `${D.bribe.note}${d.bribe ? ` · <b class="lvl">подкуплен ×${d.bribe}</b>` : ''}`, price: D.bribe.price }));
+  out.push('<h2>Удача</h2>');
+  out.push(donatCard({ id: 'chest', ico: 'lootbox', name: D.chest.name, note: `${D.chest.note}: носки, голда, капельница, калаш, титул или ${icon('legbat')} Бита Шрёдингера`, fine: D.chest.fine, price: D.chest.price }));
+  out.push('<h2>Для мажоров<small>чистые понты</small></h2>');
+  out.push(donatCard({ id: 'flex', ico: 'trophy', name: D.flex.name, note: `${D.flex.note}${until(d.flex, 'ты первый')}`, fine: D.flex.fine, price: D.flex.price }));
+  out.push(donatCard({ id: 'noads', ico: 'noads', name: D.noads.name, note: D.noads.note, fine: D.noads.fine, price: D.noads.price, status: d.bought.noads ? 'куплено' : null }));
+  out.push(donatCard({ id: 'xtwo', ico: 'xtwo', name: D.xtwo.name, note: D.xtwo.note, fine: D.xtwo.fine, price: D.xtwo.price, status: d.bought.xtwo ? 'АКТИВЕН*' : null }));
+  out.push('<p class="fine">Голоса — игровая валюта. Настоящих денег тут нет и не будет. Авторитет за голоса не продаётся: наезд с калашом даёт только голду.</p>');
+  return out.join('');
+}
+
+function titlesHtml(st) {
+  const d = st.donat, now = serverNow();
+  const rows = d.titles.map((t) => `<div class="row"><span class="grow">${icon('chain')} ${esc(R.TITLES[t].name)}</span>${d.title === t
+    ? '<button class="btn small ghost" data-act="wear" data-id="">Снять</button>'
+    : `<button class="btn small" data-act="wear" data-id="${t}">Надеть</button>`}</div>`).join('');
+  const vip = d.vip ? `<div class="muted">${icon('crown')} VIP ещё <span data-until="${Date.now() + (d.vip - now)}" data-format="span">${span(d.vip - now)}</span></div>` : '';
+  const xtwo = d.bought.xtwo ? `<div class="muted">${icon('xtwo')} ×2 опыт: АКТИВЕН*</div><div class="fine">*в твоём воображении</div>` : '';
+  return `<h2>Титул и понты<small>${votesAmt(st.me.votes)}</small></h2><div class="card stack">${rows || '<div class="muted">Титулов нет. Купи в Донате — видно всем рядом с ником.</div>'}${vip}${xtwo}
+    <button class="btn wide ghost" data-act="donat">${icon('votes')} В донат</button></div>`;
+}
+
+function pick(html) {
+  const m = document.createElement('div');
+  m.className = 'modal';
+  m.picker = true;
+  m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}<div class="sheet-btns"><button class="btn ghost" data-act="close-sheet" data-result="">Отмена</button></div></div>`;
+  document.body.append(m);
+  return new Promise((resolve) => { m.done = resolve; });
+}
+
+async function paying(steps, work) {
+  const m = document.createElement('div');
+  m.className = 'modal';
+  m.innerHTML = `<div class="sheet pay" role="status"><div class="drop-big">${icon('card')}</div><p class="title center" id="pay-step">${steps[0]}</p><p class="muted center">Это прикол: денег не берём</p></div>`;
+  document.body.append(m);
+  try {
+    const job = work();
+    job.catch(() => {});
+    for (const step of steps) {
+      m.querySelector('#pay-step').textContent = step;
+      await sleep(600);
+    }
+    return await job;
+  } finally {
+    m.remove();
+  }
+}
+
+async function topupFlow() {
+  const d = S.st.donat;
+  const pack = await pick(`<h3>Пополнить голоса</h3><p class="muted">Выбирай пакет. Платить не придётся — это прикол.</p>
+    ${R.PACKS.map((p) => `<button class="pick" data-act="close-sheet" data-result="${p.id}">${icon('votes')}<span class="grow"><b>${fmt(p.votes)} голосов</b>${p.tag ? ` <span class="tag">${p.tag}</span>` : ''}</span><span class="rub">${fmt(p.rub)} ₽</span></button>`).join('')}`);
+  if (!pack) return;
+  const p = R.PACKS.find((x) => x.id === pack);
+  const left = (id, m) => (m.once ? 1 : m.perDay) - d.pays[id];
+  const method = await pick(`<h3>Чем платим за ${fmt(p.votes)} голосов?</h3><p class="muted">Карту не спросим. Почку по-настоящему тоже не заберём.</p>
+    ${Object.entries(R.PAY).map(([id, m]) => {
+      const off = left(id, m) <= 0;
+      const cost = m.energy ? ` ${energyAmt(m.energy, '−')}` : m.gold ? ` ${goldAmt(m.gold, '−')}` : '';
+      return `<button class="pick" data-act="close-sheet" data-result="${id}"${off ? ' disabled' : ''}>${icon(m.icon)}<span class="grow"><b>${m.name}</b><br><span class="muted">${off ? m.limit : `${m.note}${m.once ? '' : ` · осталось ${left(id, m)}`}`}</span></span><span class="amt">+${m.votes}${icon('votes')}${cost}</span></button>`;
+    }).join('')}`);
+  if (!method) return;
+  const m = R.PAY[method];
+  const r = await paying(PAY_STEPS[method], () => api('POST', '/topup', { method }));
+  sfx('win');
+  const no = `${S.st.me.id}-${String(serverNow() % 100000).padStart(5, '0')}`;
+  await sheet(`<h3>Чек № 228-${no}</h3>
+    <div class="receipt"><div><span>Товар</span><span>${fmt(p.votes)} голосов</span></div><div><span>Цена</span><s>${fmt(p.rub)} ₽</s></div>
+      <div><span>Оплата</span><span>${m.name}</span></div><div><span>Списано</span><b>0 ₽</b></div><div><span>Начислено</span><b>+${r.votes} голосов</b></div></div>
+    ${r.votes < p.votes ? `<p>Хотел ${fmt(p.votes)}, ${PAY_VERDICT[method]} ${r.votes}.</p>` : ''}
+    <p class="muted">Это прикол: настоящие деньги никто не берёт и не возьмёт.</p>`, { ok: 'Понял' });
+  render();
+}
+
+async function chestReveal(drop) {
+  const m = document.createElement('div');
+  m.className = 'modal';
+  m.innerHTML = `<div class="sheet"><div class="drop-big shake">${icon('lootbox')}</div><p class="title center">Открываем сундук…</p></div>`;
+  document.body.append(m);
+  await sleep(matchMedia('(prefers-reduced-motion: reduce)').matches ? 200 : 900);
+  m.remove();
+  const legend = drop.id === 'legbat' && !drop.dup;
+  if (legend) sfx('combo20');
+  const gain = drop.dup ? `${drop.item ? 'Вторую биту кот Шрёдингера унёс' : 'Ты и так везунчик'}. Взамен ${goldAmt(drop.gold, '+')}`
+    : drop.gold ? goldAmt(drop.gold, '+') : drop.energy ? energyAmt(drop.energy, '+') : drop.charge ? 'заряд на следующий наезд'
+    : drop.title ? 'титул уже в «Я»' : drop.item ? `+${R.ITEM[drop.item].atk} атаки навсегда` : esc(drop.note || '');
+  await sheet(`<div class="drop-big${legend ? ' legend' : ''}">${icon(drop.icon)}</div><h3 class="center">${legend ? 'ЛЕГЕНДАРКА! ' : ''}${esc(drop.name)}</h3><p class="center">${gain}</p>`, { ok: 'Забрать' });
+}
+
+async function buyDonat(el) {
+  const { id, title } = el.dataset;
+  const price = title ? R.TITLES[title].price : R.DONAT[id].price;
+  if (S.st.me.votes < price) return toastHtml(`Не хватает: нужно ${votesAmt(price)}. Пополни — денег не берём`, true);
+  const r = await api('POST', '/donat', title ? { id: 'title', title } : { id });
+  sfx('win');
+  if (r.drop) await chestReveal(r.drop);
+  else toastHtml(BOUGHT[id]?.() ?? `Титул «${esc(R.TITLES[title].name)}» твой и уже надет`);
+  render();
+}
+
 const ACTIONS = {
   tab: (el) => switchTab(el.dataset.tab),
   'coach-go': (el) => switchTab(STEPS.find((s) => s.id === el.dataset.step).tab),
@@ -785,6 +975,23 @@ const ACTIONS = {
   practice: () => startFight('practice'),
   game: (el) => startGame(el.dataset.id, el.dataset.level === undefined ? undefined : Number(el.dataset.level)),
   casino: () => openCasino(),
+  'shop-tab': (el) => {
+    S.shopTab = el.dataset.id;
+    render();
+    if (S.shopTab === 'donat') firstTime('donat', 'Понятно');
+  },
+  donat: () => {
+    S.shopTab = 'donat';
+    switchTab('shop');
+    firstTime('donat', 'Понятно');
+  },
+  topup: () => topupFlow(),
+  'donat-buy': (el) => buyDonat(el),
+  async wear(el) {
+    const r = await api('POST', '/title', { id: el.dataset.id });
+    toast(r.title ? `Титул «${R.TITLES[r.title].name}» надет` : 'Титул снят');
+    render();
+  },
   howto: (el) => sheet(guideHtml(el.dataset.id)),
   async 'tg-login'() {
     const id_token = await telegramAuth();
@@ -864,7 +1071,7 @@ const ACTIONS = {
   'close-sheet': (el) => {
     const m = el.closest('.modal');
     m.remove();
-    m.done?.(el.dataset.result === '1');
+    m.done?.(m.picker ? el.dataset.result || null : el.dataset.result === '1');
   },
   reload: () => location.reload(),
 };
@@ -939,7 +1146,8 @@ setInterval(() => {
   renderTop();
   document.querySelectorAll('[data-until]').forEach((el) => {
     const left = Number(el.dataset.until) - Date.now();
-    el.textContent = el.dataset.format === 'span' ? span(left) : `${el.dataset.prefix || ''}${mmss(left)}`;
+    const f = el.dataset.format;
+    el.textContent = `${el.dataset.prefix || ''}${f === 'span' ? span(left) : f === 'hms' ? hms(left) : mmss(left)}`;
   });
 }, 1000);
 setInterval(() => { if (!document.hidden && !S.busy && !$('#fight') && !$('#game')) refresh(); }, 30000);

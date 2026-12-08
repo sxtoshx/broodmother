@@ -31,7 +31,7 @@ button{cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-se
 button:disabled{cursor:default}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 #app{max-width:520px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
-.gi{display:inline-block;width:1.2em;height:1.2em;vertical-align:-.25em;background:url(../img/gta-icons.png) 0 0/var(--icons,5200%) 100% no-repeat;image-rendering:pixelated;flex:none}
+.gi{display:inline-block;width:1.2em;height:1.2em;vertical-align:-.25em;background:var(--icons-img) 0 0/var(--icons,6700%) 100% no-repeat;image-rendering:pixelated;flex:none}
 .top{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(8px + var(--safe-t)) 12px 8px;border-bottom:3px solid var(--line)}
 .top-row{display:flex;align-items:center;gap:8px}
 .who{font-weight:700;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -189,6 +189,38 @@ input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:d
 .odds-hard{background:var(--red)}
 .g-rec{margin:10px 0 0;font-size:13px}
 .btn.tg-btn{background:#2aabee;color:#fff}
+.chip.votes{font:inherit;color:var(--text);cursor:pointer}
+.chip.votes b{margin-left:3px;padding:0 4px;background:var(--green);color:#000;border:2px solid var(--line);line-height:1.1}
+.nm.vip{color:var(--gold);font-weight:700}
+.nm .gi{margin-right:2px}
+.ttl{display:inline-block;padding:0 5px;border:2px solid var(--line);background:var(--card2);color:var(--muted);font-size:11px;font-weight:400;white-space:nowrap;vertical-align:1px}
+.fine{margin-top:3px;color:#7d7d8c;font-size:11px}
+.d-ico .gi{width:32px;height:32px}
+.donat-head{background:linear-gradient(135deg,#123a5c,#232329)}
+.card.offer{background:linear-gradient(135deg,#5a1d44,#2b1840)}
+.card.ad{background:repeating-linear-gradient(45deg,#2b2a12 0 10px,#232329 10px 20px);border-style:dashed;font-size:13px}
+.card.ad small{display:block;color:var(--gold);font-size:10px;letter-spacing:.12em}
+.was{margin-right:4px;color:#5a3d00;font-weight:400}
+.btn.ghost .was{color:var(--muted)}
+.tag{padding:1px 6px;background:var(--red);color:#fff;border:2px solid var(--line);font-size:11px;font-weight:700}
+.pick{display:flex;align-items:center;gap:10px;width:100%;padding:10px;margin:0 0 8px;background:var(--card2);border:3px solid var(--line);box-shadow:4px 4px 0 var(--line);text-align:left;transition:transform 160ms var(--ease-out)}
+.pick:disabled{opacity:.45}
+.pick>.gi{width:32px;height:32px}
+.pick .grow{flex:1;min-width:0}
+.pick .rub{font-weight:700;color:var(--gold)}
+.pick:active:not(:disabled){transform:translate(3px,3px)}
+.receipt{background:#f2f2f5;color:#111;padding:8px 12px;border:3px solid var(--line);font-size:13px}
+.receipt div{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px dashed #9a9aa6}
+.receipt div:last-child{border-bottom:0}
+.center{text-align:center}
+.drop-big{display:flex;justify-content:center;margin:6px 0 4px}
+.drop-big .gi{width:80px;height:80px}
+.drop-big.legend .gi{filter:drop-shadow(0 0 10px #b07cff)}
+.shake .gi{animation:shake .12s steps(2) infinite}
+@keyframes shake{50%{transform:translateX(4px) rotate(5deg)}}
+.title-row{margin-top:8px;padding-top:8px;border-top:2px solid #000}
+.cup.tip{box-shadow:0 0 0 4px var(--gold),4px 4px 0 var(--line)}
+@media (prefers-reduced-motion:reduce){.shake .gi{animation:none}}
 @media (max-width:380px){.coach{font-size:12px;padding:8px}.coach button{padding:6px 8px}}
 
 </style>
@@ -196,6 +228,6 @@ input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:d
 <body>
 <div id="app"><div class="loading">Грузим район…</div></div>
 <div id="toast" aria-live="polite"></div>
-<script type="module" src="app.js?v=8"></script>
+<script type="module" src="app.js?v=9"></script>
 </body>
 </html>

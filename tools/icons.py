@@ -15,6 +15,9 @@ KENNEY_TILES = {
     'chest': (6, 8, None), 'flag': (8, 17, None), 'spider': (5, 28, None), 'seven': (17, 42, '#ff3b3b'),
     'crown': (2, 43, None), 'trophy': (16, 40, '#ffd24a'), 'hourglass': (12, 39, None), 'target': (12, 43, None),
     'gear': (16, 45, None), 'cards': (16, 20, None), 'strip': (10, 39, '#ff4fb8'), 'bottle': (19, 33, None),
+    'votes': (10, 33, None), 'chain': (7, 45, None), 'drip': (11, 41, None), 'shield': (4, 39, '#4aa3ff'),
+    'goldgun': (9, 42, '#ffd24a'), 'bribe': (4, 43, None), 'lootbox': (6, 8, '#ffd24a'), 'noads': (21, 37, None),
+    'sale': (17, 47, '#ff4fb8'), 'legbat': (2, 34, '#b07cff'), 'ad': (16, 38, '#ff4fb8'),
 }
 
 DRAWN = {
@@ -114,6 +117,22 @@ DRAWN = {
         '................', '.......rr.......', '......rrrr......', '......rwwr......', '.....rwwwwr.....', '.....rwwwwr.....',
         '....rwkwwkwr....', '....rwkwwkwr....', '...rwwwkkkwwr...', '...rwwwwwkwwr...', '..rwwwwwwkwwwr..', '..rwwwwwkkwwwr..',
         '.rwwwwwwwwwwwwr.', '.rrrrrrrrrrrrrr.', '................', '................']),
+    'xtwo': ({'y': '#ffd24a'}, [
+        '................', '................', '.........yyyy...', '........yyyyyy..', '.yy..yy.yy..yy..', '.yy..yy.....yy..',
+        '..yyyy.....yy...', '...yy.....yy....', '..yyyy...yy.....', '.yy..yy.yy......', '.yy..yy.yyyyyy..', '........yyyyyy..',
+        '................', '................', '................', '................']),
+    'card': ({'d': '#2a6fc0', 'b': '#4aa3ff', 'y': '#ffd24a', 'o': '#c99a1e', 'w': '#eef6ff', 'p': '#ff3b3b', 'r': '#ffb000'}, [
+        '................', '................', '................', '.dddddddddddddd.', '.dbbbbbbbbbbbbd.', '.dbbbbbbbbbbbbd.',
+        '.dbyyybbbbbbbbd.', '.dbyoybbbbbbbbd.', '.dbyyybbbbbbbbd.', '.dbbbbbbbbbbbbd.', '.dbwwbwwbwwbwwd.', '.dbbbbbbbbbbbbd.',
+        '.dbbbbbbbbbpprd.', '.dddddddddddddd.', '................', '................']),
+    'kidney': ({'r': '#c94b5b', 'd': '#9a3442', 'h': '#ff8a9a', 'p': '#e7c7a0'}, [
+        '................', '....rrrrr.......', '...rrrrrrr......', '..rrhhrrrrr.....', '..rhrrrrrrrr....', '.rrrrrrrrrrr....',
+        '.rrrrrrrrrr.....', '.rrrrrrrr...pp..', '.rrrrrrrr..pp...', '.rrrrrrrrr..p...', '.rrrrrrrrrrr.p..', '..drrrrrrrrr....',
+        '..ddrrrrrrr.....', '...ddrrrrr......', '....rrrrr.......', '................']),
+    'sock': ({'g': '#9aa0b0', 'w': '#eef6ff', 'r': '#ff3b3b', 'h': '#6b7080'}, [
+        '................', '....wwwwww......', '....rrrrrr......', '....wwwwww......', '....gggggg......', '....gggggg......',
+        '....gggggg......', '....gggggg......', '....ggggggg.....', '....gggggggg....', '...ggggggggggg..', '..ggggg.gggggg..',
+        '..ggggggggggggg.', '..hhgggggggghhh.', '...hhhhhhhhhhh..', '................']),
 }
 
 

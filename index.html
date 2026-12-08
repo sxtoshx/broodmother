@@ -2504,7 +2504,7 @@ html.serious #voteView .vt-pair .w{color:#111}
   var gtaBtn=document.getElementById('gtaBtn');
   gtaBtn.addEventListener('click',function(){
     gtaBtn.disabled=true;
-    import('./js/gta.js?v=077bf133m1').then(function(m){return m.open({loot:loot,saveLoot:saveLoot})})
+    import('./js/gta.js?v=a0254417m1').then(function(m){return m.open({loot:loot,saveLoot:saveLoot})})
       .catch(function(e){console.error(e);toast('GTA VI опять перенесли: видюха не тянет')})
       .then(function(){gtaBtn.disabled=false});
   });

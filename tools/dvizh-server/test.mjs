@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as R from '../../dvizh/rules.js';
@@ -12,6 +13,7 @@ import { createApp } from './server.mjs';
 const MONDAY = Date.parse('2026-11-30T00:00:00+05:00');
 let clock = MONDAY + 10 * 3600000;
 let dir, app, server, base;
+const rolls = [];
 const BOT = 9137000000;
 const tgKeys = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const tgJwk = { ...tgKeys.publicKey.export({ format: 'jwk' }), kid: 'test-key', alg: 'RS256' };
@@ -24,7 +26,7 @@ const tgToken = (claims, { key = tgKeys.privateKey, kid = 'test-key' } = {}) => 
 
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'dvizh-'));
-  app = createApp({ file: join(dir, 'test.db'), secret: 'test-secret', now: () => clock, joinsPerIp: 1000, tgBotId: String(BOT), jwks: async () => ({ keys: [tgJwk] }), logger: () => {} });
+  app = createApp({ file: join(dir, 'test.db'), secret: 'test-secret', now: () => clock, joinsPerIp: 1000, tgBotId: String(BOT), jwks: async () => ({ keys: [tgJwk] }), logger: () => {}, roll: () => rolls.shift() ?? 0 });
   server = createServer(app.handle);
   await new Promise((r) => server.listen(0, r));
   base = `http://127.0.0.1:${server.address().port}/api/dvizh`;
@@ -523,4 +525,311 @@ test('telegram: the user id arrives as a string, the way Telegram actually sends
   assert.equal(joined.state.me.tg, true);
   assert.equal((await ok('POST', '/tg/login', null, { id_token: tgToken({ id: 444555666 }) })).token, joined.token);
   for (const id of ['0', '-5', 'abc', '']) assert.equal((await call('POST', '/tg/login', null, { id_token: tgToken({ id }) })).status, 403, id);
+});
+
+const stateOf = async (token) => (await ok('GET', '/me', token)).state;
+const grant = async (token, { votes = 0, gold = 0 } = {}) => {
+  const { me } = await stateOf(token);
+  sql("insert into events (player, kind, ref, gold, auth, other, at, day, week, votes) values (?, 'grant', null, ?, 0, null, ?, ?, ?, ?)",
+    me.id, gold, clock, R.dayOf(clock), R.weekOf(clock), votes);
+};
+const refill = async (token, energy = 60) => sql('update players set energy = ?, energy_at = ? where id = ?', energy, clock, (await stateOf(token)).me.id);
+const STORE_KINDS = "('donat', 'drop', 'use', 'title', 'topup')";
+
+test('top-ups: every way to pay has its own limit and cost, and none of them takes real money', async () => {
+  const t = await join_('Донатер1');
+  let r = await ok('POST', '/topup', t, { method: 'mama' });
+  assert.equal(r.votes, 7);
+  assert.equal(r.state.me.votes, 7);
+  assert.equal((await call('POST', '/topup', t, { method: 'mama' })).error, R.PAY.mama.limit);
+  r = await ok('POST', '/topup', t, { method: 'kidney' });
+  assert.equal(r.state.me.votes, 107);
+  assert.equal((await call('POST', '/topup', t, { method: 'kidney' })).error, R.PAY.kidney.limit);
+  clock += R.DAY * 3;
+  assert.equal((await call('POST', '/topup', t, { method: 'kidney' })).error, R.PAY.kidney.limit, 'the kidney never grows back');
+  await ok('POST', '/topup', t, { method: 'mama' });
+
+  await refill(t, 25);
+  r = await ok('POST', '/topup', t, { method: 'gres' });
+  assert.equal(Math.round(r.state.me.energy), 15);
+  await ok('POST', '/topup', t, { method: 'gres' });
+  assert.equal((await call('POST', '/topup', t, { method: 'gres' })).error, 'Не хватает энергии');
+  await refill(t);
+  for (let i = 0; i < 3; i++) await ok('POST', '/topup', t, { method: 'gres' });
+  assert.equal((await call('POST', '/topup', t, { method: 'gres' })).error, R.PAY.gres.limit);
+
+  assert.match((await call('POST', '/topup', t, { method: 'triada' })).error, /не хватает голды/);
+  await grant(t, { gold: 5000 });
+  for (let i = 0; i < 3; i++) await ok('POST', '/topup', t, { method: 'triada' });
+  assert.equal((await call('POST', '/topup', t, { method: 'triada' })).error, R.PAY.triada.limit);
+  const s = await stateOf(t);
+  assert.equal(s.me.votes, 107 + 7 + 5 * 3 + 3 * 4);
+  assert.equal(s.me.gold, 5000 - 3 * 400);
+
+  for (const method of ['constructor', '__proto__', 'toString', 'visa', 42, null]) {
+    const bad = await call('POST', '/topup', t, { method });
+    assert.equal(bad.status, 400, String(method));
+  }
+});
+
+test('the store: голоса you do not have cannot be spent, and junk ids are refused instead of crashing', async () => {
+  const t = await join_('Нищеброд');
+  const before = app.db.prepare(`select count(*) n from events where kind in ${STORE_KINDS}`).get().n;
+  assert.equal((await call('POST', '/donat', t, { id: 'vip' })).error, 'Не хватает голосов — пополни');
+  assert.equal(app.db.prepare(`select count(*) n from events where kind in ${STORE_KINDS}`).get().n, before, 'a refused purchase writes nothing');
+  for (const body of [{ id: 'constructor' }, { id: '__proto__' }, { id: 'toString' }, { id: 'title' }, { id: 'title', title: 'starter' }, { id: 'title', title: 'lucky' }, { id: 'title', title: 'constructor' }, { id: 7 }]) {
+    assert.equal((await call('POST', '/donat', t, body)).status, 404, JSON.stringify(body));
+  }
+  await grant(t, { votes: 60 });
+  await ok('POST', '/donat', t, { id: 'vip' });
+  assert.equal((await call('POST', '/donat', t, { id: 'kalash' })).error, 'Не хватает голосов — пополни');
+  assert.equal((await stateOf(t)).me.votes, 11);
+  assert.equal((await call('POST', '/title', t, { id: 'major' })).error, 'Этот титул не твой');
+});
+
+test('VIP and titles show on the boards as a crown and a name, never as a balance', async () => {
+  const t = await join_('Мажорчик'), other = await join_('Зевака');
+  await grant(t, { votes: 200 });
+  await ok('POST', '/donat', t, { id: 'vip' });
+  await ok('POST', '/donat', t, { id: 'title', title: 'major' });
+  let r = await ok('POST', '/donat', t, { id: 'title', title: 'donater' });
+  assert.equal(r.state.me.title, 'Донатер');
+  assert.equal((await call('POST', '/donat', t, { id: 'title', title: 'major' })).error, 'Уже твой — надень в профиле');
+  r = await ok('POST', '/title', t, { id: 'major' });
+  assert.deepEqual([r.state.me.vip, r.state.me.title], [true, 'Мажор с Камы']);
+  const top = await ok('GET', '/top');
+  assert.deepEqual(top.badges['Мажорчик'], { vip: true, title: 'Мажор с Камы' });
+  const seen = await ok('GET', '/players', other);
+  assert.deepEqual(seen.badges['Мажорчик'], { vip: true, title: 'Мажор с Камы' });
+  assert.ok(!JSON.stringify(seen.players).includes('votes') && !JSON.stringify(top).includes('votes'), 'nobody sees anyone else\'s голоса');
+  await ok('POST', '/donat', t, { id: 'vip' });
+  clock += 7 * R.DAY + 60000;
+  assert.equal((await stateOf(t)).me.vip, true, 'a second VIP extends the first');
+  clock += 7 * R.DAY;
+  const later = await ok('GET', '/top');
+  assert.deepEqual(later.badges['Мажорчик'], { vip: false, title: 'Мажор с Камы' }, 'the crown expires, the title stays');
+  r = await ok('POST', '/title', t, { id: '' });
+  assert.equal(r.state.me.title, null);
+});
+
+test('крыша МВД: nobody raids you, you raid nobody, revenge still lands, and the district hears about it', async () => {
+  const a = await join_('Наездник'), b = await join_('Под крышей');
+  const ids = Object.fromEntries((await ok('GET', '/players', a)).players.map((p) => [p.name, p.id]));
+  await grant(b, { votes: 30 });
+  await ok('POST', '/donat', b, { id: 'shield' });
+  assert.equal((await call('POST', '/fight', a, { kind: 'raid', target: ids['Под крышей'] })).error, 'Под крышей под крышей МВД, не трогай');
+  const listed = (await ok('GET', '/players', a)).players.find((p) => p.name === 'Под крышей');
+  assert.ok(listed.shieldFor > 23 * 3600000);
+  const idsB = Object.fromEntries((await ok('GET', '/players', b)).players.map((p) => [p.name, p.id]));
+  assert.equal((await call('POST', '/fight', b, { kind: 'raid', target: idsB['Наездник'] })).error, 'Ты под крышей МВД — пока она есть, наезжать нельзя');
+  const chron = await ok('GET', '/chronicle', a);
+  assert.ok(chron.events.some((e) => e.kind === 'donat' && e.ref === 'shield' && e.who === 'Под крышей'));
+
+  const raider = await join_('Хитрый'), victim = await join_('Обиженный');
+  const vid = (await ok('GET', '/players', raider)).players.find((p) => p.name === 'Обиженный').id;
+  const { done } = await fightAndFinish(raider, { kind: 'raid', target: vid });
+  assert.equal(done.won, true);
+  await grant(raider, { votes: 30 });
+  await ok('POST', '/donat', raider, { id: 'shield' });
+  const rev = (await stateOf(victim)).revenge[0];
+  const back = await fightAndFinish(victim, { kind: 'revenge', fight: rev.fight });
+  assert.equal(back.done.status, 200, back.done.error);
+  assert.equal(back.done.won, true, 'a shield bought after the raid does not dodge the revenge');
+});
+
+test('крыша bought while a raid is in flight is honoured when the raid ends', async () => {
+  const a = await join_('Быстрый'), b = await join_('Шустрый');
+  const id = (await ok('GET', '/players', a)).players.find((p) => p.name === 'Шустрый').id;
+  await grant(b, { votes: 30, gold: 3000 });
+  const { fight } = await ok('POST', '/fight', a, { kind: 'raid', target: id });
+  await ok('POST', '/donat', b, { id: 'shield' });
+  clock += R.FIGHT.ms + 4000;
+  const out = await ok('POST', '/hit', a, { id: fight.id, taps: perfect(fight), v: R.VERSION });
+  assert.equal(out.won, true);
+  assert.equal(out.loot.blocked, true);
+  assert.equal((await stateOf(b)).me.gold, 3000);
+});
+
+test('золотой калаш: one raid at +60 attack, never the daily or the boss', async () => {
+  const a = await join_('Стрелок'), b = await join_('Мишень'), c = await join_('Мишень2');
+  await grant(a, { votes: 40 });
+  await ok('POST', '/donat', a, { id: 'kalash' });
+  const daily = await ok('POST', '/fight', a, { kind: 'daily' });
+  assert.deepEqual([daily.fight.atk, daily.fight.golden], [0, false]);
+  const boss = await ok('POST', '/fight', a, { kind: 'boss' });
+  assert.deepEqual([boss.fight.atk, boss.fight.golden], [0, false]);
+  assert.equal(boss.state.donat.kalash, 1, 'the daily and the boss leave the charge alone');
+  await refill(a);
+  const ids = Object.fromEntries((await ok('GET', '/players', a)).players.map((p) => [p.name, p.id]));
+  const { fight, done } = await fightAndFinish(a, { kind: 'raid', target: ids['Мишень'] });
+  assert.deepEqual([fight.atk, fight.golden], [R.DONAT.kalash.atk, true]);
+  assert.equal(done.damage, Math.round(done.result.skill * R.atkMult(R.DONAT.kalash.atk)));
+  assert.equal((await stateOf(a)).donat.kalash, 0);
+  const next = await ok('POST', '/fight', a, { kind: 'raid', target: ids['Мишень2'] });
+  assert.deepEqual([next.fight.atk, next.fight.golden], [0, false], 'it crumbles after one raid');
+});
+
+test('a bribed shell man winks exactly once', async () => {
+  const t = await join_('Хитрец');
+  await grant(t, { votes: 8, gold: 500 });
+  await ok('POST', '/donat', t, { id: 'bribe' });
+  const { fight } = await ok('POST', '/fight', t, { kind: 'shells', level: 2 });
+  assert.equal(fight.tip, R.shellAnswer(R.shellSwaps(fight.seed, 2)));
+  const again = await ok('POST', '/fight', t, { kind: 'shells', level: 0 });
+  assert.equal(again.fight.tip, null);
+});
+
+test('the chest: the table covers every roll, each drop pays what it says, the legend never sells or doubles', async () => {
+  let prev = 0;
+  for (const d of R.CHEST.drops) {
+    assert.ok(d.upTo > prev, d.id);
+    prev = d.upTo;
+  }
+  assert.equal(prev, R.CHEST.of);
+  for (let roll = 0; roll < R.CHEST.of; roll++) assert.ok(R.chestDrop(roll), String(roll));
+  assert.ok(!R.ITEMS.some((i) => i.chest), 'Барыга never lists a chest item');
+
+  const t = await join_('Сундучник');
+  await grant(t, { votes: 1000 });
+  for (const d of R.CHEST.drops) {
+    const s0 = await stateOf(t);
+    rolls.push(d.upTo - 1);
+    const r = await ok('POST', '/donat', t, { id: 'chest' });
+    assert.equal(r.drop.id, d.id);
+    const s1 = r.state;
+    assert.equal(s1.me.votes, s0.me.votes - R.DONAT.chest.price);
+    assert.equal(s1.me.gold - s0.me.gold, d.gold || 0, d.id);
+    if (d.energy) assert.equal(Math.round(s1.me.energy - s0.me.energy), d.energy);
+    if (d.charge) assert.equal(s1.donat.kalash, s0.donat.kalash + 1);
+    if (d.title) assert.ok(s1.donat.titles.includes(d.title));
+    if (d.item) assert.deepEqual([s1.me.items.includes(d.item), s1.me.atk - s0.me.atk], [true, R.ITEM[d.item].atk]);
+  }
+  rolls.push(R.CHEST.of - 1);
+  const dup = await ok('POST', '/donat', t, { id: 'chest' });
+  assert.deepEqual([dup.drop.dup, dup.drop.gold], [true, R.CHEST.drops.at(-1).dupGold]);
+  assert.equal(dup.state.me.items.filter((i) => i === 'bitas').length, 1);
+  await grant(t, { gold: 100000 });
+  assert.equal((await call('POST', '/buy', t, { id: 'bitas' })).status, 404);
+  for (const id of ['constructor', '__proto__', 'toString']) assert.equal((await call('POST', '/buy', t, { id })).status, 404, id);
+  const chron = await ok('GET', '/chronicle', t);
+  assert.equal(chron.events.filter((e) => e.kind === 'drop' && e.who === 'Сундучник').length, 1, 'the duplicate is not news');
+});
+
+test('the starter pack sells once: three days of VIP, a gold calash, a drip and a title; the drip is once a day', async () => {
+  const t = await join_('Новичок');
+  await grant(t, { votes: 100 });
+  await refill(t, 10);
+  const r = await ok('POST', '/donat', t, { id: 'starter' });
+  const d = r.state.donat;
+  assert.equal(d.vip, clock + 3 * R.DAY);
+  assert.deepEqual([d.kalash, d.title, Math.round(r.state.me.energy)], [1, 'starter', 40]);
+  assert.equal((await call('POST', '/donat', t, { id: 'starter' })).error, 'Уже куплено. Это навсегда');
+  await ok('POST', '/donat', t, { id: 'drip' });
+  assert.equal((await call('POST', '/donat', t, { id: 'drip' })).error, 'Вторую капельницу ЦРБ не ставит. Завтра');
+  clock += R.DAY;
+  await ok('POST', '/donat', t, { id: 'drip' });
+  for (const id of ['noads', 'xtwo']) {
+    await ok('POST', '/donat', t, { id });
+    assert.equal((await call('POST', '/donat', t, { id })).error, 'Уже куплено. Это навсегда');
+  }
+});
+
+test('the store mints no authority and every board reads the same for everyone', async () => {
+  const t = await join_('Флексер');
+  await grant(t, { votes: 15 });
+  const before = await ok('GET', '/top');
+  const r = await ok('POST', '/donat', t, { id: 'flex' });
+  assert.ok(r.state.donat.flex > clock);
+  const after = await ok('GET', '/top');
+  for (const board of ['week', 'all', 'day']) assert.deepEqual(after[board], before[board], board);
+  assert.equal(app.db.prepare(`select coalesce(sum(abs(auth)), 0) as a from events where kind in ${STORE_KINDS}`).get().a, 0);
+});
+
+test('no loop turns голоса into profit', () => {
+  const perVote = (gain, price) => gain / price;
+  const votesPerEnergy = R.PAY.gres.votes / R.PAY.gres.energy;
+  const votesPerGold = R.PAY.triada.votes / R.PAY.triada.gold;
+  const ev = (key) => R.CHEST.drops.reduce((s, d, i) => s + ((d.upTo - (R.CHEST.drops[i - 1]?.upTo || 0)) / R.CHEST.of) * Math.max(d[key] || 0, key === 'gold' ? d.dupGold || 0 : 0), 0);
+  const energySinks = [perVote(R.DONAT.drip.energy, R.DONAT.drip.price), perVote(ev('energy'), R.DONAT.chest.price)];
+  const goldSinks = [perVote(ev('gold'), R.DONAT.chest.price), perVote(100 + 50 * 30, R.DONAT.kalash.price)];
+  for (const e of energySinks) assert.ok(e * votesPerEnergy < 1, `energy → голоса → energy pays ${e * votesPerEnergy}`);
+  for (const g of goldSinks) assert.ok(g * votesPerGold < 1, `gold → голоса → gold pays ${g * votesPerGold}`);
+});
+
+test('an old database gains the голоса column on start and keeps every balance', () => {
+  const file = join(dir, 'old.db');
+  const old = new DatabaseSync(file);
+  old.exec(`create table players (id integer primary key, token text not null unique, name text not null, key text not null unique, ip text not null, created_at integer not null, energy real not null, energy_at integer not null);
+    create table events (id integer primary key, player integer not null references players (id), kind text not null, ref text, gold integer not null default 0, auth integer not null default 0, other integer references players (id), at integer not null, day integer not null, week integer not null);
+    insert into players values (1, 'tok-old-player-123456', 'Старичок', 'старичок', '1.2.3.4', ${clock}, 30, ${clock});
+    insert into events (player, kind, ref, gold, auth, at, day, week) values (1, 'task', 'seeds', 77, 5, ${clock}, ${R.dayOf(clock)}, ${R.weekOf(clock)});`);
+  old.close();
+  const upgraded = createApp({ file, secret: 's', now: () => clock, logger: () => {} });
+  const row = upgraded.db.prepare('select coalesce(sum(gold), 0) g, coalesce(sum(votes), 0) v from events where player = 1').get();
+  assert.deepEqual([row.g, row.v], [77, 0]);
+  upgraded.close();
+});
+
+test('a raid won with the gold calash takes gold but never authority', async () => {
+  const a = await join_('Золотарь'), v = await join_('Богатенький');
+  const vid = (await stateOf(v)).me.id;
+  sql("insert into events (player, kind, ref, gold, auth, other, at, day, week, votes) values (?, 'grant', null, 2000, 60, null, ?, ?, ?, 0)", vid, clock, R.dayOf(clock), R.weekOf(clock));
+  await grant(a, { votes: 20 });
+  await ok('POST', '/donat', a, { id: 'kalash' });
+  const target = (await ok('GET', '/players', a)).players.find((p) => p.name === 'Богатенький').id;
+  const { done } = await fightAndFinish(a, { kind: 'raid', target });
+  assert.equal(done.won, true);
+  assert.equal(done.golden, true);
+  assert.ok(done.loot.gold > 0);
+  assert.equal(done.loot.auth, 0);
+  assert.equal((await stateOf(v)).me.week, 60);
+});
+
+test('крыша comes once in two days, and a raider who hides under it mid-raid walks away empty', async () => {
+  const t = await join_('Ссыкло');
+  await grant(t, { votes: 200 });
+  await ok('POST', '/donat', t, { id: 'shield' });
+  assert.match((await call('POST', '/donat', t, { id: 'shield' })).error, /раз в двое суток/);
+  clock += R.DAY + 60000;
+  assert.match((await call('POST', '/donat', t, { id: 'shield' })).error, /раз в двое суток/, 'no back-to-back shields');
+  clock += R.DAY;
+  await ok('POST', '/donat', t, { id: 'shield' });
+
+  const a = await join_('Хитрожоп'), b = await join_('Терпила');
+  const bid = (await stateOf(b)).me.id;
+  sql("insert into events (player, kind, ref, gold, auth, other, at, day, week, votes) values (?, 'grant', null, 1500, 40, null, ?, ?, ?, 0)", bid, clock, R.dayOf(clock), R.weekOf(clock));
+  await grant(a, { votes: 30 });
+  const target = (await ok('GET', '/players', a)).players.find((p) => p.name === 'Терпила').id;
+  const { fight } = await ok('POST', '/fight', a, { kind: 'raid', target });
+  await ok('POST', '/donat', a, { id: 'shield' });
+  clock += R.FIGHT.ms + 4000;
+  const out = await ok('POST', '/hit', a, { id: fight.id, taps: perfect(fight), v: R.VERSION });
+  assert.equal(out.loot.blocked, true);
+  assert.equal((await stateOf(b)).me.gold, 1500);
+});
+
+test('titles: junk ids are refused, a second «Везунчик» pays gold and leaves the worn title alone, odd names keep their crown', async () => {
+  const t = await join_('Счастливчик');
+  for (const body of [{ id: 5 }, {}, { id: null }]) assert.equal((await call('POST', '/title', t, body)).status, 400, JSON.stringify(body));
+  await grant(t, { votes: 100 });
+  rolls.push(9900);
+  let r = await ok('POST', '/donat', t, { id: 'chest' });
+  assert.deepEqual([r.drop.id, r.state.me.title], ['lucky', 'Везунчик']);
+  await ok('POST', '/donat', t, { id: 'title', title: 'major' });
+  const gold = (await stateOf(t)).me.gold;
+  rolls.push(9900);
+  r = await ok('POST', '/donat', t, { id: 'chest' });
+  assert.deepEqual([r.drop.dup, r.drop.gold, r.state.me.title], [true, R.CHEST.drops.find((d) => d.id === 'lucky').dupGold, 'Мажор с Камы']);
+  assert.equal(r.state.me.gold, gold + r.drop.gold);
+
+  const proto = await join_('__proto__');
+  await grant(proto, { votes: 49 });
+  await ok('POST', '/donat', proto, { id: 'vip' });
+  const top = await ok('GET', '/top');
+  assert.ok(Object.hasOwn(top.badges, '__proto__') && top.badges.__proto__.vip === true);
+
+  const id = (await stateOf(t)).me.id;
+  sql("insert into events (player, kind, ref, gold, auth, other, at, day, week, votes) values (?, 'donat', 'title:retired', 0, 0, null, ?, ?, ?, 0)", id, clock, R.dayOf(clock), R.weekOf(clock));
+  const after = await ok('GET', '/top');
+  assert.equal(after.badges['Счастливчик'].title, 'Мажор с Камы', 'a title that left the catalog is ignored');
 });

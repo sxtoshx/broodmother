@@ -80,7 +80,10 @@ export const ITEMS = [
   { id: 'krysha', name: 'Крыша Триады', icon: 'crown', def: 20, price: 9000, level: 9, note: 'тебя трогать себе дороже' },
   { id: 'kalash', name: 'Калаш', icon: 'gun', atk: 24, price: 12000, level: 10, note: 'дедовский, с картошкой в прикладе' },
 ];
-export const ITEM = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
+export const CHEST_ITEMS = [
+  { id: 'bitas', name: 'Бита Шрёдингера', icon: 'legbat', atk: 10, chest: true, note: 'то ли бьёт, то ли нет — пока не ударишь, не узнаешь' },
+];
+export const ITEM = Object.fromEntries([...ITEMS, ...CHEST_ITEMS].map((i) => [i.id, i]));
 
 export const DRINK = { id: 'drink', name: 'Энергетик «Триада»', icon: 'bolt', energy: 15, price: 228, perDay: 2, note: 'сердце стучит как саб в девятке' };
 
@@ -320,3 +323,103 @@ export const GAMES = {
 };
 
 export const SPIT = { cost: 3, drain: 5, perVictimPerDay: 3 };
+
+const HOUR = 3600000;
+
+export const PACKS = [
+  { id: 'p7', votes: 7, rub: 49 },
+  { id: 'p100', votes: 100, rub: 699, tag: 'ВЫГОДНО' },
+  { id: 'p1337', votes: 1337, rub: 9999, tag: 'ХИТ' },
+];
+
+export const PAY = {
+  mama: { name: 'Мамина карта', icon: 'card', votes: 7, perDay: 1, note: 'мама одобряет 7 голосов в день', limit: 'Мама уже одобрила сегодня. Завтра' },
+  kidney: { name: 'Почка (б/у)', icon: 'kidney', votes: 100, once: true, note: 'одна на всю жизнь', limit: 'Почка была одна. Вторую оставь себе' },
+  gres: { name: 'Смена на ГРЭС', icon: 'gres', votes: 3, energy: 10, perDay: 5, note: 'отпахал — получил', limit: 'Смены кончились: 5 в день' },
+  triada: { name: 'Пусть Триада заплатит', icon: 'skull', votes: 4, gold: 400, perDay: 3, note: 'Триада платит. Триада запомнит', limit: 'Триада на сегодня всё. Завтра' },
+};
+
+export const DONAT = {
+  starter: { name: 'Стартовый набор пацана', icon: 'sale', price: 29, was: 290, once: true, vipDays: 3, energy: 30, note: 'VIP на 3 дня, Золотой калаш, капельница и титул «Пацан со стартером»' },
+  vip: { name: 'VIP «Смотрящий по донату»', icon: 'crown', price: 49, vipDays: 7, note: 'корона и золотой ник везде, где тебя видно', fine: '×2 голды* · VIP-очередь в «Шаурме 24»* · *настоящая только корона' },
+  drip: { name: 'Капельница энергетика', icon: 'drip', price: 12, energy: 30, perDay: 1, note: 'энергия прямо в вену. Раз в день' },
+  kalash: { name: 'Золотой калаш', icon: 'goldgun', price: 20, atk: 60, note: 'на следующий наезд', fine: 'одноразовый, после наезда рассыпается. Авторитет за такой наезд не дают — только голду' },
+  shield: { name: 'Крыша МВД на сутки', icon: 'shield', price: 30, hours: 24, cooldownHours: 48, note: 'сутки никто не наедет', fine: 'МВД крышует раз в двое суток. Под крышей сам не наедешь, от мести не спасает, а район узнает, что ты ссыкло' },
+  bribe: { name: 'Подкупить напёрсточника', icon: 'bribe', price: 8, note: 'в следующей игре подмигнёт, где шарик' },
+  chest: { name: 'Сундук Барыги', icon: 'lootbox', price: 10, note: 'шанс легендарки 0,01%*', fine: '*на самом деле 0,5% — мы же не Valve' },
+  flex: { name: 'Место в топе', icon: 'trophy', price: 15, hours: 24, note: 'сутки ты первый в топе', fine: 'только на твоём экране. Остальные видят правду' },
+  noads: { name: 'Отключить рекламу', icon: 'noads', price: 20, once: true, note: 'навсегда', fine: 'реклама была только в этом магазине' },
+  xtwo: { name: '×2 опыт НАВСЕГДА', icon: 'xtwo', price: 5, once: true, note: 'опыт удваивается*', fine: '*в твоём воображении' },
+};
+
+export const TITLES = {
+  donater: { name: 'Донатер', price: 25 },
+  major: { name: 'Мажор с Камы', price: 25 },
+  mamin: { name: 'Сын маминой подруги', price: 25 },
+  crb: { name: 'Почётный клиент ЦРБ', price: 25 },
+  starter: { name: 'Пацан со стартером' },
+  lucky: { name: 'Везунчик' },
+};
+
+export const CHEST = {
+  of: 10000,
+  drops: [
+    { id: 'socks', upTo: 5500, name: 'Носки', icon: 'sock', note: 'б/у, с дыркой. Зато тёплые' },
+    { id: 'gold150', upTo: 7500, name: 'Пачка голды', icon: 'gold', gold: 150 },
+    { id: 'gold400', upTo: 8500, name: 'Котлета голды', icon: 'bribe', gold: 400 },
+    { id: 'drip', upTo: 9300, name: 'Капельница', icon: 'drip', energy: 30 },
+    { id: 'kalash', upTo: 9800, name: 'Золотой калаш', icon: 'goldgun', charge: 'kalash' },
+    { id: 'lucky', upTo: 9950, name: 'Титул «Везунчик»', icon: 'chain', title: 'lucky', dupGold: 300 },
+    { id: 'legbat', upTo: 10000, name: 'Бита Шрёдингера', icon: 'legbat', item: 'bitas', dupGold: 500 },
+  ],
+};
+export const chestDrop = (roll) => CHEST.drops.find((d) => roll < d.upTo);
+
+const until = (rows, ms) => rows.reduce((u, r) => (Object.hasOwn(ms, r.ref) ? Math.max(u, r.at) + ms[r.ref] : u), 0);
+
+export function donatOf(rows, now) {
+  const day = dayOf(now);
+  const bought = {}, payDay = {}, payEver = {};
+  const charges = { kalash: 0, bribe: 0 };
+  let title = null, drips = 0, shieldAt = 0;
+  const titles = new Set();
+  for (const r of rows) {
+    if (r.kind === 'donat') {
+      bought[r.ref] = (bought[r.ref] || 0) + 1;
+      if (r.ref === 'drip' && dayOf(r.at) === day) drips++;
+      if (r.ref === 'kalash' || r.ref === 'starter') charges.kalash++;
+      if (r.ref === 'bribe') charges.bribe++;
+      if (r.ref === 'shield') shieldAt = r.at;
+      const t = r.ref === 'starter' ? 'starter' : r.ref.startsWith('title:') ? r.ref.slice(6) : null;
+      if (t && Object.hasOwn(TITLES, t)) { titles.add(t); title = t; }
+    } else if (r.kind === 'drop') {
+      if (r.ref === 'kalash') charges.kalash++;
+      if (r.ref === 'lucky') { titles.add('lucky'); title = 'lucky'; }
+    } else if (r.kind === 'use') {
+      const charge = r.ref.split(':')[0];
+      if (Object.hasOwn(charges, charge)) charges[charge]--;
+    } else if (r.kind === 'title') {
+      title = r.ref || null;
+    } else if (r.kind === 'topup') {
+      payEver[r.ref] = (payEver[r.ref] || 0) + 1;
+      if (dayOf(r.at) === day) payDay[r.ref] = (payDay[r.ref] || 0) + 1;
+    }
+  }
+  const store = rows.filter((r) => r.kind === 'donat');
+  const live = (t) => (t > now ? t : 0);
+  return {
+    vip: live(until(store, { vip: DONAT.vip.vipDays * DAY, starter: DONAT.starter.vipDays * DAY })),
+    shield: live(until(store, { shield: DONAT.shield.hours * HOUR })),
+    flex: live(until(store, { flex: DONAT.flex.hours * HOUR })),
+    shieldAt,
+    kalash: charges.kalash,
+    bribe: charges.bribe,
+    titles: [...titles],
+    title: title && titles.has(title) ? title : null,
+    bought,
+    drips,
+    pays: Object.fromEntries(Object.entries(PAY).map(([id, m]) => [id, (m.once ? payEver : payDay)[id] || 0])),
+  };
+}
+
+export const badgeOf = (d) => ({ vip: d.vip > 0, title: d.title ? TITLES[d.title]?.name ?? null : null });

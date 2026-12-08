@@ -53,7 +53,8 @@ export async function playShells({ R, stage, fight, icon, goldAmt }) {
     slot[cups.indexOf(ca)] = b;
     slot[cups.indexOf(cb)] = a;
   }
-  hint.textContent = 'Где шарик? Тыкай в напёрсток';
+  if (fight.tip != null) cups[slot.indexOf(fight.tip)].classList.add('tip');
+  hint.textContent = fight.tip != null ? 'Напёрсточник подмигнул: шарик тут' : 'Где шарик? Тыкай в напёрсток';
   cups.forEach((c) => { c.disabled = false; });
   const pick = await new Promise((resolve) => box.addEventListener('click', (e) => {
     const cup = e.target.closest('.cup');
