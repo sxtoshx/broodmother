@@ -2593,6 +2593,7 @@ html.winter:not(.serious) #renameCountdown{color:#ffe1ab;font-weight:700}
   tickCounter();setInterval(tickCounter,1000);
 
   if(!serious)[].forEach.call(document.querySelectorAll('.btn,.hero-switch button,.leak button,.adhd-btn,.roshan,.cookie button'),function(b){
+    if(document.documentElement.classList.contains('winter')&&b.matches('.hero .btn'))return;
     window.loudBtn(b);
   });
 })();
