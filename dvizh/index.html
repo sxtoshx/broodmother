@@ -30,6 +30,7 @@ button,input{font:inherit;color:inherit}
 button{cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
 button:disabled{cursor:default}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media (display-mode:standalone){:root{--safe-t:calc(env(safe-area-inset-top,0px) + 12px)}}
 #app{max-width:520px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
 .gi{display:inline-block;width:1.2em;height:1.2em;vertical-align:-.25em;background:var(--icons-img) 0 0/var(--icons,6700%) 100% no-repeat;image-rendering:pixelated;flex:none}
 .top{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(8px + var(--safe-t)) 12px 8px;border-bottom:3px solid var(--line)}
@@ -106,7 +107,7 @@ h2 small{margin-left:auto;color:var(--muted);font-weight:400;font-size:12px}
 @keyframes pop{from{transform:translateY(-8px);opacity:0}}
 .float{position:fixed;z-index:31;pointer-events:none;font-weight:700;color:var(--gold);text-shadow:2px 2px 0 #000;animation:rise .9s ease-out forwards}
 @keyframes rise{to{transform:translateY(-50px);opacity:0}}
-#fight{position:fixed;inset:0;z-index:40;background:#151518;touch-action:none;-webkit-user-select:none;user-select:none}
+#fight{position:fixed;inset:var(--safe-t) 0 0;z-index:40;background:#151518;touch-action:none;-webkit-user-select:none;user-select:none}
 #fight canvas{touch-action:none}
 .modal{position:fixed;inset:0;z-index:45;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.6)}
 .sheet{width:100%;max-width:520px;max-height:88dvh;overflow:auto;background:var(--card);border-top:3px solid var(--line);padding:16px 14px calc(16px + var(--safe-b));animation:sheet .2s ease-out}
