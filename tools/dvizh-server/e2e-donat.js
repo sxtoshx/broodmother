@@ -77,7 +77,7 @@ async (page) => {
     await join(b, `Зритель${stamp}`);
     await b.tap('[data-tab="fight"]');
     await b.waitForSelector('.foe .nm.vip', { timeout: 10000 });
-    out.badgeSeenByOther = await b.$eval('.foe .nm.vip', (e) => e.closest('.title').innerText);
+    out.badgeSeenByOther = await b.$$eval('.foe .title', (els, name) => els.filter((e) => e.querySelector('.nm.vip') && e.innerText.includes(name)).map((e) => e.innerText)[0] || null, `Мажор${stamp}`);
     await b.tap('[data-tab="top"]');
     await b.waitForSelector('[data-act="top-tab"][data-id="chronicle"]');
     await b.tap('[data-act="top-tab"][data-id="chronicle"]');
@@ -127,8 +127,8 @@ async (page) => {
     out.afterBuys !== 107 - 49 - 25 - 10 - 20 && 'purchases cost what they say',
     !out.kalashCard && 'the raid screen shows the charged calash',
     !/Мажор с Камы/.test(out.badgeSeenByOther || '') && 'other players see the crown and title',
-    !out.chronicle?.some((t) => t.includes('VIP')) && 'the chronicle hears about VIP',
-    !out.chronicle?.some((t) => t.includes('почку')) && 'the chronicle hears about the kidney',
+    !out.chronicle?.some((t) => t.includes(`Мажор${stamp}`) && t.includes('VIP')) && 'the chronicle hears about VIP',
+    !out.chronicle?.some((t) => t.includes(`Мажор${stamp}`) && t.includes('почку')) && 'the chronicle hears about the kidney',
     !out.bribeNote && 'the games screen shows the bribe',
     !(out.tip !== null && out.bribedWin === true) && 'the winked cup holds the ball',
   ].filter(Boolean);
