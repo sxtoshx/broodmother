@@ -47,3 +47,58 @@ test('save restoration ignores corrupt, repeated or post-victory guesses',()=>{
   assert.deepEqual(restore('bad',roster,2),[]);
 });
 
+
+test('four modes route predictably and keep the original daily Classic schedule',async()=>{
+  const { MODES, readMode, dailyPuzzles } = await import('../guess/core.mjs');
+  const catalog=Object.fromEntries(MODES.slice(1).map(mode=>[mode,roster.map(({id})=>({id}))]));
+  assert.equal(readMode('#irrelevant'),'classic');
+  for(const key of MODES)assert.equal(readMode('#'+key),key);
+  for(let day=20800; day<21000; day++) {
+    const picks=dailyPuzzles(roster,catalog,day);
+    assert.deepEqual(picks,dailyPuzzles(roster,catalog,day));
+    assert.equal(picks.classic.id,dailyHero(roster,day).id);
+    assert.equal(new Set(Object.values(picks).map(x=>x.id)).size,4);
+  }
+});
+test('original Classic columns use partial sets and arrows only for release year',async()=>{
+  const { classicCompare, CLASSIC_HINTS, EXTRA_HINT_AT } = await import('../guess/core.mjs');
+  const a={gender:'Мужской', species:['Человек'], positions:[2,4], attr:1, attack:1, attackTypes:[1,2], complexity:2, year:2011};
+  const b={gender:'Женский', species:['Человек','Бог'], positions:[4], attr:1, attack:2, complexity:1, year:2015};
+  assert.deepEqual(classicCompare(a,b),['miss','near','near','hit','near','miss','up']);
+  assert.deepEqual(classicCompare(a,a),Array(7).fill('hit'));
+  assert.deepEqual(Object.values(CLASSIC_HINTS),[6,12,18]);
+  assert.equal(EXTRA_HINT_AT,6);
+});
+test('loading screen reveals more on misses and shows the full image only on solve',async()=>{
+  const { screenScale }=await import('../guess/core.mjs');
+  assert(screenScale(0,false)>screenScale(1,false));
+  assert(screenScale(1,false)>screenScale(6,false));
+  assert(screenScale(999,false)>1);
+  assert.equal(screenScale(2,true),1);
+});
+test('daily streak remains live before the next win and breaks after a skipped day',async()=>{
+  const { winStats }=await import('../guess/core.mjs');
+  const wins={111:2,112:4,113:6,115:4,118:0,119:1};
+  assert.deepEqual(winStats(wins,116),{played:4,current:1,best:3,oneShots:0,average:4});
+  assert.equal(winStats(wins,117).current,0);
+});
+test('published catalog has real typed clues, unique assets and a complete Classic roster',async()=>{
+  const rosterIds=new Set(roster.map(h=>h.id));
+  const traits=JSON.parse(await readFile(new URL('../guess/traits.json',import.meta.url)));
+  const catalog=JSON.parse(await readFile(new URL('../guess/puzzles.json',import.meta.url)));
+  for(const hero of roster) {
+    const row=traits[hero.id];
+    assert(['Мужской','Женский','Другой'].includes(row.gender));
+    assert(row.species.length && row.positions.every(pos=>pos>=1&&pos<=5));
+    assert((row.debutYear??hero.year)<=hero.year);
+  }
+  assert.equal(traits[1].debutYear,2004);
+  assert(new Set(catalog.ability.map(x=>x.id)).size>=125);
+  assert(new Set(catalog.screen.map(x=>x.id)).size>=110);
+  assert(new Set(catalog.quote.map(x=>x.id)).size>=15);
+  for(const entries of Object.values(catalog)) assert(entries.every(x=>rosterIds.has(x.id)));
+  for(const x of catalog.ability) assert(/^[a-z0-9_]+$/.test(x.key)&&x.name.length);
+  for(const x of catalog.quote) assert(x.text.length&&/^https:\/\/huggingface\.co\/datasets\/Sqls1\/dota2-sounds\//.test(x.audio));
+  for(const x of catalog.screen) assert(/^https:\/\/huggingface\.co\/datasets\/Sqls1\/dota2-data\//.test(x.image));
+  assert.equal(new Set(catalog.screen.map(x=>x.image)).size,catalog.screen.length);
+});

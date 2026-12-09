@@ -1,4 +1,5 @@
-import { DAY, dayAt, nextDayAt, dailyHero, matchRank, normalize, compare, restore } from './core.mjs?v=2';
+import { DAY, MODES, CLASSIC_HINTS, EXTRA_HINT_AT, dayAt, nextDayAt, dailyPuzzles, classicHint,
+  matchRank, normalize, classicCompare, screenScale, restore, readMode, winStats } from './core.mjs?v=3';
 
 const $ = id => document.getElementById(id);
 const form = $('guess-form');
@@ -11,7 +12,17 @@ const board = $('board');
 const winner = $('winner');
 
 const attributes = ['Сила','Ловкость','Интеллект','Универсал'];
-const roles = ['Керри','Поддержка','Быстрый урон','Контроль','Лес','Стойкость','Побег','Пуш','Инициация'];
+const positionNames = ['','Керри','Мид','Оффлейн','Мягкая поддержка','Полная поддержка'];
+const attackNames = { 1:'Ближний', 2:'Дальний' };
+const complexityNames = ['','Низкая','Средняя','Высокая'];
+const headers = ['Герой','Пол','Раса','Позиции','Атрибут','Тип атаки','Сложность','Год дебюта'];
+const modeText = {
+  classic:'Один герой на всех. Назови любого героя, а подсказки покажут, где ты близко.',
+  quote:'Кто произносит эту фразу в игре? После шести промахов можно послушать оригинальную реплику.',
+  ability:'Кому принадлежит эта способность? После шести промахов откроется её название.',
+  screen:'Кто изображён на загрузочном экране? С каждой попыткой видно больше.'
+};
+const abilityCdn = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/abilities/';
 const aliases = {
   1:['ам','антимаг'],2:['акс'],5:['цм','кристалка'],6:['дровка','траха'],7:['шейкер','шакер'],8:['джагер','джаггернаут'],
   9:['мирана','потма'],10:['морф','морфлинг'],11:['сф','невермор'],12:['пл','фантом лансер'],13:['пак'],
@@ -41,21 +52,74 @@ const releaseLabel = new Intl.DateTimeFormat('ru-RU',{dateStyle:'long',timeZone:
 const labels = { hit:['✓','Совпало'], near:['≈','Частично совпало'], miss:['×','Не совпало'],
   up:['↑','У загаданного героя больше'], down:['↓','У загаданного героя меньше'] };
 const stamp = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',timeZone:'UTC'});
-const key = 'bm-hero-guess-v1';
-let roster, byId, activeDay, answer, guesses=[], choices=[], highlighted=-1;
-const won = () => guesses.at(-1) === answer.id;
+const classicKey = 'bm-hero-guess-v1';
+const keyFor = name => name==='classic' ? classicKey : classicKey+':'+name;
+const statsKey = name=>classicKey+':wins:'+name;
+const shortNames = {classic:'Классика',quote:'Цитата',ability:'Способность',screen:'Загрузочный экран'};
+const modeLinks = Array.from(document.querySelectorAll('.modes a'));
+const challenge = $('challenge');
+const challengeContent = $('challenge-content');
+const hints = $('classic-hints');
+let mode=readMode(location.hash), roster, catalog, byId, activeDay, puzzles, answer, guesses=[], choices=[], highlighted=-1;
+let renderedPuzzle=null, challengeView=null, hintCache='';
+let gray=false, rotate=false;
+try { [gray,rotate]=JSON.parse(localStorage.getItem('bm-hero-challenge-v1'))??[false,false]; } catch {}
+function saveChallenge() {try {localStorage.setItem('bm-hero-challenge-v1',JSON.stringify([gray,rotate]));}catch {}}
+
+const won = () => guesses.at(-1) === answer?.id;
 
 function setStatus(text) { status.textContent = text; }
-function save() {
-  try { localStorage.setItem(key,JSON.stringify({day:activeDay,ids:guesses})); } catch {}
+function make(tag, text, cls) {
+  const elem=document.createElement(tag);
+  if(text)elem.textContent=text;
+  if(cls)elem.className=cls;
+  return elem;
 }
-function load() {
+function save() {
+  try { localStorage.setItem(keyFor(mode),JSON.stringify({day:activeDay,ids:guesses})); } catch {}
+}
+function load(name=mode) {
   try {
-    const data=JSON.parse(localStorage.getItem(key));
-    if (data?.day === activeDay) return restore(data.ids,roster,answer.id);
+    const data=JSON.parse(localStorage.getItem(keyFor(name)));
+    if (data?.day === activeDay) return restore(data.ids,roster,puzzles[name].id);
   } catch {}
   return [];
 }
+function renderStats(solved) {
+  let history={};
+  try {
+    const saved=JSON.parse(localStorage.getItem(statsKey(mode)));
+    if(saved && typeof saved==='object' && !Array.isArray(saved))history=saved;
+    if(solved && history[activeDay]!==guesses.length) {
+      history[activeDay]=guesses.length;
+      localStorage.setItem(statsKey(mode),JSON.stringify(history));
+    }
+  } catch {}
+  const stats=winStats(history,activeDay);
+  $('puzzle-stats').textContent=stats.played
+    ? 'Побед: '+stats.played+' · Серия: '+stats.current+' · Рекорд: '+stats.best+' · Среднее число попыток: '+stats.average.toFixed(1).replace('.',',')+' · С первого раза: '+stats.oneShots+' ('+Math.round(stats.oneShots/stats.played*100)+'%)'
+    : 'В этом режиме пока нет побед.';
+}
+$('share-result').addEventListener('click',async()=>{
+  if(!won())return;
+  const symbols={hit:'🟩',near:'🟨',miss:'🟥',up:'⬆️',down:'⬇️'};
+  const grid=mode==='classic'?guesses.slice(-12).map(id=>classicCompare(byId.get(id),answer).map(v=>symbols[v]).join('')).join('\n')
+    : '🟥'.repeat(Math.min(guesses.length-1,12))+'🟩';
+  const date=new Date(activeDay*DAY).toISOString().slice(0,10);
+  const target=new URL(location.href);target.search=''; target.hash=mode;
+  const all=MODES.map(name=>[name,name===mode?guesses:load(name)]);
+  const allWon=all.every(([name,ids])=>ids.at(-1)===puzzles[name].id);
+  const text=allWon?'Угадай героя · '+date+'\n'+all.map(([name,ids])=>'✓ '+shortNames[name]+' · '+ids.length).join('\n')+'\n'+target.href:
+    'Угадай героя · '+shortNames[mode]+' · '+date+'\nПопыток: '+guesses.length+
+    (mode==='ability'&&(gray||rotate)?' · челлендж':'')+'\n'+grid+'\n'+target.href;
+  try {
+    await navigator.clipboard.writeText(text);
+    $('share-note').textContent='Результат скопирован без спойлеров.';
+  } catch {
+    const copy=$('share-copy'); copy.hidden=false; copy.value=text; copy.focus(); copy.select();
+    $('share-note').textContent='Скопируй результат из поля.';
+  }
+});
 function portrait(hero) {
   const img = document.createElement('img');
   img.className='portrait'; img.alt=''; img.width=44; img.height=28;
@@ -68,16 +132,157 @@ function cell(row, value, result, release) {
   const td=row.insertCell();
   td.className=result==='up'||result==='down'?'miss':result;
   if (release) {
-    const time=document.createElement('time');
-    time.dateTime=release; time.textContent=value;
-    time.title=releaseLabel.format(new Date(release)); td.append(time);
+    const time=document.createElement(value===release.slice(0,4)?'time':'span');
+    if(time.tagName==='TIME')time.dateTime=release;
+    time.textContent=value;
+    time.title='В Dota 2: '+releaseLabel.format(new Date(release)); td.append(time);
   } else td.append(value);
   const mark=document.createElement('small');
-  mark.setAttribute('aria-label',release&&result==='up'?'Загаданный герой вышел позже':release&&result==='down'?'Загаданный герой вышел раньше':labels[result][1]);
+  mark.setAttribute('aria-label',release&&result==='up'?'Загаданный герой дебютировал позже':release&&result==='down'?'Загаданный герой дебютировал раньше':labels[result][1]);
   mark.textContent=labels[result][0];
   td.append(mark);
 }
+function showMode() {
+  for(const name of MODES) {
+    const link=modeLinks.find(a=>a.hash==='#'+name);
+    if(name===mode) link.setAttribute('aria-current','true');
+    else link.removeAttribute('aria-current');
+  }
+  $('mode-intro').textContent=modeText[mode];
+}
+
+function mediaImage(url,label,cls='') {
+  const picture=make('img','',cls);
+  picture.src=url; picture.alt=label; picture.decoding='async'; picture.referrerPolicy='no-referrer';
+  picture.addEventListener('error',()=>{
+    const fallback=make('a','Открыть картинку отдельно','clue-fallback');
+    fallback.href=url; fallback.target='_blank'; fallback.rel='noopener noreferrer';
+    picture.replaceWith(fallback);
+  },{once:true});
+  return picture;
+}
+function audioControl(item) {
+  const wrap=make('div','','clue-actions');
+  const button=make('button','Послушать реплику');
+  button.type='button';
+  const audio=make('audio'); audio.preload='none'; audio.controls=true; audio.hidden=true;
+  const note=make('p','','clue-fallback'); note.setAttribute('role','status');
+  button.addEventListener('click',()=>{
+    if(!audio.src) audio.src=item.audio;
+    audio.hidden=false;
+    audio.play().catch(()=>{ note.textContent='Не удалось включить звук. Можно открыть запись отдельно.'; });
+  });
+  const external=make('a','Открыть аудио');
+  external.href=item.audio; external.target='_blank'; external.rel='noopener noreferrer';
+  audio.addEventListener('error',()=>{note.textContent='Аудио временно недоступно.';});
+  wrap.append(button,external,audio,note);
+  return wrap;
+}
+function quoteView(item, alwaysHear=false, trackAudio=true) {
+  const box=make('div');
+  const quote=make('blockquote',item.ru || item.text,'clue-text');
+  box.append(quote);
+  if(item.ru && item.ru !== item.text) {
+    const actions=make('div','','clue-actions'), lang=make('button','Оригинал');
+    let original=false;
+    lang.type='button';
+    lang.addEventListener('click',()=>{
+      original=!original; quote.textContent=original?item.text:item.ru; lang.textContent=original?'Перевод':'Оригинал';
+    });
+    actions.append(lang); box.append(actions);
+  }
+  const audio=audioControl(item);
+  audio.hidden=!alwaysHear; box.append(audio);
+  const pending=make('p','','clue-pending'); pending.hidden=alwaysHear||!trackAudio; box.append(pending);
+  return {box,update(guesses,solved) {
+    audio.hidden=!(alwaysHear||solved||guesses>=EXTRA_HINT_AT);
+    pending.hidden=!audio.hidden||!trackAudio;
+    pending.textContent='До аудиоподсказки: '+Math.max(0,EXTRA_HINT_AT-guesses);
+  }};
+}
+function abilityView(item, options=false, showName=false) {
+  const box=make('div'), icon=mediaImage(abilityCdn+item.key+'.png','Иконка загаданной способности','clue-icon');
+  box.append(icon);
+  const applyChallenge = ()=>{
+    icon.style.filter=gray?'grayscale(1)':'';
+    const angle=[90,-90,180][activeDay % 3];
+    icon.style.transform=rotate?'rotate('+angle+'deg)':'';
+  };
+  if(options) {
+    const controls=make('div','','clue-actions');
+    [['Серый фильтр',()=>gray,value=>{gray=value;}],['Поворот',()=>rotate,value=>{rotate=value;}]].forEach(([text,get,set])=>{
+      const control=make('input'); control.type='checkbox'; control.checked=get();
+      control.addEventListener('change',()=>{set(control.checked);saveChallenge();applyChallenge();});
+      const label=make('label'); label.append(control,text); controls.append(label);
+    });
+    box.append(controls); applyChallenge();
+  }
+  const note=make('p','','clue-pending'); box.append(note);
+  return {box,update(guesses,solved) {
+    const reveal=showName||solved||guesses>=EXTRA_HINT_AT;
+    note.textContent=reveal?'Способность: '+item.name
+      :options?'До подсказки с названием: '+(EXTRA_HINT_AT-guesses):'';
+    note.hidden=!note.textContent;
+  }};
+}
+function screenView(item) {
+  const frame=make('figure','','clue-frame clue-screen');
+  const img=mediaImage(item.image,'Фрагмент загрузочного экрана');
+  frame.append(img);
+  return {box:frame,update(guesses,solved) {
+    frame.classList.toggle('solved',solved);
+    img.alt=solved?'Полный загрузочный экран':'Фрагмент загрузочного экрана';
+    img.style.transformOrigin=(item.x??50)+'% '+(item.y??50)+'%';
+    img.style.transform='scale('+screenScale(guesses,solved)+')';
+  }};
+}
+
+function renderChallenge(solved) {
+  const puzzle=puzzles[mode];
+  challenge.hidden=mode==='classic';
+  if(challenge.hidden) {
+    challengeContent.replaceChildren(); renderedPuzzle=null; challengeView=null;
+    return;
+  }
+  if(renderedPuzzle!==puzzle) {
+    $('challenge-title').textContent={quote:'Чья это реплика?',ability:'Чья это способность?',screen:'Кто на загрузочном экране?'}[mode];
+    challengeView={quote:()=>quoteView(puzzle),ability:()=>abilityView(puzzle,true),screen:()=>screenView(puzzle)}[mode]();
+    challengeContent.replaceChildren(challengeView.box);
+    renderedPuzzle=puzzle;
+  }
+  challengeView.update(guesses.length,solved);
+}
+
+function renderClassicHints(solved) {
+  if(mode!=='classic') { hints.replaceChildren(); hintCache=''; return; }
+  const revealed=Object.entries(CLASSIC_HINTS).map(([name,n])=>[name,n,solved||guesses.length>=n]);
+  const cache=activeDay+':'+revealed.map(x=>+x[2]).join('')+':'+solved;
+  if(cache!==hintCache) {
+    const opened=new Set([...hints.querySelectorAll('details[open]')].map(el=>el.dataset.hint));
+    hintCache=cache; hints.replaceChildren(make('h2','Подсказки'));
+    const pending=make('ul');
+    const names={quote:'Реплика',ability:'Иконка способности',screen:'Загрузочный экран'};
+    for(const [name,n,ready] of revealed) {
+      const item=classicHint(catalog,name,answer.id,activeDay);
+      if(!item) continue;
+      if(!ready) {pending.append(make('li',names[name]+' · после '+n+' ошибок','clue-pending'));continue;}
+      const detail=make('details'); detail.dataset.hint=name; detail.open=opened.has(name);
+      const content={quote:()=>quoteView(item,solved,false),ability:()=>abilityView(item,false,solved),screen:()=>screenView(item)}[name]();
+      content.update(0,solved); detail.append(make('summary',names[name]),content.box); hints.append(detail);
+    }
+    if(pending.childElementCount)hints.append(pending);
+    if(hints.childElementCount===1)hints.replaceChildren();
+  }
+}
 function render() {
+  const solved=won();
+  renderChallenge(solved); renderClassicHints(solved);
+  const classic=mode==='classic';
+  $('legend').hidden=!classic;
+  $('guess-header').replaceChildren(...(classic?headers:['Герой','Результат']).map(text=>{
+    const col=make('th',text); col.scope='col'; return col;
+  }));
+  board.classList.toggle('compact',!classic);
   rows.replaceChildren();
   for (const id of [...guesses].reverse()) {
     const hero=byId.get(id);
@@ -85,15 +290,21 @@ function render() {
     const label=document.createElement('th');
     label.scope='row'; label.append(portrait(hero),document.createElement('br'),hero.name);
     row.append(label);
-    const values=[attributes[hero.attr],hero.attack===1?'Ближний':'Дальний',
-      hero.roles.map(role=>roles[role]).join(', ') || 'Нет',String(hero.complexity),String(hero.year)];
-    compare(hero,answer).forEach((result,i)=>cell(row,values[i],result,i===4?hero.release:null));
+    if(!classic) {cell(row,hero.id===answer.id?'Угадал':'Не тот герой',hero.id===answer.id?'hit':'miss');continue;}
+    const values=[hero.gender,hero.species.join(', '),hero.positions.map(pos=>positionNames[pos]).join(', '),
+      attributes[hero.attr],(hero.attackTypes??[hero.attack]).map(t=>attackNames[t]).join(', '),
+      complexityNames[hero.complexity],String(hero.debutYear??hero.year)];
+    classicCompare(hero,answer).forEach((result,i)=>cell(row,values[i],result,i===6?hero.release:null));
   }
   board.hidden=!guesses.length;
-  winner.hidden=!won(); form.hidden=won();
-  if(won()) winner.textContent='Угадал: '+answer.name+'! Попыток: '+guesses.length+'.';
-  setStatus(won()?'Возвращайся завтра за новым героем.':guesses.length?'Попыток: '+guesses.length+'. Смотри подсказки в таблице.':'Попыток сколько угодно. Два раза одного героя назвать нельзя.');
+  winner.hidden=!solved; form.hidden=solved;
+  renderStats(solved);
+  if(solved) $('win-text').textContent='Угадал: '+answer.name+'! Попыток: '+guesses.length+'.'+(mode==='ability'&&(gray||rotate)?' Челлендж.':'');
+  setStatus(solved?'Возвращайся завтра за новым героем или выбери другой режим.':
+    guesses.length?'Попыток: '+guesses.length+(classic?'. Смотри подсказки в таблице.':'.'):
+      'Попыток сколько угодно. Два раза одного героя назвать нельзя.');
 }
+
 function closeOptions() {
   options.hidden=true; input.setAttribute('aria-expanded','false');
   input.removeAttribute('aria-activedescendant'); highlighted=-1; choices=[];
@@ -122,16 +333,24 @@ function showOptions() {
   });
   options.hidden=false; input.setAttribute('aria-expanded','true');
 }
-function refreshDay(now=Date.now()) {
+function refreshDay(now=Date.now(), force=false) {
   const day=dayAt(now);
-  if(roster && activeDay!==day) {
-    activeDay=day; answer=dailyHero(roster,day); guesses=load();
+  if(roster && (force || activeDay!==day)) {
+    if(activeDay!==day) {
+      activeDay=day; puzzles=dailyPuzzles(roster,catalog,day);
+    }
+    answer=byId.get(puzzles[mode].id); guesses=load();
     $('puzzle-date').textContent=stamp.format(day*DAY);
-    input.value=''; closeOptions(); render();
+    input.value=''; $('share-note').textContent=''; $('share-copy').hidden=true; closeOptions(); render();
     return true;
   }
   return false;
 }
+window.addEventListener('hashchange',()=>{
+  const selected=readMode(location.hash);
+  if(selected===mode)return;
+  mode=selected; showMode(); refreshDay(Date.now(),true);
+});
 function guess(hero) {
   if(!roster || refreshDay()) return;
   if(won()) return;
@@ -165,20 +384,29 @@ function tick() {
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
 window.addEventListener('storage',event=>{
-  if(event.key!==key||!roster)return;
+  if(!roster)return;
+  if(event.key===statsKey(mode)){renderStats(won());return;}
+  if(event.key!==keyFor(mode))return;
   if(!refreshDay()){guesses=load(); closeOptions(); render();}
 });
 async function init() {
   try {
-    const response=await fetch('./heroes.json?v=2');
-    if(!response.ok)throw Error('Roster unavailable');
-    const data=await response.json();
+    const json=async path=>{
+      const response=await fetch(path);
+      if(!response.ok)throw Error('Puzzle data unavailable');
+      return response.json();
+    };
+    const [data,traits,raw]=await Promise.all([json('./heroes.json?v=2'),json('./traits.json?v=1'),json('./puzzles.json?v=1')]);
     if(!Array.isArray(data)||data.length<100)throw Error('Invalid roster');
-    roster=data; byId=new Map(roster.map(hero=>[hero.id,hero]));
+    roster=data.map(hero=>({...hero,...traits[hero.id]}));
+    byId=new Map(roster.map(hero=>[hero.id,hero]));
+    catalog=Object.fromEntries(MODES.slice(1).map(name=>[name,raw[name].filter(item=>byId.has(item.id))]));
+    if(MODES.slice(1).some(name=>catalog[name].length<4)||roster.some(h=>!h.gender||!h.species?.length||!h.positions?.length))throw Error('Incomplete puzzles');
     input.disabled=false; submit.disabled=false; tick(); setInterval(tick,1000);
   } catch {
-    setStatus('Не удалось загрузить список героев. Обнови страницу и попробуй снова.');
+    setStatus('Не удалось загрузить загадки. Обнови страницу и попробуй снова.');
   }
 }
+showMode();
 init();
 

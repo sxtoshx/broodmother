@@ -77,3 +77,34 @@ footer { color: var(--muted); font-size: .84rem; margin-top: 20px }
 .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0 }
 [hidden] { display: none !important }
 @media (max-width: 480px) { main { padding-top: 12px } .sitebar { margin-bottom: 14px } header { gap: 8px } .entry button { padding-inline: 10px } .legend { gap: 4px 9px } }
+
+.modes { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 12px }
+.modes a {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 6px 12px;
+  color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 9px;
+  text-decoration: none; font-weight: 700;
+}
+.modes a:hover, .modes a[aria-current] { color: var(--glow); border-color: #6bacc6aa; background: #173c55 }
+.challenge, .classic-hints:not(:empty) { border: 1px solid var(--line); border-radius: 9px; padding: 12px; margin: 0 0 14px; background: var(--glass) }
+.challenge h2, .classic-hints h2 { font: 700 1.15rem Georgia, serif; margin: 0 0 8px; color: var(--glow) }
+.clue-text { margin: 8px 0; overflow-wrap: anywhere }
+.clue-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px }
+.clue-actions button, .clue-actions label { min-height: 40px; padding: 6px 10px; font-size: .9rem; margin: 0 }
+.clue-actions label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer }
+.clue-actions input { min-height: auto; width: auto; accent-color: var(--pink) }
+.clue-icon { width: 82px; height: 82px; display: block; border-radius: 9px; border: 1px solid var(--line); background: var(--panel) }
+.clue-frame { width: min(100%, 560px); aspect-ratio: 16/9; overflow: hidden; border-radius: 8px; background: var(--panel); border: 1px solid var(--line) }
+.clue-frame img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .24s ease }
+.clue-frame.solved img { object-fit: contain }
+.classic-hints { margin-top: 14px }
+.classic-hints > ul { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0; margin: 0; list-style: none }
+.classic-hints details { margin-top: 7px }
+.classic-hints summary { min-height: 36px; display: list-item; padding: 7px 0; cursor: pointer; color: var(--gold) }
+.clue-pending, .clue-fallback { color: var(--muted); font-size: .9rem }
+.clue-screen { margin: 0 }
+.board.compact table { min-width: 0 }
+.board.compact td { width: 30% }
+.puzzle-stats { margin: 10px 0; color: var(--muted); font-size: .9rem }
+.puzzle-stats summary { min-height: 36px; display: list-item; padding: 7px 0; cursor: pointer; color: var(--gold) }
+.puzzle-stats p { margin: 0 0 6px }
+#share-copy { width: 100%; margin-top: 8px; padding: 8px; background: var(--glass); color: var(--bone); border: 1px solid var(--line); border-radius: 6px }

@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#081426">
-  <meta name="description" content="Один загаданный герой Dota 2 каждый день. Угадай его по атрибуту, ролям и другим подсказкам.">
+  <meta name="description" content="Ежедневные загадки по Dota 2: угадай героя по таблице, реплике, способности или загрузочному экрану.">
   <title>Угадай героя · Broodmother</title>
   <link rel="icon" href="../avatar.webp">
-  <link rel="stylesheet" href="./game.css?v=2">
-  <script type="module" src="./game.js?v=2"></script>
+  <link rel="stylesheet" href="./game.css?v=3">
+  <script type="module" src="./game.js?v=3"></script>
 </head>
 <body>
   <main>
@@ -20,12 +20,20 @@
       <div class="hero-copy">
         <span class="overline">✦ Ежедневная загадка · Dota 2</span>
         <h1>Угадай героя</h1>
-        <p>Один герой на всех. Назови любого героя, а подсказки покажут, где ты близко.</p>
+        <p id="mode-intro">Один герой на всех. Назови любого героя, а подсказки покажут, где ты близко.</p>
       </div>
       <div class="site-seal" aria-hidden="true"><img src="../avatar.webp" alt="" width="90" height="90"></div>
     </header>
+    <nav class="modes" aria-label="Режимы игры">
+      <a href="#classic" aria-current="true">Классика</a><a href="#quote">Цитата</a>
+      <a href="#ability">Способность</a><a href="#screen">Загрузочный экран</a>
+    </nav>
     <section class="game" aria-label="Игра">
       <div class="meta"><span id="puzzle-date"></span><span id="next-puzzle">Новый герой в полночь · UTC+5</span></div>
+      <section id="challenge" class="challenge" aria-labelledby="challenge-title" hidden>
+        <h2 id="challenge-title"></h2>
+        <div id="challenge-content"></div>
+      </section>
       <form id="guess-form" autocomplete="off">
         <label for="hero-query">Твоя догадка</label>
         <div class="entry">
@@ -37,22 +45,28 @@
         </div>
       </form>
       <p id="game-status" role="status">Загружаю героев…</p>
-      <div id="winner" class="winner" hidden></div>
-      <ul class="legend" aria-label="Значения подсказок">
+      <div id="winner" class="winner" hidden>
+        <span id="win-text"></span>
+        <div class="clue-actions"><button type="button" id="share-result">Поделиться</button><span id="share-note" role="status"></span></div>
+        <textarea id="share-copy" aria-label="Результат без спойлеров" rows="4" readonly hidden></textarea>
+      </div>
+      <details class="puzzle-stats"><summary>Статистика режима</summary><p id="puzzle-stats">Загружаю статистику…</p></details>
+      <section id="classic-hints" class="classic-hints" aria-label="Подсказки классики"></section>
+      <ul id="legend" class="legend" aria-label="Значения подсказок">
         <li><b class="hit">✓</b> Совпало</li>
         <li><b class="near">≈</b> Частично</li>
         <li><b class="miss">×</b> Мимо</li>
-        <li><b>↑ ↓</b> У цели выше / ниже; год позже / раньше</li>
+        <li><b>↑ ↓</b> Дебют героя позже / раньше</li>
       </ul>
       <div id="board" class="board" role="region" aria-label="Таблица попыток, можно прокрутить вправо" tabindex="0" hidden>
         <table>
           <caption class="sr">Последние догадки сверху</caption>
-          <thead><tr><th scope="col">Герой</th><th scope="col">Атрибут</th><th scope="col">Тип атаки</th><th scope="col">Роли Valve</th><th scope="col">Сложность</th><th scope="col">Год выхода</th></tr></thead>
+          <thead><tr id="guess-header"></tr></thead>
           <tbody id="guess-rows"></tbody>
         </table>
       </div>
     </section>
-    <footer>Фан-игра Broodmother · Механика вдохновлена <a href="https://dotadle.net/">Dotadle</a> · Данные героев: <a href="https://www.dota2.com/heroes">Valve</a> · Даты выхода: <a href="https://liquipedia.net/dota2/Heroes_by_release">Liquipedia</a></footer>
+    <footer>Фан-игра Broodmother · Механика вдохновлена <a href="https://dotadle.net/">Dotadle</a> · Данные героев: <a href="https://www.dota2.com/heroes">Valve</a> · Звук и иллюстрации: <a href="https://huggingface.co/datasets/Sqls1/dota2-data">архив ассетов Dota 2</a> · Даты выхода в Dota 2: <a href="https://liquipedia.net/dota2/Heroes_by_release">Liquipedia</a></footer>
   </main>
 </body>
 </html>
