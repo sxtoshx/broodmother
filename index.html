@@ -441,7 +441,7 @@ html.winter:not(.serious) .winter-headline-sub::after{transform:scaleX(-1)}
 </head>
 <body>
 <div class="odin"><span class="odin-title"><b>1С</b>:Добрянка, редакция 8.3</span><button type="button" class="odin-btn odin-print" id="odinPrint">Печать</button><button type="button" class="odin-btn" id="odinBtn" aria-pressed="false">1С</button></div>
-<button type="button" id="fxToggle" aria-label="Молнии, гром и анонсы" aria-pressed="true" title="Отключить молнии, гром и анонсы">FX</button>
+<button type="button" id="fxToggle" aria-label="Эффекты: молнии, гром, пауки и надписи" aria-pressed="true" title="Отключить эффекты">FX</button>
 <aside class="notice" aria-label="Постановления комиссии"><p><b>⚠ ПОСТАНОВЛЕНИЯ КОМИССИИ</b> <span>Разбирательство по запросу №&nbsp;08-12/2026 прекращено</span> <a href="docs/postanovlenie-09-12-2026.pdf" target="_blank">№&nbsp;09-12</a> <a href="docs/postanovlenie-10-12-2026.pdf" target="_blank">№&nbsp;10-12</a></p></aside>
 <header class="order-head">
   <p class="order-org">Администрация сайта broodmother.ru<br>Триада Добрянка МВД</p>
@@ -2245,25 +2245,33 @@ html.winter:not(.serious) .winter-headline-sub::after{transform:scaleX(-1)}
 <script>
 (function(){
   var root=document.documentElement,btn=document.getElementById('fxToggle'),dodges=0;
-  var jumps=[[68,44],[22,104],[116,74]];
+  var jumps=[[104,52],[28,132],[140,92]],proximity=28;
+  var left,top,width,height,dx=0,dy=0,scale=1,readyAt=0;
   var muted=function(){return root.classList.contains('fx-muted')};
   function sync(){
     btn.setAttribute('aria-pressed',String(!muted()));
-    btn.title=(muted()?'Включить':'Отключить')+' молнии, гром и анонсы';
+    btn.title=(muted()?'Включить':'Отключить')+' эффекты';
   }
   function reset(){
-    dodges=0;
+    dodges=0;dx=0;dy=0;scale=1;readyAt=0;
     ['--fx-x','--fx-y','--fx-scale'].forEach(function(prop){btn.style.removeProperty(prop)});
+    left=btn.offsetLeft;top=btn.offsetTop;width=btn.offsetWidth;height=btn.offsetHeight;
   }
-  btn.addEventListener('pointerenter',function(e){
-    if(e.pointerType!=='mouse'||btn.matches(':focus-visible')||dodges>=jumps.length)return;
-    var jump=jumps[dodges++],scale=1-dodges*.08;
-    var x=Math.max(0,Math.min(jump[0],innerWidth-btn.offsetLeft-btn.offsetWidth-12));
-    var y=Math.max(0,Math.min(jump[1],innerHeight-btn.offsetTop-btn.offsetHeight-12));
-    btn.style.setProperty('--fx-x',x+'px');
-    btn.style.setProperty('--fx-y',y+'px');
+  addEventListener('pointermove',function(e){
+    if(e.pointerType!=='mouse'||e.buttons||!width||dodges>=jumps.length)return;
+    var x=left+dx,y=top+dy;
+    if(e.clientX<x-proximity||e.clientX>x+width*scale+proximity||
+       e.clientY<y-proximity||e.clientY>y+height*scale+proximity)return;
+    var now=performance.now();
+    if(now<readyAt||btn.matches(':focus-visible'))return;
+    var jump=jumps[dodges++];
+    scale=1-dodges*.08;readyAt=now+200;
+    dx=Math.max(0,Math.min(jump[0],innerWidth-left-width-12));
+    dy=Math.max(0,Math.min(jump[1],innerHeight-top-height-12));
+    btn.style.setProperty('--fx-x',dx+'px');
+    btn.style.setProperty('--fx-y',dy+'px');
     btn.style.setProperty('--fx-scale',scale);
-  });
+  },{passive:true});
   btn.addEventListener('focus',function(){if(btn.matches(':focus-visible'))reset()});
   addEventListener('resize',reset);
   btn.addEventListener('click',function(){
@@ -2272,7 +2280,7 @@ html.winter:not(.serious) .winter-headline-sub::after{transform:scaleX(-1)}
     reset();sync();
     dispatchEvent(new Event('bm:fx-change'));
   });
-  sync();
+  reset();sync();
 })();
 </script>
 <script src="js/loud.js?v=1"></script>
@@ -2524,17 +2532,20 @@ html.winter:not(.serious) .winter-headline-sub::after{transform:scaleX(-1)}
 <script>
 (function(){
   var toastEl=document.getElementById('toast'),toastTimer;
-  function toast(text){
-    toastEl.textContent=text;toastEl.hidden=false;
+  function toast(text,fx){
+    toastEl.dataset.fx=fx?'1':'0';toastEl.textContent=text;toastEl.hidden=false;
     clearTimeout(toastTimer);toastTimer=setTimeout(function(){toastEl.hidden=true},2600);
   }
   function stored(key){try{return +localStorage.getItem(key)||0}catch(e){return 0}}
   function store(key,value){try{localStorage.setItem(key,value)}catch(e){}}
 
   var serious=document.documentElement.classList.contains('serious');
+  var fxMuted=function(){return document.documentElement.classList.contains('fx-muted')};
+  var fxToggle=document.getElementById('fxToggle'),invasionTimers=new Set();
   function away(){return document.hidden||document.body.classList.contains('gta')}
   var squashed=stored('squashed');
   function spider(){
+    if(fxMuted())return;
     var w=innerWidth,h=innerHeight,leftward=Math.random()<.5;
     var x0=leftward?w+10:-70,x1=leftward?-70:w+10,y0=Math.random()*h*.85,y1=Math.random()*h*.85;
     var s=document.createElement('button');
@@ -2546,12 +2557,12 @@ html.winter:not(.serious) .winter-headline-sub::after{transform:scaleX(-1)}
     s.addEventListener('click',function(){
       run.pause();s.classList.add('dead');
       squashed++;store('squashed',squashed);
-      toast('Раздавлено пауков: '+squashed);
+      toast('Раздавлено пауков: '+squashed,true);
       setTimeout(function(){s.remove()},700);
     });
   }
   function crawl(){
-    if(!away()&&document.querySelectorAll('.spider').length<3)spider();
+    if(!fxMuted()&&!away()&&document.querySelectorAll('.spider').length<3)spider();
     setTimeout(crawl,5000+Math.random()*9000);
   }
   if(!serious)setTimeout(crawl,2500);
@@ -2562,7 +2573,6 @@ html.winter:not(.serious) .winter-headline-sub::after{transform:scaleX(-1)}
   });
 
   var announcer=document.getElementById('announcer');
-  var fxMuted=function(){return document.documentElement.classList.contains('fx-muted')};
   function announce(text){
     if(fxMuted())return;
     announcer.textContent=text;announcer.classList.remove('show');void announcer.offsetWidth;announcer.classList.add('show');
@@ -2580,12 +2590,26 @@ html.winter:not(.serious) .winter-headline-sub::after{transform:scaleX(-1)}
     if(!fxMuted())return;
     announcer.classList.remove('show');tripleKill.classList.remove('show');
     announcer.textContent='';streak=0;lastKill=0;
+    invasionTimers.forEach(function(id){clearTimeout(id)});invasionTimers.clear();
+    document.querySelectorAll('body > .spider').forEach(function(s){
+      s.getAnimations().forEach(function(animation){animation.cancel()});
+      s.remove();
+    });
+    if(vfxFrame)cancelAnimationFrame(vfxFrame);
+    vfxFrame=0;sparks.length=0;labels.length=0;
+    vx.clearRect(0,0,vw,vh);document.body.classList.remove('shake');
+    portraitArt.classList.remove('spin');
+    if(toastEl.dataset.fx==='1'){clearTimeout(toastTimer);toastEl.hidden=true;}
   });
   function showTripleKill(){tripleKill.classList.remove('show');void tripleKill.offsetWidth;tripleKill.classList.add('show')}
   function ez(){toast('На тебя написали заяву в МВД Добрянки. Low priority: 5 игр')}
   function invasion(){
-    toast('БРУДЫ ИДУТ НА ДОБРЯНКУ');
-    for(var i=0;i<12;i++)setTimeout(spider,i*180);
+    if(fxMuted())return;
+    toast('БРУДЫ ИДУТ НА ДОБРЯНКУ',true);
+    for(var i=0;i<12;i++)(function(delay){
+      var id=setTimeout(function(){invasionTimers.delete(id);spider()},delay);
+      invasionTimers.add(id);
+    })(i*180);
   }
   var typed='',cheats={gg:gg,ez:ez,brood:invasion};
   addEventListener('keydown',function(e){
@@ -2597,9 +2621,9 @@ html.winter:not(.serious) .winter-headline-sub::after{transform:scaleX(-1)}
   var pokes=0,pokeLines=['не тыкай, Азалина и так в депрессии','ещё раз ткнёшь — Триада приедет','Азалина подала заяву в МВД Добрянки','+25 MMR за домогательство к аватарке','хватит, блять, она живая'];
   var portraitImg=document.querySelector('#portrait img'),portraitArt=portraitImg.parentElement;
   portraitImg.addEventListener('click',function(){
-    if(++pokes%5)return;
+    if(fxMuted()||++pokes%5)return;
     portraitArt.classList.add('spin');
-    toast(pokeLines[(pokes/5-1)%pokeLines.length]);
+    toast(pokeLines[(pokes/5-1)%pokeLines.length],true);
   });
   portraitArt.addEventListener('animationend',function(){portraitArt.classList.remove('spin')});
 
@@ -2616,18 +2640,20 @@ html.winter:not(.serious) .winter-headline-sub::after{transform:scaleX(-1)}
   document.getElementById('leakBtn').addEventListener('click',leak);
   leak();
 
-  var vfx=document.getElementById('vfx'),vx=vfx.getContext('2d'),sparks=[],labels=[],vfxRunning=false,vw,vh;
+  var vfx=document.getElementById('vfx'),vx=vfx.getContext('2d'),sparks=[],labels=[],vfxFrame=0,vw,vh;
   function vfxSize(){var d=Math.min(1.5,devicePixelRatio||1);vw=innerWidth;vh=innerHeight;vfx.width=vw*d;vfx.height=vh*d;vx.setTransform(d,0,0,d,0,0)}
   vfxSize();addEventListener('resize',vfxSize);
   function themePalette(){var s=getComputedStyle(document.body);return [s.getPropertyValue('--pink'),s.getPropertyValue('--glow'),s.getPropertyValue('--ember2'),'#fff']}
   function spark(x,y,vx0,vy0,r,c,decay){if(sparks.length<400)sparks.push({x:x,y:y,vx:vx0,vy:vy0,r:r,c:c,d:decay,life:1})}
   function burst(x,y,n){
+    if(fxMuted())return;
     var palette=themePalette();
     for(var i=0;i<n;i++){var a=Math.random()*6.283,v=2+Math.random()*7;spark(x,y,Math.cos(a)*v,Math.sin(a)*v-2,1.5+Math.random()*2.5,palette[i%4],.025)}
     runVfx();
   }
-  function runVfx(){if(!vfxRunning){vfxRunning=true;requestAnimationFrame(drawVfx)}}
+  function runVfx(){if(!vfxFrame)vfxFrame=requestAnimationFrame(drawVfx)}
   function drawVfx(){
+    vfxFrame=0;
     vx.clearRect(0,0,vw,vh);
     for(var i=sparks.length-1;i>=0;i--){
       var p=sparks[i];p.x+=p.vx;p.y+=p.vy;p.vy+=.25;p.vx*=.97;p.life-=p.d;
@@ -2643,23 +2669,27 @@ html.winter:not(.serious) .winter-headline-sub::after{transform:scaleX(-1)}
       vx.strokeText(l.t,l.x,l.y);vx.fillText(l.t,l.x,l.y);
     }
     vx.globalAlpha=1;
-    if(sparks.length||labels.length)requestAnimationFrame(drawVfx);else vfxRunning=false;
+    if(sparks.length||labels.length)runVfx();
   }
   function shake(){
     document.body.classList.remove('shake');void document.body.offsetWidth;document.body.classList.add('shake');
   }
   var hits=['−228','−1337','−322','−69','−420','−666'],crits=['КРИТ 1337!','КРИТ 228!','ЭТО БОЛЬШЕ 9000!!!'];
   function damage(x,y){
+    if(fxMuted())return;
     var r=Math.random(),label={t:pick(hits),x:Math.max(90,Math.min(vw-90,x)),y:y-10,size:32,c:'#ffd24a',life:1};
     if(r<.12){label.t='MISS';label.size=28;label.c='#cfcfcf'}
     else if(r<.35){label.t=pick(crits);label.size=44;label.c='#ff3b3b';shake()}
     labels.push(label);runVfx();
   }
-  if(!serious)addEventListener('click',function(e){burst(e.clientX,e.clientY,26);damage(e.clientX,e.clientY)});
+  if(!serious)addEventListener('click',function(e){
+    if(fxMuted()||e.target===fxToggle)return;
+    burst(e.clientX,e.clientY,26);damage(e.clientX,e.clientY);
+  });
 
   var trailPalette=themePalette(),trailPaletteAt=0,lastTrail=0;
   addEventListener('pointermove',function(e){
-    if(serious)return;
+    if(serious||fxMuted())return;
     var now=performance.now();
     if(now-lastTrail<16)return;
     lastTrail=now;
@@ -2688,7 +2718,7 @@ html.winter:not(.serious) .winter-headline-sub::after{transform:scaleX(-1)}
     if(!on)return;
     announce('СДВГ РЕЖИМ');
     adhdTimer=setInterval(function(){
-      if(away())return;
+      if(away()||fxMuted())return;
       var x=Math.random()*vw,y=Math.random()*vh;
       burst(x,y,14);damage(x,y);
       if(Math.random()<.15)spider();

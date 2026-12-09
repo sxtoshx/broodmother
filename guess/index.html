@@ -2,21 +2,27 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#160f1d">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#081426">
   <meta name="description" content="Один загаданный герой Dota 2 каждый день. Угадай его по атрибуту, ролям и другим подсказкам.">
   <title>Угадай героя · Broodmother</title>
   <link rel="icon" href="../avatar.webp">
-  <link rel="stylesheet" href="./game.css">
-  <script type="module" src="./game.js"></script>
+  <link rel="stylesheet" href="./game.css?v=2">
+  <script type="module" src="./game.js?v=2"></script>
 </head>
 <body>
   <main>
-    <a class="back" href="../#menu"><span aria-hidden="true">←</span> Broodmother</a>
+    <nav class="sitebar" aria-label="Навигация по сайту">
+      <a class="back" href="../"><span aria-hidden="true">←</span> На главную</a>
+      <span class="brand">Broodmother</span>
+    </nav>
     <header>
-      <span class="overline">Ежедневная загадка · Dota 2</span>
-      <h1>Угадай героя</h1>
-      <p>Один герой на всех. Назови любого героя, а подсказки покажут, где ты близко.</p>
+      <div class="hero-copy">
+        <span class="overline">✦ Ежедневная загадка · Dota 2</span>
+        <h1>Угадай героя</h1>
+        <p>Один герой на всех. Назови любого героя, а подсказки покажут, где ты близко.</p>
+      </div>
+      <div class="site-seal" aria-hidden="true"><img src="../avatar.webp" alt="" width="90" height="90"></div>
     </header>
     <section class="game" aria-label="Игра">
       <div class="meta"><span id="puzzle-date"></span><span id="next-puzzle">Новый герой в полночь · UTC+5</span></div>
@@ -36,17 +42,18 @@
         <li><b class="hit">✓</b> Совпало</li>
         <li><b class="near">≈</b> Частично</li>
         <li><b class="miss">×</b> Мимо</li>
-        <li><b>↑ ↓</b> У цели больше / меньше</li>
+        <li><b>↑ ↓</b> У цели выше / ниже; год позже / раньше</li>
       </ul>
       <div id="board" class="board" role="region" aria-label="Таблица попыток, можно прокрутить вправо" tabindex="0" hidden>
         <table>
           <caption class="sr">Последние догадки сверху</caption>
-          <thead><tr><th scope="col">Герой</th><th scope="col">Атрибут</th><th scope="col">Тип атаки</th><th scope="col">Роли Valve</th><th scope="col">Сложность</th><th scope="col">Дальность</th></tr></thead>
+          <thead><tr><th scope="col">Герой</th><th scope="col">Атрибут</th><th scope="col">Тип атаки</th><th scope="col">Роли Valve</th><th scope="col">Сложность</th><th scope="col">Год выхода</th></tr></thead>
           <tbody id="guess-rows"></tbody>
         </table>
       </div>
     </section>
-    <footer>Фан-игра Broodmother · Механика вдохновлена <a href="https://dotadle.net/">Dotadle</a> · Данные героев: <a href="https://www.dota2.com/heroes">Valve</a></footer>
+    <footer>Фан-игра Broodmother · Механика вдохновлена <a href="https://dotadle.net/">Dotadle</a> · Данные героев: <a href="https://www.dota2.com/heroes">Valve</a> · Даты выхода: <a href="https://liquipedia.net/dota2/Heroes_by_release">Liquipedia</a></footer>
   </main>
 </body>
 </html>
+

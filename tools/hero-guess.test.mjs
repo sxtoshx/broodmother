@@ -19,11 +19,21 @@ test('all Valve hero IDs are unique and rotations repeat no consecutive heroes',
   assert(all.every((id,i)=>i===0||id!==all[i-1]));
 });
 test('classic clues: exact, partial, off, higher and lower',()=>{
-  const one={attr:0,attack:1,roles:[1,3],complexity:2,range:300};
-  const two={attr:0,attack:2,roles:[1,4],complexity:1,range:600};
+  const one={attr:0,attack:1,roles:[1,3],complexity:2,year:2013};
+  const two={attr:0,attack:2,roles:[1,4],complexity:1,year:2024};
   assert.deepEqual(compare(one,two),['hit','miss','near','down','up']);
   assert.deepEqual(compare(one,one),Array(5).fill('hit'));
   assert.equal(compare(one,{...one,roles:[3,1]})[2],'hit');
+});
+test('all 127 heroes have a valid Dota 2 release date, and same-year clues match',()=>{
+  for(const hero of roster) {
+    assert.match(hero.release,/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/);
+    assert.equal(new Date(hero.release).toISOString().slice(0,10),hero.release);
+    assert.equal(hero.year,Number(hero.release.slice(0,4)));
+    assert.equal(Object.hasOwn(hero,'range'),false);
+  }
+  assert.equal(compare(roster.find(h=>h.name==='Pudge'),roster.find(h=>h.name==='Axe')).at(-1),'hit');
+  assert.equal(compare(roster.find(h=>h.name==='Pudge'),roster.find(h=>h.name==='Largo')).at(-1),'up');
 });
 test('search tolerates punctuation and Russian nicknames',()=>{
   assert.equal(matchRank('anti mage',['Anti-Mage']),0);
@@ -36,3 +46,4 @@ test('save restoration ignores corrupt, repeated or post-victory guesses',()=>{
   assert.deepEqual(restore([14,14,99999,2,1],roster,2),[14,2]);
   assert.deepEqual(restore('bad',roster,2),[]);
 });
+

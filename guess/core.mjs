@@ -46,7 +46,7 @@ export function compare(guess, target) {
   }
   function number(a,b) { return a === b ? 'hit' : b > a ? 'up' : 'down'; }
   return [equal(guess.attr,target.attr),equal(guess.attack,target.attack),roles(guess.roles,target.roles),
-    number(guess.complexity,target.complexity),number(guess.range,target.range)];
+    number(guess.complexity,target.complexity),number(guess.year,target.year)];
 }
 export function restore(ids, roster, targetId) {
   const valid = new Set(roster.map(hero => hero.id));
@@ -59,3 +59,4 @@ export function restore(ids, roster, targetId) {
   }
   return result;
 }
+

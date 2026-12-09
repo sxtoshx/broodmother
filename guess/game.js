@@ -1,4 +1,4 @@
-import { DAY, dayAt, nextDayAt, dailyHero, matchRank, normalize, compare, restore } from './core.mjs';
+import { DAY, dayAt, nextDayAt, dailyHero, matchRank, normalize, compare, restore } from './core.mjs?v=2';
 
 const $ = id => document.getElementById(id);
 const form = $('guess-form');
@@ -37,6 +37,7 @@ const aliases = {
   126:['войд спирит','воид спирит'],128:['снэпка','бабка'],129:['марс'],131:['рингмастер'],135:['донбрейкер','донна'],
   136:['марси'],137:['праймал бист','пб'],138:['муэрта'],145:['кез'],155:['ларго']
 };
+const releaseLabel = new Intl.DateTimeFormat('ru-RU',{dateStyle:'long',timeZone:'UTC'});
 const labels = { hit:['✓','Совпало'], near:['≈','Частично совпало'], miss:['×','Не совпало'],
   up:['↑','У загаданного героя больше'], down:['↓','У загаданного героя меньше'] };
 const stamp = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',timeZone:'UTC'});
@@ -63,12 +64,16 @@ function portrait(hero) {
   img.addEventListener('error',()=>{img.hidden=true},{once:true});
   return img;
 }
-function cell(row, value, result) {
+function cell(row, value, result, release) {
   const td=row.insertCell();
   td.className=result==='up'||result==='down'?'miss':result;
-  td.append(value);
+  if (release) {
+    const time=document.createElement('time');
+    time.dateTime=release; time.textContent=value;
+    time.title=releaseLabel.format(new Date(release)); td.append(time);
+  } else td.append(value);
   const mark=document.createElement('small');
-  mark.setAttribute('aria-label',labels[result][1]);
+  mark.setAttribute('aria-label',release&&result==='up'?'Загаданный герой вышел позже':release&&result==='down'?'Загаданный герой вышел раньше':labels[result][1]);
   mark.textContent=labels[result][0];
   td.append(mark);
 }
@@ -81,8 +86,8 @@ function render() {
     label.scope='row'; label.append(portrait(hero),document.createElement('br'),hero.name);
     row.append(label);
     const values=[attributes[hero.attr],hero.attack===1?'Ближний':'Дальний',
-      hero.roles.map(role=>roles[role]).join(', ') || 'Нет',String(hero.complexity),String(hero.range)];
-    compare(hero,answer).forEach((result,i)=>cell(row,values[i],result));
+      hero.roles.map(role=>roles[role]).join(', ') || 'Нет',String(hero.complexity),String(hero.year)];
+    compare(hero,answer).forEach((result,i)=>cell(row,values[i],result,i===4?hero.release:null));
   }
   board.hidden=!guesses.length;
   winner.hidden=!won(); form.hidden=won();
@@ -165,7 +170,7 @@ window.addEventListener('storage',event=>{
 });
 async function init() {
   try {
-    const response=await fetch('./heroes.json');
+    const response=await fetch('./heroes.json?v=2');
     if(!response.ok)throw Error('Roster unavailable');
     const data=await response.json();
     if(!Array.isArray(data)||data.length<100)throw Error('Invalid roster');
@@ -176,3 +181,4 @@ async function init() {
   }
 }
 init();
+
