@@ -96,8 +96,9 @@ test('published catalog has real typed clues, unique assets and a complete Class
   assert(new Set(catalog.ability.map(x=>x.id)).size>=125);
   assert(new Set(catalog.screen.map(x=>x.id)).size>=110);
   assert(new Set(catalog.quote.map(x=>x.id)).size>=15);
-  for(const entries of Object.values(catalog)) assert(entries.every(x=>rosterIds.has(x.id)));
+  for(const mode of ['quote','ability','screen']) assert(catalog[mode].every(x=>rosterIds.has(x.id)));
   for(const x of catalog.ability) assert(/^[a-z0-9_]+$/.test(x.key)&&x.name.length);
+  assert.equal(new Set(catalog.quote.map(x=>x.text.toLowerCase().replace(/[^a-z0-9]/g,''))).size,catalog.quote.length);
   for(const x of catalog.quote) assert(x.text.length&&/^https:\/\/huggingface\.co\/datasets\/Sqls1\/dota2-sounds\//.test(x.audio));
   for(const x of catalog.screen) assert(/^https:\/\/huggingface\.co\/datasets\/Sqls1\/dota2-data\//.test(x.image));
   assert.equal(new Set(catalog.screen.map(x=>x.image)).size,catalog.screen.length);

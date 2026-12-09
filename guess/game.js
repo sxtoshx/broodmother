@@ -396,7 +396,7 @@ async function init() {
       if(!response.ok)throw Error('Puzzle data unavailable');
       return response.json();
     };
-    const [data,traits,raw]=await Promise.all([json('./heroes.json?v=2'),json('./traits.json?v=1'),json('./puzzles.json?v=1')]);
+    const [data,traits,raw]=await Promise.all([json('./heroes.json?v=2'),json('./traits.json?v=1'),json('./puzzles.json?v=2')]);
     if(!Array.isArray(data)||data.length<100)throw Error('Invalid roster');
     roster=data.map(hero=>({...hero,...traits[hero.id]}));
     byId=new Map(roster.map(hero=>[hero.id,hero]));
