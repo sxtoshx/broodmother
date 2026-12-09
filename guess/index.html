@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#160f1d">
+  <meta name="description" content="Один загаданный герой Dota 2 каждый день. Угадай его по атрибуту, ролям и другим подсказкам.">
+  <title>Угадай героя · Broodmother</title>
+  <link rel="icon" href="../avatar.webp">
+  <link rel="stylesheet" href="./game.css">
+  <script type="module" src="./game.js"></script>
+</head>
+<body>
+  <main>
+    <a class="back" href="../#menu"><span aria-hidden="true">←</span> Broodmother</a>
+    <header>
+      <span class="overline">Ежедневная загадка · Dota 2</span>
+      <h1>Угадай героя</h1>
+      <p>Один герой на всех. Назови любого героя, а подсказки покажут, где ты близко.</p>
+    </header>
+    <section class="game" aria-label="Игра">
+      <div class="meta"><span id="puzzle-date"></span><span id="next-puzzle">Новый герой в полночь · UTC+5</span></div>
+      <form id="guess-form" autocomplete="off">
+        <label for="hero-query">Твоя догадка</label>
+        <div class="entry">
+          <div class="picker">
+            <input id="hero-query" type="text" placeholder="Например, Pudge" maxlength="80" spellcheck="false" aria-describedby="game-status" aria-controls="hero-options" role="combobox" aria-autocomplete="list" aria-expanded="false" disabled>
+            <ul id="hero-options" role="listbox" aria-label="Подходящие герои" hidden></ul>
+          </div>
+          <button type="submit" id="guess-button" disabled>Угадать</button>
+        </div>
+      </form>
+      <p id="game-status" role="status">Загружаю героев…</p>
+      <div id="winner" class="winner" hidden></div>
+      <ul class="legend" aria-label="Значения подсказок">
+        <li><b class="hit">✓</b> Совпало</li>
+        <li><b class="near">≈</b> Частично</li>
+        <li><b class="miss">×</b> Мимо</li>
+        <li><b>↑ ↓</b> У цели больше / меньше</li>
+      </ul>
+      <div id="board" class="board" role="region" aria-label="Таблица попыток, можно прокрутить вправо" tabindex="0" hidden>
+        <table>
+          <caption class="sr">Последние догадки сверху</caption>
+          <thead><tr><th scope="col">Герой</th><th scope="col">Атрибут</th><th scope="col">Тип атаки</th><th scope="col">Роли Valve</th><th scope="col">Сложность</th><th scope="col">Дальность</th></tr></thead>
+          <tbody id="guess-rows"></tbody>
+        </table>
+      </div>
+    </section>
+    <footer>Фан-игра Broodmother · Механика вдохновлена <a href="https://dotadle.net/">Dotadle</a> · Данные героев: <a href="https://www.dota2.com/heroes">Valve</a></footer>
+  </main>
+</body>
+</html>
