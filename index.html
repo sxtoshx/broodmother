@@ -193,16 +193,18 @@ body{overflow-x:clip}
 @keyframes wiggle{from{rotate:-1deg}to{rotate:1deg}}
 .adhd h1,.adhd .name{animation:boing .6s ease-in-out infinite alternate}
 @keyframes boing{to{scale:1.08}}
-.roshan{position:fixed;left:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:57;padding:10px 14px;border-radius:10px;border:1px solid var(--ember2);background:rgba(0,0,0,.6);color:var(--ember2);font:inherit;font-weight:700;font-variant-numeric:tabular-nums;cursor:pointer}
-.roshan:focus-visible{outline:3px solid #fff;outline-offset:3px}
-.gta-btn{position:fixed;right:12px;bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:57;padding:8px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.35);background:linear-gradient(135deg,var(--violet),var(--pink));color:#fff;font:900 1rem/1.1 Georgia,serif;letter-spacing:.04em;cursor:pointer;box-shadow:0 0 18px rgba(255,79,184,.55);text-shadow:0 2px 0 rgba(0,0,0,.35)}
-.gta-btn b{font-size:1.3em}
-.gta-btn:disabled{opacity:.6;cursor:progress}
-.gta-btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
-.gta-btn{animation:gtaBob 2.4s ease-in-out infinite}
-@keyframes gtaBob{50%{rotate:-4deg;scale:1.06}}
-.roshan.alive{animation:roshanAlive .7s ease-in-out infinite alternate}
-@keyframes roshanAlive{to{scale:1.08;box-shadow:0 0 26px 6px #ff3b3b}}
+.games{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.game-ico{display:grid;place-items:center;width:72px;height:72px;flex:none;border-radius:10px;border:2px solid rgba(241,227,200,.3);font-style:normal}
+.gta-logo{background:linear-gradient(135deg,var(--violet),var(--pink));color:#fff;font:900 1rem/1 Georgia,serif;letter-spacing:.04em;text-shadow:0 2px 0 rgba(0,0,0,.35);text-align:center}
+.menu-btn .gta-logo b{display:block;font:inherit;font-size:1.6em}
+.rosh-ico{background:radial-gradient(circle at 50% 60%,#5b1d12,#1a0905);font-size:2rem}
+.game-gta:disabled{opacity:.6;cursor:progress}
+.game-roshan small+small{color:var(--ember2);font-weight:700;font-variant-numeric:tabular-nums}
+.game-roshan.alive{animation:roshanAlive .7s ease-in-out infinite alternate}
+@keyframes roshanAlive{to{scale:1.03;box-shadow:0 0 26px 6px #ff3b3b}}
+.menu-games{position:relative}
+html:not(.serious):has(#roshan.alive) .menu-games::after{content:"Рошан жив";position:absolute;top:-10px;right:-6px;padding:3px 9px;border-radius:9px;background:#ff3b3b;color:#fff;font:800 .75rem/1.3 "Trebuchet MS",sans-serif;box-shadow:0 0 14px #ff3b3b;pointer-events:none}
+@media(max-width:600px){.games{grid-template-columns:1fr}}
 .cookie{position:fixed;left:50%;top:calc(130px + env(safe-area-inset-top,0px));translate:-50% 0;z-index:61;width:min(440px,calc(100vw - 32px));padding:16px;border-radius:14px;background:rgba(10,5,20,.95);border:1px solid var(--pink);box-shadow:0 0 30px rgba(0,0,0,.6);color:var(--bone);line-height:1.45;animation:toastIn .3s ease-out}
 .cookie div{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .cookie button{flex:1 1 auto;padding:10px 12px;border-radius:10px;border:1px solid var(--pink);background:rgba(255,255,255,.06);color:var(--bone);font:inherit;cursor:pointer}
@@ -224,7 +226,7 @@ body{overflow-x:clip}
 /* Меню разделов, фото, вход админов */
 .menu{position:relative;z-index:1;max-width:980px;margin:0 auto;padding:60px 20px 20px}
 .menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.menu-vote,.menu-dvizh{grid-column:1/-1}
+.menu-vote{grid-column:1/-1}
 a.menu-btn{text-decoration:none}
 .odin{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:12px;z-index:62;display:flex;align-items:center;gap:10px}
 .odin-title,.order-head,.order-sign,.odin-print{display:none}
@@ -243,7 +245,7 @@ html.serious .odin-title b{color:#c4001a}
 html.serious .odin-btn{background:#fff;border-color:#9a9a9a;color:#333;font-weight:400}
 html.serious .odin-btn:focus-visible{outline-color:#333}
 html.serious body{--bg:#fff;--text:#111;--bone:#111;--muted:#4a4a4a;--glow:#111;--pink:#111;--violet:#111;--ember:#111;--ember2:#111;max-width:820px;margin:0 auto;padding:64px 0 0;background:#fff;color:#111;font:17px/1.5 "Times New Roman",Times,serif;box-shadow:0 0 0 1px #b9b9b3,0 6px 24px rgba(0,0,0,.12);counter-reset:pt}
-html.serious .bg,html.serious #fx,html.serious #vfx,html.serious #announcer,html.serious #tripleKill,html.serious .spider,html.serious .cookie,html.serious .toast,html.serious #roshan,html.serious #adhdBtn,html.serious #gtaBtn,html.serious .ticker,html.serious .down,html.serious .bm-player,html.serious .bm-toast,html.serious #bmFx,html.serious #bmScan,html.serious #bmGlitch,html.serious .portrait,html.serious .btn svg,html.serious .btn::after,html.serious .intro .art,html.serious .menu-btn img,html.serious .hero-panel img,html.serious .hero-panel video,html.serious .mark,html.serious .legend,html.serious .neutrals img{display:none!important}
+html.serious .bg,html.serious #fx,html.serious #vfx,html.serious #announcer,html.serious #tripleKill,html.serious .spider,html.serious .cookie,html.serious .toast,html.serious #roshan,html.serious #adhdBtn,html.serious #gtaBtn,html.serious .ticker,html.serious .down,html.serious .bm-player,html.serious .bm-toast,html.serious #bmFx,html.serious #bmScan,html.serious #bmGlitch,html.serious .portrait,html.serious .btn svg,html.serious .btn::after,html.serious .intro .art,html.serious .menu-btn img,html.serious .game-ico,html.serious .hero-panel img,html.serious .hero-panel video,html.serious .mark,html.serious .legend,html.serious .neutrals img{display:none!important}
 html.serious *,html.serious *::before,html.serious *::after{animation:none!important;transition:none!important;text-shadow:none!important}
 html.serious body *{font-family:inherit!important}
 html.serious .order-head{display:block;padding:0 56px;text-align:center}
@@ -259,7 +261,7 @@ html.serious h1::before{counter-increment:pt;content:counter(pt) ". "}
 html.serious h1::after{content:": "}
 html.serious .btn{display:inline;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:#111;font-size:1rem;font-weight:400;text-decoration:underline;transform:none}
 html.serious .menu{max-width:none;padding:6px 56px 0}
-html.serious .menu-grid{display:block}
+html.serious .menu-grid,html.serious .games{display:block}
 html.serious .menu-btn{display:block;width:100%;margin:0;padding:6px 0;border:0;border-radius:0;background:none;box-shadow:none;color:#111;text-align:left;transform:none}
 html.serious .menu-btn:not(.menu-vote):hover,html.serious .menu-btn:focus-visible{text-decoration:underline;box-shadow:none;transform:none}
 html.serious .menu-btn span{display:inline}
@@ -505,9 +507,8 @@ html.winter:not(.serious) .winter-headline-sub::after{transform:scaleX(-1)}
       <span><b>Выбираем новое название <time id="renameDate" datetime="2027-01-02T15:00:00+05:00">2 января</time></b><small>15:00–18:00 — приём названий. С 18:00 — раунды по 40 минут (UTC+5).</small><small id="renameCountdown" role="timer" aria-label="До выбора нового названия"></small></span>
     </div>
     <button id="renameVoteButton" type="button" class="menu-btn" data-view="voteView" aria-controls="voteView" aria-expanded="false" hidden><span><b>Открыть выборы названия</b><small>Предложить вариант или посмотреть сетку</small></span></button>
-    <a class="menu-btn menu-dvizh" href="dvizh/"><img loading="lazy" decoding="async" src="img/item_brick.webp" alt=""><span><b>ДВИЖ</b><small>Игра на каждый день: движухи, махачи с кентами, босс недели. Кто смотрящий?</small></span></a>
+    <button type="button" class="menu-btn menu-games" data-view="gamesView" aria-controls="gamesView" aria-expanded="false"><img loading="lazy" decoding="async" src="img/item_brick.webp" alt=""><span><b>Игры</b><small>ДВИЖ, Угадай героя, GTA VI и Рошан</small></span></button>
     <button type="button" class="menu-btn" data-view="heroesView" aria-controls="heroesView" aria-expanded="false"><img loading="lazy" decoding="async" src="img/beastmaster.webp" alt=""><span><b>Герои</b><small>Способности и изменения патчей</small></span></button>
-    <a class="menu-btn" href="guess/"><img loading="lazy" decoding="async" src="img/skywrath_hero.webp" alt=""><span><b>Угадай героя</b><small>Один герой Dota 2 каждый день. Угадывай по подсказкам.</small></span></a>
     <button type="button" class="menu-btn" data-view="musicView" aria-controls="musicView" aria-expanded="false"><span><b>♪ Музыка</b><small>Плейлист сайта</small></span></button>
     <button type="button" class="menu-btn" data-view="photosView" aria-controls="photosView" aria-expanded="false"><img loading="lazy" decoding="async" src="avatar.webp" alt=""><span><b>Фото</b><small>Галерея, которую пополняют админы</small></span></button>
   </div>
@@ -2192,6 +2193,15 @@ html.winter:not(.serious) .winter-headline-sub::after{transform:scaleX(-1)}
 
 </div>
 
+<section class="view" id="gamesView" aria-label="Игры" hidden>
+  <h2 class="sec">Игры</h2>
+  <div class="games">
+    <a class="menu-btn" href="dvizh/"><img loading="lazy" decoding="async" src="img/item_brick.webp" alt=""><span><b>ДВИЖ</b><small>Игра на каждый день: движухи, махачи с кентами, босс недели. Кто смотрящий?</small></span></a>
+    <a class="menu-btn" href="guess/"><img loading="lazy" decoding="async" src="img/skywrath_hero.webp" alt=""><span><b>Угадай героя</b><small>Один герой Dota 2 каждый день. Угадывай по подсказкам.</small></span></a>
+    <button type="button" class="menu-btn game-gta" id="gtaBtn"><i class="game-ico gta-logo" aria-hidden="true">GTA<b>VI</b></i><span><b>GTA VI</b><small>Добрянка открытым миром. Аегис с Рошана даёт вторую жизнь, сыр лечит.</small></span></button>
+    <button type="button" class="menu-btn game-roshan" id="roshan" aria-label="Убить Рошана"><i class="game-ico rosh-ico" aria-hidden="true">🛡</i><span><b>Рошан</b><small>Респится раз в 8–11 минут. Успей убить, пока жив: аегис и сыр забираешь в GTA VI.</small><small id="roshanState">Рош: 8:00</small></span></button>
+  </div>
+</section>
 <section class="view" id="voteView" aria-label="Голосование за название" hidden></section>
 
 <section class="view" id="photosView" aria-label="Фото" hidden>
@@ -2510,8 +2520,6 @@ html.winter:not(.serious) .winter-headline-sub::after{transform:scaleX(-1)}
 <div id="announcer" aria-hidden="true"></div>
 <img id="tripleKill" src="img/ubil_troih.webp" alt="">
 <button type="button" class="adhd-btn" id="adhdBtn" aria-pressed="false">СДВГ</button>
-<button type="button" class="roshan" id="roshan" aria-label="Убить Рошана">Рош: 8:00</button>
-<button type="button" class="gta-btn" id="gtaBtn">GTA <b>VI</b></button>
 <div class="cookie" id="cookie" role="dialog" aria-label="Куки" hidden>
   <p>🍪 Мы используем куки, пауков и прописку в Добрянке. Отказаться нельзя: Триада уже в курсе.</p>
   <div><button type="button" data-cookie="ok">Принять</button><button type="button" data-cookie="sad">Принять с грустным лицом</button></div>
@@ -2716,13 +2724,13 @@ html.winter:not(.serious) .winter-headline-sub::after{transform:scaleX(-1)}
   function saveLoot(){store('aegis',loot.aegis);store('cheese',loot.cheese)}
   function respawnTime(){var at=Date.now()+(480+Math.random()*180)*1000;store('roshanAt',at);return at}
   function clock(s){return Math.floor(s/60)+':'+('0'+s%60).slice(-2)}
-  var roshanBtn=document.getElementById('roshan'),roshanAt=stored('roshanAt')||respawnTime();
+  var roshanBtn=document.getElementById('roshan'),roshanState=document.getElementById('roshanState'),roshanAt=stored('roshanAt')||respawnTime();
   function roshanLeft(){return Math.max(0,Math.ceil((roshanAt-Date.now())/1000))}
   function tickRoshan(){
     var left=roshanLeft();
     if(!left&&!roshanBtn.classList.contains('alive'))toast('Рошан респнулся. Триада уже стоит у ямы');
     roshanBtn.classList.toggle('alive',!left);
-    roshanBtn.textContent=(left?'Рош: '+clock(left):'РОШАН ЖИВ — БЕЙ')+(loot.aegis?' · 🛡'+loot.aegis:'');
+    roshanState.textContent=(left?'Рош: '+clock(left):'РОШАН ЖИВ — БЕЙ')+(loot.aegis?' · 🛡'+loot.aegis:'');
   }
   roshanBtn.addEventListener('click',function(){
     var left=roshanLeft();
@@ -2761,7 +2769,7 @@ html.winter:not(.serious) .winter-headline-sub::after{transform:scaleX(-1)}
   }
   tickCounter();setInterval(tickCounter,1000);
 
-  if(!serious)[].forEach.call(document.querySelectorAll('.btn,.hero-switch button,.leak button,.adhd-btn,.roshan,.cookie button'),function(b){
+  if(!serious)[].forEach.call(document.querySelectorAll('.btn,.hero-switch button,.leak button,.adhd-btn,.cookie button'),function(b){
     if(document.documentElement.classList.contains('winter')&&b.matches('.hero .btn'))return;
     window.loudBtn(b);
   });
@@ -2843,7 +2851,7 @@ html.winter:not(.serious) .winter-headline-sub::after{transform:scaleX(-1)}
 </script>
 <script src="js/photos.js?v=2" defer></script>
 <script src="js/vote.js?v=8" defer></script>
-<script src="js/music.js?v=5" defer></script>
+<script src="js/music.js?v=6" defer></script>
 <script src="js/music-library.js?v=2" defer></script>
 <script src="js/warp.js?v=2" defer></script>
 </body>

@@ -25,7 +25,7 @@
   /* ---------- стили ---------- */
   var css = document.createElement('style');
   css.textContent = [
-    '.bm-player{position:fixed;left:12px;bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:57;display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:12px;background:rgba(0,0,0,.55);border:1px solid rgba(241,227,200,.12);color:var(--bone,#f1e3c8)}',
+    '.bm-player{position:fixed;left:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:57;display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:12px;background:rgba(0,0,0,.55);border:1px solid rgba(241,227,200,.12);color:var(--bone,#f1e3c8)}',
     'body.gta .bm-player,body.gta .bm-toast{display:none}',
     '.bm-mute.ui-btn{display:grid;place-items:center;width:40px;height:40px;padding:0;flex:none}',
     '.bm-mute svg{width:22px;height:22px;display:block}',
@@ -34,7 +34,7 @@
     '.bm-nav.ui-btn:disabled{cursor:default}',
     '@media(max-width:480px){.bm-player{gap:4px;padding-right:6px}.bm-player .bm-vol{width:clamp(54px,18vw,82px)}.bm-nav.ui-btn{min-width:32px;width:32px;height:34px}}',
     '.bm-vol{width:112px;height:28px;margin:0;accent-color:var(--ember2,#ff7a1a);cursor:pointer;touch-action:pan-x}',
-    '.bm-toast{pointer-events:none;position:fixed;left:12px;bottom:calc(124px + env(safe-area-inset-bottom,0px));z-index:58;max-width:min(320px,calc(100vw - 24px));padding:10px 14px;border-radius:12px;background:rgba(0,0,0,.74);border:1px solid rgba(241,227,200,.12);border-left:3px solid var(--ember2,#ff7a1a);color:var(--bone,#f1e3c8);box-shadow:0 6px 24px rgba(0,0,0,.5);opacity:0;translate:-16px 0;transition:opacity .3s,translate .3s}',
+    '.bm-toast{pointer-events:none;position:fixed;left:12px;bottom:calc(74px + env(safe-area-inset-bottom,0px));z-index:58;max-width:min(320px,calc(100vw - 24px));padding:10px 14px;border-radius:12px;background:rgba(0,0,0,.74);border:1px solid rgba(241,227,200,.12);border-left:3px solid var(--ember2,#ff7a1a);color:var(--bone,#f1e3c8);box-shadow:0 6px 24px rgba(0,0,0,.5);opacity:0;translate:-16px 0;transition:opacity .3s,translate .3s}',
     '.bm-toast[hidden]{display:none}',
     '.bm-toast.on{opacity:1;translate:0 0}',
     '.bm-toast small{display:block;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted,#b9a98b)}',
