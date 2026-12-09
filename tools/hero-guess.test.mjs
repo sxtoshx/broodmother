@@ -103,3 +103,13 @@ test('published catalog has real typed clues, unique assets and a complete Class
   for(const x of catalog.screen) assert(/^https:\/\/huggingface\.co\/datasets\/Sqls1\/dota2-data\//.test(x.image));
   assert.equal(new Set(catalog.screen.map(x=>x.image)).size,catalog.screen.length);
 });
+test('ability starts with both modifiers on and unlocks gray at 3 and rotation at 6',async()=>{
+  const {abilitySettings}=await import('../guess/core.mjs');
+  const disabled={gray:false,rotate:false};
+  assert.deepEqual(abilitySettings(0),{gray:{remaining:3,on:true},rotate:{remaining:6,on:true}});
+  assert.deepEqual(abilitySettings(2,disabled),{gray:{remaining:1,on:true},rotate:{remaining:4,on:true}});
+  assert.deepEqual(abilitySettings(3,disabled),{gray:{remaining:0,on:false},rotate:{remaining:3,on:true}});
+  assert.deepEqual(abilitySettings(5,disabled),{gray:{remaining:0,on:false},rotate:{remaining:1,on:true}});
+  assert.deepEqual(abilitySettings(6,disabled),{gray:{remaining:0,on:false},rotate:{remaining:0,on:false}});
+  assert.deepEqual(abilitySettings(6),{gray:{remaining:0,on:true},rotate:{remaining:0,on:true}});
+});

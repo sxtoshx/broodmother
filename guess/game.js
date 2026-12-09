@@ -1,5 +1,5 @@
 import { DAY, MODES, CLASSIC_HINTS, EXTRA_HINT_AT, dayAt, nextDayAt, dailyPuzzles, classicHint,
-  matchRank, normalize, classicCompare, screenScale, restore, readMode, winStats } from './core.mjs?v=3';
+  matchRank, normalize, classicCompare, screenScale, restore, readMode, winStats, abilitySettings } from './core.mjs?v=4';
 
 const $ = id => document.getElementById(id);
 const form = $('guess-form');
@@ -62,9 +62,12 @@ const challengeContent = $('challenge-content');
 const hints = $('classic-hints');
 let mode=readMode(location.hash), roster, catalog, byId, activeDay, puzzles, answer, guesses=[], choices=[], highlighted=-1;
 let renderedPuzzle=null, challengeView=null, hintCache='';
-let gray=false, rotate=false;
-try { [gray,rotate]=JSON.parse(localStorage.getItem('bm-hero-challenge-v1'))??[false,false]; } catch {}
-function saveChallenge() {try {localStorage.setItem('bm-hero-challenge-v1',JSON.stringify([gray,rotate]));}catch {}}
+let savedChallenge = {};
+const challengeSettings = () => abilitySettings(guesses.length, savedChallenge);
+function inChallenge() {
+  const { gray, rotate } = challengeSettings();
+  return gray.on || rotate.on;
+}
 
 const won = () => guesses.at(-1) === answer?.id;
 
@@ -76,14 +79,27 @@ function make(tag, text, cls) {
   return elem;
 }
 function save() {
-  try { localStorage.setItem(keyFor(mode),JSON.stringify({day:activeDay,ids:guesses})); } catch {}
+  const progress = {day:activeDay,ids:guesses};
+  if(mode==='ability') {
+    const {gray,rotate}=challengeSettings();
+    progress.challenge={gray:gray.on,rotate:rotate.on};
+  }
+  try { localStorage.setItem(keyFor(mode),JSON.stringify(progress)); } catch {}
 }
-function load(name=mode) {
+function todayProgress(name) {
   try {
     const data=JSON.parse(localStorage.getItem(keyFor(name)));
-    if (data?.day === activeDay) return restore(data.ids,roster,puzzles[name].id);
+    if (data?.day === activeDay) return data;
   } catch {}
-  return [];
+  return null;
+}
+function load(name=mode) {
+  return restore(todayProgress(name)?.ids,roster,puzzles[name].id);
+}
+function restoreMode() {
+  const data=todayProgress(mode);
+  guesses=restore(data?.ids,roster,puzzles[mode].id);
+  savedChallenge=data?.challenge ?? {};
 }
 function renderStats(solved) {
   let history={};
@@ -111,7 +127,7 @@ $('share-result').addEventListener('click',async()=>{
   const allWon=all.every(([name,ids])=>ids.at(-1)===puzzles[name].id);
   const text=allWon?'Угадай героя · '+date+'\n'+all.map(([name,ids])=>'✓ '+shortNames[name]+' · '+ids.length).join('\n')+'\n'+target.href:
     'Угадай героя · '+shortNames[mode]+' · '+date+'\nПопыток: '+guesses.length+
-    (mode==='ability'&&(gray||rotate)?' · челлендж':'')+'\n'+grid+'\n'+target.href;
+    (mode==='ability'&&inChallenge()?' · челлендж':'')+'\n'+grid+'\n'+target.href;
   try {
     await navigator.clipboard.writeText(text);
     $('share-note').textContent='Результат скопирован без спойлеров.';
@@ -203,22 +219,43 @@ function quoteView(item, alwaysHear=false, trackAudio=true) {
 function abilityView(item, options=false, showName=false) {
   const box=make('div'), icon=mediaImage(abilityCdn+item.key+'.png','Иконка загаданной способности','clue-icon');
   box.append(icon);
-  const applyChallenge = ()=>{
-    icon.style.filter=gray?'grayscale(1)':'';
+  const controlsByKey=new Map();
+  function paint() {
+    const settings=challengeSettings();
+    icon.style.filter=settings.gray.on?'grayscale(1)':'';
     const angle=[90,-90,180][activeDay % 3];
-    icon.style.transform=rotate?'rotate('+angle+'deg)':'';
-  };
+    icon.style.transform=settings.rotate.on?'rotate('+angle+'deg)':'';
+    for (const [key,{control,count}] of controlsByKey) {
+      const field=settings[key];
+      control.checked=field.on;
+      control.disabled=field.remaining>0;
+      count.hidden=!field.remaining;
+      count.textContent=field.remaining?'(ещё '+field.remaining+')':'';
+      if(field.remaining)control.setAttribute('aria-describedby',count.id);
+      else control.removeAttribute('aria-describedby');
+    }
+  }
   if(options) {
     const controls=make('div','','clue-actions');
-    [['Серый фильтр',()=>gray,value=>{gray=value;}],['Поворот',()=>rotate,value=>{rotate=value;}]].forEach(([text,get,set])=>{
-      const control=make('input'); control.type='checkbox'; control.checked=get();
-      control.addEventListener('change',()=>{set(control.checked);saveChallenge();applyChallenge();});
-      const label=make('label'); label.append(control,text); controls.append(label);
+    [['gray','Серый фильтр'],['rotate','Поворот']].forEach(([key,text])=>{
+      const control=make('input'); control.type='checkbox';
+      const count=make('span','','clue-pending'); count.id='ability-unlock-'+key;
+      control.setAttribute('aria-label',text);
+      control.addEventListener('change',()=>{
+        if(!challengeSettings()[key].remaining) {
+          savedChallenge={...savedChallenge,[key]:control.checked};
+          save();
+        }
+        paint();
+      });
+      const label=make('label'); label.append(control,text,count); controls.append(label);
+      controlsByKey.set(key,{control,count});
     });
-    box.append(controls); applyChallenge();
+    box.append(controls); paint();
   }
   const note=make('p','','clue-pending'); box.append(note);
   return {box,update(guesses,solved) {
+    if(options)paint();
     const reveal=showName||solved||guesses>=EXTRA_HINT_AT;
     note.textContent=reveal?'Способность: '+item.name
       :options?'До подсказки с названием: '+(EXTRA_HINT_AT-guesses):'';
@@ -299,7 +336,7 @@ function render() {
   board.hidden=!guesses.length;
   winner.hidden=!solved; form.hidden=solved;
   renderStats(solved);
-  if(solved) $('win-text').textContent='Угадал: '+answer.name+'! Попыток: '+guesses.length+'.'+(mode==='ability'&&(gray||rotate)?' Челлендж.':'');
+  if(solved) $('win-text').textContent='Угадал: '+answer.name+'! Попыток: '+guesses.length+'.'+(mode==='ability'&&inChallenge()?' Челлендж.':'');
   setStatus(solved?'Возвращайся завтра за новым героем или выбери другой режим.':
     guesses.length?'Попыток: '+guesses.length+(classic?'. Смотри подсказки в таблице.':'.'):
       'Попыток сколько угодно. Два раза одного героя назвать нельзя.');
@@ -339,7 +376,7 @@ function refreshDay(now=Date.now(), force=false) {
     if(activeDay!==day) {
       activeDay=day; puzzles=dailyPuzzles(roster,catalog,day);
     }
-    answer=byId.get(puzzles[mode].id); guesses=load();
+    answer=byId.get(puzzles[mode].id); restoreMode();
     $('puzzle-date').textContent=stamp.format(day*DAY);
     input.value=''; $('share-note').textContent=''; $('share-copy').hidden=true; closeOptions(); render();
     return true;
@@ -387,7 +424,7 @@ window.addEventListener('storage',event=>{
   if(!roster)return;
   if(event.key===statsKey(mode)){renderStats(won());return;}
   if(event.key!==keyFor(mode))return;
-  if(!refreshDay()){guesses=load(); closeOptions(); render();}
+  if(!refreshDay()){restoreMode(); closeOptions(); render();}
 });
 async function init() {
   try {

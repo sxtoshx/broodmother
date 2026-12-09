@@ -114,3 +114,11 @@ export function winStats(history, today) {
   if(prev<today-1)current=0;
   return {played:wins.length,current,best,oneShots,average:wins.length?total/wins.length:0};
 }
+
+export function abilitySettings(attempts, saved) {
+  function gate(name, minimum) {
+    const remaining = Math.max(0, minimum - attempts);
+    return { remaining, on: Boolean(remaining) || saved?.[name] !== false };
+  }
+  return { gray: gate('gray', 3), rotate: gate('rotate', 6) };
+}
