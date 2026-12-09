@@ -55,11 +55,10 @@ const stamp = (t) => new Date(t).toLocaleString('ru-RU', { day: 'numeric', month
 document.documentElement.style.setProperty('--icons', `${ICONS.length * 100}%`);
 document.documentElement.style.setProperty('--icons-img', `url(${ICONS_URL})`);
 const FRAMES = { gold: ['spina', 4, 280], star: ['twinka', 3, 240], bolt: ['flasha', 2, 160], votes: ['glinta', 3, 240], lootbox: ['opena', 2, 300] };
-const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function flick(el, key, fill = 'none') {
   const [first, frames, ms] = FRAMES[key];
   const i = ICONS.indexOf(first);
-  if (!el || i < 0 || reduceMotion()) return null;
+  if (!el || i < 0) return null;
   const at = (k) => `${(k / (ICONS.length - 1)) * 100}% 0`;
   el.getAnimations().forEach((a) => a.cancel());
   return el.animate([{ backgroundPosition: at(i) }, { backgroundPosition: at(i + frames) }], { duration: ms, easing: `steps(${frames})`, fill });
@@ -1022,7 +1021,7 @@ async function chestReveal(drop) {
   m.innerHTML = `<div class="sheet"><div class="drop-big shake">${icon('lootbox')}</div><p class="title center">Открываем сундук…</p></div>`;
   document.body.append(m);
   sfx('chest');
-  await sleep(reduceMotion() ? 200 : 900);
+  await sleep(900);
   await flick(m.querySelector('.gi'), 'lootbox', 'forwards')?.finished.catch(() => {});
   m.remove();
   const legend = drop.id === 'legbat' && !drop.dup;
@@ -1079,7 +1078,7 @@ const ACTIONS = {
     S.pick = frontier(S.st).id;
     render();
     const board = $('#map');
-    board?.scrollTo({ left: BOARD.byId[S.pick].x - board.clientWidth * 0.4, behavior: reduceMotion() ? 'auto' : 'smooth' });
+    board?.scrollTo({ left: BOARD.byId[S.pick].x - board.clientWidth * 0.4, behavior: 'smooth' });
   },
   pick(el) {
     const n = BOARD.byId[el.dataset.pick];
@@ -1095,7 +1094,7 @@ const ACTIONS = {
   },
   'board-jump': (el) => {
     const n = BOARD.nodes.find((x) => x.d?.id === el.dataset.d);
-    $('#map').scrollTo({ left: n.x - 60, behavior: reduceMotion() ? 'auto' : 'smooth' });
+    $('#map').scrollTo({ left: n.x - 60, behavior: 'smooth' });
   },
   async buy(el) {
     const id = el.dataset.id;

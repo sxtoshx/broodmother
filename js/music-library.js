@@ -139,5 +139,4 @@
     media.connect().catch(function () { note('Вход администратора пока недоступен.'); });
   });
   window.BroodTracks = { refresh: refresh };
-  if (location.hash === '#music') document.querySelector('[data-view="musicView"]').click();
 })();

@@ -526,6 +526,10 @@ html.web:not(.serious) #heroesView [id]{scroll-margin-top:calc(76px + env(safe-a
 @keyframes sheetIn{from{opacity:0;transform:translateY(28px)}}
 html.web:not(.serious).sheet-open .sheet-bar{position:fixed;left:0;right:0;top:0;z-index:41;display:flex;align-items:center;gap:12px;padding:calc(6px + env(safe-area-inset-top,0px)) 76px 6px 66px;background:color-mix(in srgb,var(--bg) 84%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid rgba(241,227,200,.1)}
 html.web:not(.serious).sheet-open #fxToggle,html.web:not(.serious).sheet-open .odin{top:calc(10px + env(safe-area-inset-top,0px))}
+html:not(.web).section-open .sheet-bar{display:flex;align-items:center;gap:12px;width:min(940px,calc(100% - 32px));margin:12px auto 0;scroll-margin-top:calc(52px + env(safe-area-inset-top,0px))}
+html.serious .sheet-bar b,html.serious .sheet-back{color:#111}
+html.serious .sheet-back{border-color:#777}
+@media print{html.serious.section-open .sheet-bar{display:none}}
 .sheet-back{flex:none;min-height:44px;padding:0 14px;border:1px solid rgba(241,227,200,.25);border-radius:10px;background:rgba(255,255,255,.06);color:var(--bone);font:inherit;font-weight:700;cursor:pointer;touch-action:manipulation}
 .sheet-back:focus-visible{outline:3px solid var(--ember2);outline-offset:2px}
 .sheet-bar b{min-width:0;overflow:hidden;color:var(--bone);font:700 1.25rem Georgia,serif;text-overflow:ellipsis;white-space:nowrap}
@@ -553,10 +557,6 @@ html.web:not(.serious).sheet-open #fxToggle,html.web:not(.serious).sheet-open .o
   html.web:not(.serious) #menu #renameCountdown{position:static;display:block;margin-top:3px;padding:0;border-radius:0;background:none;box-shadow:none;color:var(--ember2);font-size:13px}
   html.web:not(.serious) footer{width:520px}
   html.web:not(.serious) footer>.valve{display:block;margin-bottom:2px}
-}
-@media(prefers-reduced-motion:reduce){
-  html.web-in #menu .menu-btn{animation-name:webFade}
-  html.web:not(.serious) #heroesView:not([hidden]),html.web:not(.serious) #gamesView:not([hidden]),html.web:not(.serious) #musicView:not([hidden]),html.web:not(.serious) #photosView:not([hidden]),html.web:not(.serious) #foodView:not([hidden]),html.web:not(.serious) #voteView:not([hidden]){animation-name:webFade}
 }
 </style>
 </head>
@@ -2958,62 +2958,6 @@ html.web:not(.serious).sheet-open #fxToggle,html.web:not(.serious).sheet-open .o
 <script>
 (function(){
   [].forEach.call(document.querySelectorAll('.menu-btn:not(.menu-vote),#photosView .ui-btn,#foodView .ui-btn,#loginForm .ui-btn'),window.loudBtn);
-  var root=document.documentElement,menu=document.getElementById('menu'),back=document.getElementById('sheetBack'),title=document.getElementById('sheetTitle');
-  var btns=[].slice.call(document.querySelectorAll('.menu-btn[data-view]')),opener=null;
-  function web(){return root.classList.contains('web')}
-  function btnFor(id){return btns.filter(function(b){return b.dataset.view===id})[0]}
-  function openId(){var b=btns.filter(function(o){return !document.getElementById(o.dataset.view).hidden})[0];return b?b.dataset.view:null}
-  function show(id){
-    btns.forEach(function(o){document.getElementById(o.dataset.view).hidden=true;o.setAttribute('aria-expanded','false')});
-    [].forEach.call(document.querySelectorAll('#heroesView video'),function(v){v.pause()});
-    root.classList.toggle('sheet-open',!!id&&web());
-    if(!id){if(opener&&web())opener.focus({preventScroll:true});opener=null;return}
-    var b=btnFor(id),view=document.getElementById(id);
-    view.hidden=false;b.setAttribute('aria-expanded','true');
-    var v=document.querySelector('#heroesView .hero-panel.active video');
-    if(id==='heroesView'&&v)v.play().catch(function(){});
-    dispatchEvent(new CustomEvent('view:open',{detail:id}));
-    if(!web())return menu.scrollIntoView({behavior:'smooth'});
-    entitle(id);view.scrollTop=0;back.focus({preventScroll:true});
-  }
-  function entitle(id){var b=btnFor(id);title.textContent=(b.querySelector('.node-name')||b.querySelector('b')).textContent}
-  function fromHash(){
-    var key=location.hash.slice(1),b=btnFor(key+'View');
-    if(b)show(b.hidden?null:b.dataset.view);
-    else if(!key)show(null);
-  }
-  function close(){
-    if(history.state&&history.state.sheet)history.back();
-    else{history.replaceState(history.state,'',location.pathname+location.search);show(null)}
-  }
-  btns.forEach(function(b){
-    b.addEventListener('click',function(){
-      var id=b.dataset.view,key='#'+id.replace(/View$/,'');
-      if(!web())return show(document.getElementById(id).hidden?id:null);
-      opener=b;
-      if(location.hash!==key)history.pushState({sheet:1},'',key);
-      show(id);
-    });
-  });
-  back.addEventListener('click',close);
-  addEventListener('hashchange',function(){if(web())fromHash()});
-  addEventListener('keydown',function(e){
-    if(e.key==='Escape'&&root.classList.contains('sheet-open')&&!document.body.classList.contains('gta')&&!document.querySelector('.lightbox:not([hidden]),.login-wrap:not([hidden])'))close();
-  },true);
-  document.addEventListener('click',function(e){
-    var a=e.target.closest&&e.target.closest('a[href^="#"]');
-    if(!a||!root.classList.contains('sheet-open'))return;
-    var target=document.getElementById(a.getAttribute('href').slice(1));
-    if(!target||btnFor(target.id))return;
-    e.preventDefault();target.scrollIntoView({behavior:'smooth',block:'start'});
-  });
-  addEventListener('bm:web',function(){
-    if(!web())return root.classList.remove('sheet-open');
-    if(location.hash.length>1)return fromHash();
-    var id=openId();
-    root.classList.toggle('sheet-open',!!id);
-    if(id)entitle(id);
-  });
 })();
 </script>
 <script>
@@ -3041,6 +2985,7 @@ html.web:not(.serious).sheet-open #fxToggle,html.web:not(.serious).sheet-open .o
     if(left<=0){
       output.textContent='Предложения и турнирная сетка';
       document.getElementById('renameVoteButton').hidden=false;
+      dispatchEvent(new Event('bm:section-available'));
       clearInterval(interval);
       return false;
     }
@@ -3061,11 +3006,12 @@ html.web:not(.serious).sheet-open #fxToggle,html.web:not(.serious).sheet-open .o
 })();
 </script>
 <script src="js/photos.js?v=2" defer></script>
-<script src="js/vote.js?v=8" defer></script>
+<script src="js/vote.js?v=9" defer></script>
 <script src="js/music.js?v=6" defer></script>
-<script src="js/music-library.js?v=2" defer></script>
+<script src="js/music-library.js?v=3" defer></script>
 <script src="js/food.js?v=4" defer></script>
 <script src="js/web.js?v=2" defer></script>
 <script src="js/warp.js?v=2" defer></script>
+<script src="js/sections.js?v=1" defer></script>
 </body>
 </html>

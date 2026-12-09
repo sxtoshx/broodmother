@@ -679,8 +679,4 @@
   }
 
   addEventListener('view:open', function (e) { if (e.detail === 'voteView') start(); });
-  if (location.hash === '#vote') {
-    var btn = document.querySelector('[data-view="voteView"]');
-    if (btn && !btn.hidden) { btn.click(); view.scrollIntoView(); }
-  }
 })();
