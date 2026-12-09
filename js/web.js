@@ -106,9 +106,10 @@
     return { score: minGap(placed, obstacles, b), boxes: placed };
   }
 
-  function band(boxes, H) {
+  function band(boxes, H, x0, x1) {
     var top = 0, bottom = H;
     boxes.forEach(function (b) {
+      if (b.x >= x1 || b.x + b.w <= x0) return;
       if (b.y + b.h / 2 < H / 2) top = Math.max(top, b.y + b.h);
       else bottom = Math.min(bottom, b.y);
     });
@@ -175,12 +176,15 @@
     list.forEach(function (n, i) { n.style.setProperty('--i', i); n.classList.remove('flip'); });
     var sizes = list.map(function (n) { return [n.offsetWidth, n.offsetHeight]; });
     var bars = chrome().map(function (el) { return grow(rect(el), GAP); });
-    var lane = band(bars, H);
+    var wide = band(bars, H, W * 0.2, W * 0.8);
     var safe = inset.getBoundingClientRect();
     var bounds = { x0: 6, x1: W - 6, y0: 6 + safe.top, y1: H - 6 - safe.height };
     var rings = ringSets(list.length), others = otherSets(list.length);
-    var tries = attempts(lane, W);
+    var tries = attempts(wide, W);
     for (var k = 0; k < tries.length; k++) {
+      setStack(tries[k].P, tries[k].greet, wide, H);
+      var column = stackBoxes();
+      var lane = band(bars, H, Math.min.apply(null, column.map(function (b) { return b.x; })), Math.max.apply(null, column.map(function (b) { return b.x + b.w; })));
       setStack(tries[k].P, tries[k].greet, lane, H);
       var own = stackBoxes();
       var top = Math.min.apply(null, own.map(function (b) { return b.y; }));

@@ -438,7 +438,8 @@ html.web:not(.serious) .hero{position:fixed;inset:0;min-height:0}
 html.web:not(.serious) .hero main{gap:clamp(8px,1.6vh,18px)}
 html.web:not(.serious) .portrait{width:var(--portrait);flex:none}
 html.web:not(.serious) .hero .winter-headline,html.web:not(.serious) .hero h1{font-size:clamp(1.55rem,calc(var(--portrait) * .25),5.25rem)}
-html.web:not(.serious) .hero .btn{padding:12px 24px;font-size:1rem}
+html.web:not(.serious) .hero .btn{gap:10px;padding:11px 20px;font-size:15px}
+html.web:not(.serious) .hero .btn svg{width:20px;height:20px}
 html.web:not(.serious) .winter-greeting.web-off,html.web:not(.serious) .down{display:none}
 html.web:not(.serious) .web-layer{display:block;position:fixed;inset:0;z-index:0;width:100%;height:100%;pointer-events:none}
 .web-layer line,.web-layer path{fill:none;stroke:var(--glow);stroke-width:1;stroke-linecap:round}
@@ -469,15 +470,21 @@ html.web:not(.serious) .hero-panel{padding-top:16px}
 html.web:not(.serious) #heroesView [id]{scroll-margin-top:calc(76px + env(safe-area-inset-top,0px))}
 @keyframes sheetIn{from{opacity:0;transform:translateY(28px)}}
 html.web:not(.serious).sheet-open .sheet-bar{position:fixed;left:0;right:0;top:0;z-index:41;display:flex;align-items:center;gap:12px;padding:calc(6px + env(safe-area-inset-top,0px)) 76px 6px 66px;background:color-mix(in srgb,var(--bg) 84%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid rgba(241,227,200,.1)}
+html.web:not(.serious).sheet-open #fxToggle,html.web:not(.serious).sheet-open .odin{top:calc(10px + env(safe-area-inset-top,0px))}
 .sheet-back{flex:none;min-height:44px;padding:0 14px;border:1px solid rgba(241,227,200,.25);border-radius:10px;background:rgba(255,255,255,.06);color:var(--bone);font:inherit;font-weight:700;cursor:pointer;touch-action:manipulation}
 .sheet-back:focus-visible{outline:3px solid var(--ember2);outline-offset:2px}
 .sheet-bar b{min-width:0;overflow:hidden;color:var(--bone);font:700 1.25rem Georgia,serif;text-overflow:ellipsis;white-space:nowrap}
 @media(hover:hover) and (pointer:fine){.sheet-back:hover{background:rgba(255,255,255,.14);border-color:var(--ember2)}}
 @media(min-width:700px){html.web:not(.serious) footer{bottom:calc(14px + env(safe-area-inset-bottom,0px));width:420px}}
+@media(max-height:600px) and (max-width:599px){
+  html.web:not(.serious) #menu .menu-btn{width:70px;height:76px;gap:3px;padding:4px 2px 5px}
+  html.web:not(.serious) #menu .menu-btn img,html.web:not(.serious) #menu .menu-ico{width:46px;height:46px;font-size:1.3rem}
+  html.web:not(.serious) #menu .menu-btn b,html.web:not(.serious) #menu .node-name{font-size:12px}
+}
 @media(max-height:480px) and (min-width:600px){
-  html.web:not(.serious) #menu .menu-btn{width:140px;height:52px;flex-direction:row;align-items:center;gap:8px;padding:5px 8px;text-align:left}
+  html.web:not(.serious) #menu .menu-btn{width:136px;height:46px;flex-direction:row;align-items:center;gap:8px;padding:4px 8px;text-align:left}
   html.web:not(.serious) #menu .menu-btn.flip{flex-direction:row-reverse;text-align:right}
-  html.web:not(.serious) #menu .menu-btn img,html.web:not(.serious) #menu .menu-ico{width:40px;height:40px;font-size:1.2rem}
+  html.web:not(.serious) #menu .menu-btn img,html.web:not(.serious) #menu .menu-ico{width:36px;height:36px;font-size:1.1rem}
 }
 @media(min-width:900px) and (min-height:560px){
   html.web:not(.serious) #menu .menu-btn{width:270px;height:88px;flex-direction:row;align-items:center;gap:14px;padding:10px 14px;text-align:left}
