@@ -198,7 +198,7 @@ body{overflow-x:clip}
 .menu-ico{display:grid;place-items:center;width:72px;height:72px;flex:none;border-radius:10px;border:2px solid rgba(241,227,200,.3);font-style:normal}
 .gta-logo{background:linear-gradient(135deg,var(--violet),var(--pink));color:#fff;font:900 1rem/1 Georgia,serif;letter-spacing:.04em;text-shadow:0 2px 0 rgba(0,0,0,.35);text-align:center}
 .menu-btn .gta-logo b{display:block;font:inherit;font-size:1.6em}
-.music-ico{background:radial-gradient(circle at 50% 40%,#3b2a5c,#140c22);color:var(--glow);font-size:2.2rem}
+.menu-btn img.menu-ico-top{object-position:center top}
 .food-ico{background:radial-gradient(circle at 50% 40%,#5c3a1a,#1e1008);font-size:2rem}
 .food-lead,.food-note{max-width:62ch;color:var(--muted)}
 .food-lead{margin:0 0 16px}
@@ -254,7 +254,6 @@ body{overflow-x:clip}
 .food-more{margin-top:14px}
 html.serious .food-card img{display:none}
 html.serious .food-shot{display:none}
-.rosh-ico{background:radial-gradient(circle at 50% 60%,#5b1d12,#1a0905);font-size:2rem}
 .game-gta:disabled{opacity:.6;cursor:progress}
 .game-roshan small+small{color:var(--ember2);font-weight:700;font-variant-numeric:tabular-nums}
 .game-roshan.alive{animation:roshanAlive .7s ease-in-out infinite alternate}
@@ -641,8 +640,8 @@ html.serious .sheet-back{border-color:#777}
     <button id="renameVoteButton" type="button" class="menu-btn" data-view="voteView" aria-controls="voteView" aria-expanded="false" hidden><img loading="lazy" decoding="async" src="img/ubil_troih.webp" alt=""><span><em class="node-name">Выборы</em><b>Открыть выборы названия</b><small>Предложить вариант или посмотреть сетку</small></span></button>
     <button type="button" class="menu-btn menu-games" data-view="gamesView" aria-controls="gamesView" aria-expanded="false"><img loading="lazy" decoding="async" src="img/item_brick.webp" alt=""><span><b>Игры</b><small>ДВИЖ, Угадай героя, GTA VI и Рошан</small></span></button>
     <button type="button" class="menu-btn" data-view="heroesView" aria-controls="heroesView" aria-expanded="false"><img loading="lazy" decoding="async" src="img/beastmaster.webp" alt=""><span><b>Герои</b><small>Способности и изменения патчей</small></span></button>
-    <button type="button" class="menu-btn" data-view="musicView" aria-controls="musicView" aria-expanded="false"><i class="menu-ico music-ico" aria-hidden="true">♪</i><span><b>Музыка</b><small>Плейлист сайта</small></span></button>
-    <button type="button" class="menu-btn" data-view="photosView" aria-controls="photosView" aria-expanded="false"><img loading="lazy" decoding="async" src="avatar.webp" alt=""><span><b>Фото</b><small>Галерея, которую пополняют админы</small></span></button>
+    <button type="button" class="menu-btn" data-view="musicView" aria-controls="musicView" aria-expanded="false"><img src="img/menu-music.webp" width="72" height="72" loading="lazy" decoding="async" alt=""><span><b>Музыка</b><small>Плейлист сайта</small></span></button>
+    <button type="button" class="menu-btn" data-view="photosView" aria-controls="photosView" aria-expanded="false"><img src="img/menu-photos.webp" width="72" height="72" loading="lazy" decoding="async" alt=""><span><b>Фото</b><small>Галерея, которую пополняют админы</small></span></button>
     <button type="button" class="menu-btn menu-food" data-view="foodView" aria-controls="foodView" aria-expanded="false"><i class="menu-ico food-ico" aria-hidden="true">🍗</i><span><b>Калории</b><small>Сфоткай еду, нейросеть прикинет на глаз</small></span></button>
   </div>
 </section>
@@ -2329,10 +2328,10 @@ html.serious .sheet-back{border-color:#777}
 <section class="view" id="gamesView" aria-label="Игры" hidden>
   <h2 class="sec">Игры</h2>
   <div class="games">
-    <a class="menu-btn" href="dvizh/"><img loading="lazy" decoding="async" src="img/item_brick.webp" alt=""><span><b>ДВИЖ</b><small>Игра на каждый день: движухи, махачи с кентами, босс недели. Кто смотрящий?</small></span></a>
+    <a class="menu-btn" href="dvizh/"><img class="menu-ico-top" src="img/menu-dvizh.webp" width="72" height="72" loading="lazy" decoding="async" alt=""><span><b>ДВИЖ</b><small>Игра на каждый день: движухи, махачи с кентами, босс недели. Кто смотрящий?</small></span></a>
     <a class="menu-btn" href="guess/"><img loading="lazy" decoding="async" src="img/skywrath_hero.webp" alt=""><span><b>Угадай героя</b><small>Один герой Dota 2 каждый день. Угадывай по подсказкам.</small></span></a>
     <button type="button" class="menu-btn game-gta" id="gtaBtn"><i class="menu-ico gta-logo" aria-hidden="true">GTA<b>VI</b></i><span><b>GTA VI</b><small>Добрянка открытым миром. Аегис с Рошана даёт вторую жизнь, сыр лечит.</small></span></button>
-    <button type="button" class="menu-btn game-roshan" id="roshan" aria-label="Убить Рошана"><i class="menu-ico rosh-ico" aria-hidden="true">🛡</i><span><b>Рошан</b><small>Респится раз в 8–11 минут. Успей убить, пока жив: аегис и сыр забираешь в GTA VI.</small><small id="roshanState">Рош: 8:00</small></span></button>
+    <button type="button" class="menu-btn game-roshan" id="roshan" aria-label="Убить Рошана"><img src="img/menu-roshan.webp" width="72" height="72" loading="lazy" decoding="async" alt=""><span><b>Рошан</b><small>Респится раз в 8–11 минут. Успей убить, пока жив: аегис и сыр забираешь в GTA VI.</small><small id="roshanState">Рош: 8:00</small></span></button>
   </div>
 </section>
 <section class="view" id="voteView" aria-label="Голосование за название" hidden></section>
