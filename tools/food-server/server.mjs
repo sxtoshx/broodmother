@@ -1,5 +1,10 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { telegramVerifier } from '../telegram-login.mjs';
 
 const MAX_BODY = 3_000_000;
 const MAX_ITEMS = 12;
@@ -78,36 +83,135 @@ class Fail extends Error {
   }
 }
 
+const DAY = 24 * 3600_000;
+const PHOTO_DAYS = 30;
+const SESSION_DAYS = 30;
+const MEMBER_TTL = 10 * 60_000;
+const PHOTO_URL_TTL = 6 * 3600_000;
+const FEED_PAGE = 24;
+const TOP_ROWS = 20;
+const MEMBER_STATUSES = ['creator', 'administrator', 'member'];
+const EXTENSIONS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+
+export const dayStart = (t) => {
+  const d = new Date(t + DAY_OFFSET);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - DAY_OFFSET;
+};
+export const weekStart = (t) => dayStart(t) - ((new Date(t + DAY_OFFSET).getUTCDay() + 6) % 7) * DAY;
+
+const telegramApi = (botToken) => (method, body) => fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify(body),
+  signal: AbortSignal.timeout(10_000),
+}).then((r) => r.json());
+
 export function createApp({
   key = '',
+  botToken = '',
+  channelId = '',
+  file = ':memory:',
+  photos,
+  verify,
+  telegram,
   base = 'https://opencode.ai/inference/anthropic',
   model = 'claude-opus-5-5',
   effort = 'low',
   dailyLimit = 300,
-  addressLimit = 10,
+  userLimit = 10,
   inflightLimit = 4,
   fetcher = fetch,
   now = Date.now,
   logger = console.log,
 } = {}) {
-  let day = '', total = 0, byAddress = new Map(), inflight = 0;
+  const botId = botToken.split(':')[0];
+  const verifyToken = verify || telegramVerifier({ botId, log: logger });
+  const callTelegram = telegram || telegramApi(botToken);
+  mkdirSync(photos, { recursive: true });
 
-  const today = () => {
-    const current = new Date(now() + DAY_OFFSET).toISOString().slice(0, 10);
-    if (current !== day) { day = current; total = 0; byAddress = new Map(); }
+  const db = new DatabaseSync(file);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, seen INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, user INTEGER NOT NULL, at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS attempts_at ON attempts (at);
+    CREATE TABLE IF NOT EXISTS meals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, user INTEGER NOT NULL, at INTEGER NOT NULL,
+      kcal INTEGER NOT NULL, kcal_min INTEGER NOT NULL, kcal_max INTEGER NOT NULL,
+      protein INTEGER NOT NULL, fat INTEGER NOT NULL, carbs INTEGER NOT NULL, confidence TEXT NOT NULL,
+      items TEXT NOT NULL, hash TEXT NOT NULL, media TEXT NOT NULL, photo INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE INDEX IF NOT EXISTS meals_at ON meals (at);
+    CREATE INDEX IF NOT EXISTS meals_user_hash ON meals (user, hash);
+  `);
+  const q = {
+    saveUser: db.prepare('INSERT INTO users (id, name, seen) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, seen = excluded.seen'),
+    userName: db.prepare('SELECT name FROM users WHERE id = ?'),
+    attempt: db.prepare('INSERT INTO attempts (user, at) VALUES (?, ?)'),
+    unattempt: db.prepare('DELETE FROM attempts WHERE id = ?'),
+    userAttempts: db.prepare('SELECT count(*) AS n FROM attempts WHERE user = ? AND at >= ?'),
+    allAttempts: db.prepare('SELECT count(*) AS n FROM attempts WHERE at >= ?'),
+    forgetAttempts: db.prepare('DELETE FROM attempts WHERE at < ?'),
+    seenPhoto: db.prepare('SELECT id FROM meals WHERE user = ? AND hash = ? AND at >= ? LIMIT 1'),
+    saveMeal: db.prepare('INSERT INTO meals (user, at, kcal, kcal_min, kcal_max, protein, fat, carbs, confidence, items, hash, media) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    meal: db.prepare('SELECT * FROM meals WHERE id = ?'),
+    dropMeal: db.prepare('DELETE FROM meals WHERE id = ?'),
+    feed: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.items, u.name FROM meals m JOIN users u ON u.id = m.user
+      WHERE m.photo = 1 AND m.id < ? ORDER BY m.id DESC LIMIT ${FEED_PAGE}`),
+    top: db.prepare(`SELECT m.user, u.name, sum(m.kcal) AS kcal, count(*) AS photos FROM meals m JOIN users u ON u.id = m.user
+      WHERE m.at >= ? GROUP BY m.user ORDER BY kcal DESC, photos DESC LIMIT ${TOP_ROWS}`),
+    stalePhotos: db.prepare('SELECT id, media FROM meals WHERE photo = 1 AND at < ?'),
+    retirePhoto: db.prepare('UPDATE meals SET photo = 0 WHERE id = ?'),
   };
-  const take = (address) => {
-    today();
-    const used = byAddress.get(address) || 0;
-    if (used >= addressLimit) throw new Fail(429, `На сегодня хватит: не больше ${addressLimit} фото в день. Завтра посчитаем ещё.`);
-    if (total >= dailyLimit) throw new Fail(429, 'Нейросеть на сегодня объелась. Приходи завтра.');
-    byAddress.set(address, used + 1);
-    total += 1;
-    return addressLimit - used - 1;
+
+  const photoPath = (id, media) => join(photos, `${id}.${EXTENSIONS[media]}`);
+  const sign = (text) => createHmac('sha256', botToken).update(`food:${text}`).digest('base64url');
+  const matches = (sig, text) => {
+    const want = Buffer.from(sign(text), 'base64url'), got = Buffer.from(String(sig || ''), 'base64url');
+    return got.length === want.length && timingSafeEqual(got, want);
   };
-  const giveBack = (address) => {
-    byAddress.set(address, Math.max(0, (byAddress.get(address) || 1) - 1));
-    total = Math.max(0, total - 1);
+  const issueSession = (id) => {
+    const exp = now() + SESSION_DAYS * DAY;
+    return `${id}.${exp}.${sign(`session:${id}.${exp}`)}`;
+  };
+  const photoUrl = (id) => {
+    const exp = Math.ceil((now() + PHOTO_URL_TTL) / PHOTO_URL_TTL) * PHOTO_URL_TTL;
+    return `/api/food/photo/${id}?exp=${exp}&sig=${sign(`photo:${id}.${exp}`)}`;
+  };
+
+  const memberships = new Map();
+  const eligibility = async (userId) => {
+    if (!channelId) return 'not_ready';
+    const cached = memberships.get(userId);
+    if (cached && cached.until > now()) return cached.verdict;
+    const r = await callTelegram('getChatMember', { chat_id: channelId, user_id: userId }).catch(() => null);
+    if (!r?.ok) return 'telegram_down';
+    const m = r.result;
+    const verdict = MEMBER_STATUSES.includes(m?.status) || (m?.status === 'restricted' && m.is_member) ? 'ok' : 'not_subscribed';
+    if (verdict === 'ok') memberships.set(userId, { verdict, until: now() + MEMBER_TTL });
+    return verdict;
+  };
+
+  const sessionUser = (req) => {
+    const m = /^Session (\d+)\.(\d+)\.([\w-]{43})$/.exec(req.headers.authorization || '');
+    if (!m || Number(m[2]) < now() || !matches(m[3], `session:${m[1]}.${m[2]}`)) throw new Fail(401, 'Войди через Telegram.');
+    return Number(m[1]);
+  };
+  const member = async (req) => {
+    const user = sessionUser(req);
+    const verdict = await eligibility(user);
+    if (verdict === 'telegram_down') throw new Fail(503, 'Telegram не ответил, подписку проверить не вышло. Попробуй через минуту.');
+    if (verdict !== 'ok') throw new Fail(403, 'Калории только для подписчиков канала. Подпишись и нажми «Проверить ещё раз».');
+    return user;
+  };
+  const left = (user) => Math.max(0, userLimit - q.userAttempts.get(user, dayStart(now())).n);
+
+  const prune = () => {
+    for (const { id, media } of q.stalePhotos.all(now() - PHOTO_DAYS * DAY)) {
+      rmSync(photoPath(id, media), { force: true });
+      q.retirePhoto.run(id);
+    }
+    q.forgetAttempts.run(now() - 2 * DAY);
   };
 
   const request = (image) => JSON.stringify({
@@ -146,25 +250,20 @@ export function createApp({
     return { estimate: tidy(JSON.parse(text)), cost: reply.usage?.cost };
   };
 
-  const send = (res, status, body) => {
+  const send = (res, status, body, type = 'application/json; charset=utf-8') => {
     if (status === 413) {
       res.setHeader('connection', 'close');
       res.on('finish', () => res.req.destroy());
     }
     res.writeHead(status, {
-      'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'no-store',
+      'content-type': type,
+      'cache-control': Buffer.isBuffer(body) ? 'private, max-age=3600' : 'no-store',
       'access-control-allow-origin': '*',
-      'access-control-allow-headers': 'content-type',
-      'access-control-allow-methods': 'POST, OPTIONS',
+      'access-control-allow-headers': 'authorization, content-type',
+      'access-control-allow-methods': 'GET, POST, OPTIONS',
       'access-control-max-age': '86400',
     });
-    res.end(body === undefined ? '' : JSON.stringify(body));
-  };
-
-  const clientIp = (req) => {
-    const forwarded = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
-    return forwarded.at(-1) || req.socket.remoteAddress || '?';
+    res.end(body === undefined ? '' : Buffer.isBuffer(body) ? body : JSON.stringify(body));
   };
 
   const readBody = (req) => new Promise((resolve, reject) => {
@@ -181,21 +280,40 @@ export function createApp({
     req.on('error', reject);
   });
 
+  let inflight = 0;
   const estimate = async (req) => {
     if (!key) throw new Fail(503, 'Оценка калорий пока не подключена.');
+    const user = await member(req);
     const image = sniffImage((await readBody(req))?.image);
     if (!image) throw new Fail(400, 'Это не похоже на фото. Нужен JPEG, PNG или WebP.');
+    const bytes = Buffer.from(image.data, 'base64');
+    const hash = createHash('sha256').update(bytes).digest('hex');
+    if (q.seenPhoto.get(user, hash, now() - PHOTO_DAYS * DAY)) throw new Fail(409, 'Это фото уже было. Сфоткай новую тарелку.');
+    if (left(user) <= 0) throw new Fail(429, `На сегодня хватит: не больше ${userLimit} фото в день. Завтра посчитаем ещё.`);
+    if (q.allAttempts.get(dayStart(now())).n >= dailyLimit) throw new Fail(429, 'Нейросеть на сегодня объелась. Приходи завтра.');
     if (inflight >= inflightLimit) throw new Fail(429, 'Нейросеть жуёт чужие тарелки. Попробуй через минуту.');
-    const address = clientIp(req);
-    const left = take(address);
     inflight += 1;
+    const attempt = q.attempt.run(user, now()).lastInsertRowid;
     const started = now();
     try {
       const { estimate: result, cost } = await ask(image);
-      logger(`food ${result.items.length} items ${result.kcal_min}-${result.kcal_max} kcal ${now() - started}ms cost ${cost ?? '?'} left ${left}`);
-      return { ...result, left };
+      let id = null;
+      if (result.items.length) {
+        if (q.seenPhoto.get(user, hash, now() - PHOTO_DAYS * DAY)) throw new Fail(409, 'Это фото уже было. Сфоткай новую тарелку.');
+        const kcal = Math.round((result.kcal_min + result.kcal_max) / 2);
+        id = Number(q.saveMeal.run(user, now(), kcal, result.kcal_min, result.kcal_max, result.protein, result.fat, result.carbs,
+          result.confidence, JSON.stringify(result.items), hash, image.media).lastInsertRowid);
+        try {
+          writeFileSync(photoPath(id, image.media), bytes);
+        } catch (err) {
+          q.dropMeal.run(id);
+          throw err;
+        }
+      }
+      logger(`food user ${user} ${result.items.length} items ${result.kcal_min}-${result.kcal_max} kcal ${now() - started}ms cost ${cost ?? '?'}`);
+      return { ...result, id, left: left(user) };
     } catch (err) {
-      if (err.unpaid) giveBack(address);
+      if (err.unpaid) q.unattempt.run(attempt);
       if (err instanceof Fail) throw err;
       logger(`food failed: ${err.message}`);
       throw new Fail(502, 'Нейросеть не ответила. Попробуй ещё раз.');
@@ -204,16 +322,89 @@ export function createApp({
     }
   };
 
-  const handle = (req, res) => {
-    let path;
-    try { path = new URL(req.url, 'http://x').pathname; } catch { return send(res, 400, { error: 'Кривой адрес.' }); }
-    if (req.method === 'OPTIONS') return send(res, 204);
-    if (req.method === 'GET' && path === '/healthz') return send(res, 200, { ok: true });
-    if (req.method !== 'POST' || path !== '/api/food/estimate') return send(res, 404, { error: 'Нет такого.' });
-    estimate(req).then((body) => send(res, 200, body), (err) => send(res, err.status || 500, { error: err.status ? err.message : 'Что-то сломалось.' }));
+  const login = async (req) => {
+    const body = await readBody(req);
+    const claims = await verifyToken(body?.id_token).catch(() => 'down');
+    if (claims === 'down') throw new Fail(503, 'Telegram не ответил. Попробуй через минуту.');
+    if (!claims) throw new Fail(401, 'Telegram не подтвердил вход. Попробуй ещё раз.');
+    const name = String(claims.name || claims.preferred_username || `Безымянный ${claims.id}`).trim().slice(0, 40);
+    q.saveUser.run(claims.id, name, now());
+    return { session: issueSession(claims.id), name, eligible: await eligibility(claims.id), left: left(claims.id) };
   };
 
-  return { handle };
+  const me = async (req) => {
+    const user = sessionUser(req);
+    return { name: q.userName.get(user)?.name || '', eligible: await eligibility(user), left: left(user) };
+  };
+
+  const feed = async (req, url) => {
+    const user = await member(req);
+    const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
+    const meals = q.feed.all(before).map((m) => ({
+      id: m.id, name: m.name, at: m.at, kcal_min: m.kcal_min, kcal_max: m.kcal_max,
+      items: JSON.parse(m.items).map((item) => item.name), photo: photoUrl(m.id), mine: m.user === user,
+    }));
+    return { meals, more: meals.length === FEED_PAGE };
+  };
+
+  const top = async (req) => {
+    const user = await member(req);
+    const rows = (since) => q.top.all(since).map((r) => ({ name: r.name, kcal: r.kcal, photos: r.photos, me: r.user === user }));
+    return { week: rows(weekStart(now())), all: rows(0) };
+  };
+
+  const remove = async (req) => {
+    const user = sessionUser(req);
+    const meal = q.meal.get(Number((await readBody(req))?.id) || 0);
+    if (!meal || meal.user !== user) throw new Fail(404, 'Нет такого фото.');
+    q.dropMeal.run(meal.id);
+    rmSync(photoPath(meal.id, meal.media), { force: true });
+    return { ok: true };
+  };
+
+  const photo = (url, id) => {
+    const exp = Number(url.searchParams.get('exp'));
+    const meal = q.meal.get(id);
+    if (!(exp > now()) || !matches(url.searchParams.get('sig'), `photo:${id}.${exp}`) || !meal?.photo) throw new Fail(404, 'Нет такого фото.');
+    return { body: readFileSync(photoPath(id, meal.media)), type: meal.media };
+  };
+
+  const routes = {
+    'GET /api/food/config': () => ({ client_id: botId }),
+    'POST /api/food/login': login,
+    'GET /api/food/me': me,
+    'POST /api/food/estimate': estimate,
+    'GET /api/food/feed': feed,
+    'GET /api/food/top': top,
+    'POST /api/food/delete': remove,
+  };
+
+  const handle = (req, res) => {
+    let url;
+    try { url = new URL(req.url, 'http://x'); } catch { return send(res, 400, { error: 'Кривой адрес.' }); }
+    if (req.method === 'OPTIONS') return send(res, 204);
+    if (req.method === 'GET' && url.pathname === '/healthz') return send(res, 200, { ok: true });
+    const photoId = req.method === 'GET' && /^\/api\/food\/photo\/(\d+)$/.exec(url.pathname)?.[1];
+    if (photoId) {
+      try {
+        const { body, type } = photo(url, Number(photoId));
+        return send(res, 200, body, type);
+      } catch (err) {
+        return send(res, err.status || 404, { error: 'Нет такого фото.' });
+      }
+    }
+    const route = routes[`${req.method} ${url.pathname}`];
+    if (!route) return send(res, 404, { error: 'Нет такого.' });
+    Promise.resolve()
+      .then(() => route(req, url))
+      .then((body) => send(res, 200, body), (err) => {
+        if (!err.status) logger(`food error: ${err.stack || err}`);
+        send(res, err.status || 500, { error: err.status ? err.message : 'Что-то сломалось.' });
+      });
+  };
+
+  prune();
+  return { handle, prune, close: () => db.close() };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -222,13 +413,18 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(env.PORT) || 8080;
   const app = createApp({
     key: env.OPENCODE_API_KEY || '',
+    botToken: env.BOT_TOKEN || '',
+    channelId: (env.CHANNEL_ID || '').trim(),
+    file: env.FOOD_DB || '/data/food.db',
+    photos: env.FOOD_PHOTOS || '/data/photos',
     base: env.FOOD_BASE || undefined,
     model: env.FOOD_MODEL || undefined,
     effort: env.FOOD_EFFORT || undefined,
     dailyLimit: Number(env.FOOD_DAILY_LIMIT) || undefined,
-    addressLimit: Number(env.FOOD_ADDRESS_LIMIT) || undefined,
+    userLimit: Number(env.FOOD_USER_LIMIT) || undefined,
   });
+  setInterval(app.prune, 3600_000).unref();
   process.on('uncaughtException', (err) => console.error(`food uncaught: ${err.stack || err}`));
   process.on('unhandledRejection', (err) => console.error(`food unhandled: ${err?.stack || err}`));
-  createServer(app.handle).listen(port, () => console.log(`food on :${port}`));
+  createServer(app.handle).listen(port, () => console.log(`food on :${port}, channel ${env.CHANNEL_ID || 'not set'}`));
 }

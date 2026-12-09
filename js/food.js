@@ -1,14 +1,23 @@
 (function () {
   'use strict';
-  var API = 'https://broodmother.nouten.ru/api/food/estimate';
+  var ORIGIN = 'https://broodmother.nouten.ru', API = ORIGIN + '/api/food';
+  var LOGIN_SCRIPT = 'https://oauth.telegram.org/js/telegram-login.js?6';
+  var SESSION_KEY = 'bmFoodSession';
+  var CHANNEL = '«Добрянка RolePlay»';
   var SIDE = 1024, SHAWARMA_KCAL = 650, RUN_KCAL_PER_MIN = 10;
+  var UNREADABLE = 'Не получилось открыть фото. Попробуй другое.';
   var view = document.getElementById('foodView');
   if (!view) return;
-  var pick = document.getElementById('foodPick'), file = document.getElementById('foodFile');
-  var shot = view.querySelector('.food-shot'), preview = document.getElementById('foodPreview');
-  var status = document.getElementById('foodStatus'), result = document.getElementById('foodResult');
+  var byId = function (id) { return document.getElementById(id); };
+  var gate = byId('foodGate'), gateText = byId('foodGateText'), gateNote = byId('foodGateNote');
+  var loginBtn = byId('foodLogin'), recheck = byId('foodRecheck'), gateLogout = byId('foodGateLogout');
+  var app = byId('foodApp'), who = byId('foodWho'), logout = byId('foodLogout');
+  var pick = byId('foodPick'), file = byId('foodFile'), shot = view.querySelector('.food-shot'), preview = byId('foodPreview');
+  var status = byId('foodStatus'), result = byId('foodResult');
+  var topList = byId('foodTop'), feedBox = byId('foodFeed'), more = byId('foodMore');
+  var tabs = [].slice.call(view.querySelectorAll('[data-period]'));
+  var session = localStorage.getItem(SESSION_KEY) || '', clientId = null, scriptReady = null, board = null, period = 'week', oldest = 0, feedTurn = 0, started = false;
 
-  function say(text) { status.textContent = text; }
   function node(tag, cls, text) {
     var el = document.createElement(tag);
     if (cls) el.className = cls;
@@ -20,8 +29,161 @@
     return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? few : many;
   }
   function decimal(n) { return (Math.round(n * 10) / 10).toString().replace('.', ','); }
+  function number(n) { return Number(n).toLocaleString('ru-RU'); }
+  function when(at) {
+    var d = new Date(at), today = new Date(), clock = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    var days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 864e5);
+    return (days === 0 ? 'сегодня' : days === 1 ? 'вчера' : d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })) + ' в ' + clock;
+  }
 
-  var UNREADABLE = 'Не получилось открыть фото. Попробуй другое.';
+  function api(path, body) {
+    var headers = { 'content-type': 'application/json' };
+    if (session) headers.authorization = 'Session ' + session;
+    return fetch(API + path, { method: body === undefined ? 'GET' : 'POST', headers: headers, body: body === undefined ? undefined : JSON.stringify(body) })
+      .then(function (res) {
+        return res.json().catch(function () { return null; }).then(function (data) {
+          if (res.status === 401 && session) signOut();
+          if (!res.ok) throw Object.assign(new Error((data && data.error) || 'Сервер не ответил. Попробуй ещё раз.'), { status: res.status });
+          if (!data || typeof data !== 'object') throw new Error('Сервер ответил что-то странное. Попробуй ещё раз.');
+          return data;
+        });
+      }, function () { throw new Error('Нет связи с сервером. Попробуй ещё раз.'); });
+  }
+
+  function loadScript() {
+    scriptReady = scriptReady || new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = LOGIN_SCRIPT;
+      s.async = true;
+      s.onload = resolve;
+      s.onerror = function () { scriptReady = null; reject(); };
+      document.head.appendChild(s);
+    });
+    return scriptReady;
+  }
+  function prepare() {
+    if (!clientId) api('/config').then(function (c) { clientId = c.client_id; }, function () {});
+    loadScript().catch(function () {});
+  }
+
+  function showGate(text, canRecheck) {
+    gate.hidden = false;
+    app.hidden = true;
+    gateText.textContent = text;
+    loginBtn.hidden = !!session;
+    gateLogout.hidden = !session;
+    recheck.hidden = !canRecheck;
+  }
+  function welcome() {
+    return 'Калории, обжоры и чужие тарелки только для подписчиков канала ' + CHANNEL + '. Войди через Telegram, и мы проверим подписку.';
+  }
+  function applyState(state) {
+    gateNote.textContent = '';
+    if (state.eligible === 'ok') {
+      gate.hidden = true;
+      app.hidden = false;
+      who.textContent = 'Ты вошёл как ' + (state.name || 'кто-то') + '.';
+      refreshBoard();
+      refreshFeed(true);
+      return;
+    }
+    if (state.eligible === 'not_subscribed') return showGate('Ты вошёл как ' + (state.name || 'кто-то') + ', но не подписан на канал ' + CHANNEL + '. Подпишись и нажми «Проверить ещё раз».', true);
+    if (state.eligible === 'telegram_down') return showGate('Telegram не ответил, подписку проверить не вышло.', true);
+    showGate('Калории пока не подключены.', false);
+  }
+  function check() {
+    if (!session) return showGate(welcome(), false);
+    api('/me').then(applyState, function (err) { if (session) showGate(err.message, true); });
+  }
+  function signOut() {
+    session = '';
+    localStorage.removeItem(SESSION_KEY);
+    board = null;
+    oldest = 0;
+    feedTurn += 1;
+    topList.replaceChildren();
+    feedBox.replaceChildren();
+    result.replaceChildren();
+    result.hidden = true;
+    shot.hidden = true;
+    preview.removeAttribute('src');
+    say('');
+    showGate(welcome(), false);
+  }
+  function lostAccess(err) { if (err.status === 403) check(); }
+  function login() {
+    if (!window.Telegram || !Telegram.Login || !clientId) {
+      gateNote.textContent = 'Вход через Telegram ещё загружается, нажми через секунду.';
+      prepare();
+      return;
+    }
+    Telegram.Login.auth({ client_id: Number(clientId), scope: ['profile'] }, function (data) {
+      if (!data || data.error || !data.id_token) {
+        gateNote.textContent = data && data.error ? 'Вход не удался: ' + data.error : 'Вход отменён.';
+        return;
+      }
+      api('/login', { id_token: data.id_token }).then(function (state) {
+        session = state.session;
+        localStorage.setItem(SESSION_KEY, session);
+        applyState(state);
+      }, function (err) { gateNote.textContent = err.message; });
+    });
+  }
+
+  function drawBoard() {
+    tabs.forEach(function (t) { t.setAttribute('aria-selected', String(t.dataset.period === period)); });
+    topList.replaceChildren();
+    var rows = (board && board[period]) || [];
+    if (!rows.length) {
+      topList.append(node('li', 'food-empty', period === 'week' ? 'На этой неделе ещё никто ничего не съел.' : 'Пока никто ничего не съел.'));
+      return;
+    }
+    rows.forEach(function (row, i) {
+      var li = node('li', row.me ? 'me' : '');
+      li.append(node('span', 'food-place', String(i + 1)), node('span', 'food-name', row.name), node('span', 'food-sum', number(row.kcal) + ' ккал'), node('small', null, row.photos + ' фото'));
+      topList.append(li);
+    });
+  }
+  function refreshBoard() {
+    api('/top').then(function (data) { board = data; drawBoard(); }, lostAccess);
+  }
+
+  function card(meal) {
+    var item = node('figure', 'food-card');
+    var img = node('img');
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.alt = meal.items.join(', ');
+    img.src = ORIGIN + meal.photo;
+    var caption = node('figcaption');
+    var head = node('p', 'food-card-head');
+    head.append(node('b', null, meal.name), node('span', null, when(meal.at)));
+    caption.append(head, node('p', 'food-card-kcal', meal.kcal_min + '–' + meal.kcal_max + ' ккал'), node('p', 'food-card-items', meal.items.join(', ')));
+    if (meal.mine) {
+      var drop = node('button', 'food-link', 'Удалить');
+      drop.type = 'button';
+      drop.addEventListener('click', function () {
+        if (!confirm('Удалить это фото из ленты и обжор?')) return;
+        drop.disabled = true;
+        api('/delete', { id: meal.id }).then(function () { item.remove(); refreshBoard(); }, function (err) { drop.disabled = false; say(err.message); });
+      });
+      caption.append(drop);
+    }
+    item.append(img, caption);
+    return item;
+  }
+  function refreshFeed(reset) {
+    var turn = ++feedTurn;
+    api('/feed' + (reset ? '' : '?before=' + oldest)).then(function (data) {
+      if (turn !== feedTurn) return;
+      if (reset) feedBox.replaceChildren();
+      data.meals.forEach(function (meal) { feedBox.append(card(meal)); oldest = meal.id; });
+      if (!feedBox.children.length) feedBox.append(node('p', 'food-empty', 'В ленте пусто. Сфоткай что-нибудь первым.'));
+      more.hidden = !data.more;
+    }, lostAccess);
+  }
+
+  function say(text) { status.textContent = text; }
   function shrink(blob) {
     return new Promise(function (resolve, reject) {
       var url = URL.createObjectURL(blob), img = new Image();
@@ -46,7 +208,6 @@
   function isEstimate(r) {
     return !!r && Array.isArray(r.items) && ['kcal_min', 'kcal_max', 'protein', 'fat', 'carbs', 'left'].every(function (k) { return typeof r[k] === 'number'; });
   }
-
   function render(r) {
     result.replaceChildren();
     if (!r.items.length) {
@@ -72,17 +233,12 @@
     result.hidden = false;
   }
 
-  function ask(dataUrl) {
-    return fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image: dataUrl }) })
-      .then(function (res) {
-        return res.json().catch(function () { return null; }).then(function (body) {
-          if (!res.ok) throw new Error((body && body.error) || 'Нейросеть не ответила. Попробуй ещё раз.');
-          if (!isEstimate(body)) throw new Error('Сервер ответил что-то странное. Попробуй ещё раз.');
-          return body;
-        });
-      }, function () { throw new Error('Нет связи с сервером. Попробуй ещё раз.'); });
-  }
-
+  loginBtn.addEventListener('click', login);
+  recheck.addEventListener('click', check);
+  logout.addEventListener('click', signOut);
+  gateLogout.addEventListener('click', signOut);
+  more.addEventListener('click', function () { refreshFeed(false); });
+  tabs.forEach(function (t) { t.addEventListener('click', function () { period = t.dataset.period; drawBoard(); }); });
   pick.addEventListener('click', function () { file.click(); });
   file.addEventListener('change', function () {
     var chosen = file.files && file.files[0];
@@ -96,14 +252,25 @@
         preview.src = dataUrl;
         shot.hidden = false;
         say('Нейросеть разглядывает тарелку…');
-        return ask(dataUrl);
+        return api('/estimate', { image: dataUrl });
       })
       .then(function (r) {
+        if (!isEstimate(r)) throw new Error('Сервер ответил что-то странное. Попробуй ещё раз.');
         say('');
         render(r);
         result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (r.id) { refreshBoard(); refreshFeed(true); }
       })
       .catch(function (err) { say(err.message || 'Что-то сломалось. Попробуй ещё раз.'); })
       .then(function () { pick.disabled = false; });
   });
+
+  function start() {
+    if (started) return;
+    started = true;
+    prepare();
+    check();
+  }
+  addEventListener('view:open', function (e) { if (e.detail === 'foodView') start(); });
+  if (!view.hidden) start();
 })();
