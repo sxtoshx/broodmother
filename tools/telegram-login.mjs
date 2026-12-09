@@ -3,19 +3,32 @@ import { createPublicKey, verify } from 'node:crypto';
 export const TELEGRAM_ISSUER = 'https://oauth.telegram.org';
 export const TELEGRAM_JWKS_URL = `${TELEGRAM_ISSUER}/.well-known/jwks.json`;
 
-const fetchJwks = (url) => () => fetch(url, { signal: AbortSignal.timeout(8000) }).then((r) => r.json());
+const fetchJwks = (url) => () => fetch(url, { signal: AbortSignal.timeout(8000) }).then((r) => {
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+});
 const part = (s) => JSON.parse(Buffer.from(s, 'base64url').toString('utf8'));
 
 export function telegramVerifier({ botId, jwks = fetchJwks(TELEGRAM_JWKS_URL), log = console.log }) {
-  let keys = new Map(), at = 0, loading = null;
+  let keys = new Map(), fresh = 0, loading = null;
+  const download = () => jwks().catch((err) => {
+    log(`telegram keys download failed, retrying: ${err.cause?.code || err.message}`);
+    return jwks();
+  });
+  const load = () => (loading ||= download()
+    .then((set) => {
+      if (!Array.isArray(set?.keys)) throw new Error('no keys in the response');
+      keys = new Map(set.keys.filter((k) => k.kty === 'RSA').map((k) => [k.kid, createPublicKey({ key: k, format: 'jwk' })]));
+      fresh = Date.now();
+    })
+    .catch((err) => {
+      log(`telegram keys unavailable: ${err.cause?.code || err.message}`);
+      throw err;
+    })
+    .finally(() => { loading = null; }));
   const keyFor = async (kid) => {
-    if (!keys.has(kid) && Date.now() - at > 60000) {
-      at = Date.now();
-      loading ||= jwks()
-        .then((set) => { keys = new Map(set.keys.filter((k) => k.kty === 'RSA').map((k) => [k.kid, createPublicKey({ key: k, format: 'jwk' })])); })
-        .finally(() => { loading = null; });
-      await loading;
-    }
+    if (loading) await loading;
+    if (!keys.has(kid) && Date.now() - fresh > 60000) await load();
     return keys.get(kid);
   };
   const reject = (reason, header, claims) => {
