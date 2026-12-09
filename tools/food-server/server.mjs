@@ -139,11 +139,15 @@ export function createApp({
       id INTEGER PRIMARY KEY AUTOINCREMENT, user INTEGER NOT NULL, at INTEGER NOT NULL,
       kcal INTEGER NOT NULL, kcal_min INTEGER NOT NULL, kcal_max INTEGER NOT NULL,
       protein INTEGER NOT NULL, fat INTEGER NOT NULL, carbs INTEGER NOT NULL, confidence TEXT NOT NULL,
-      items TEXT NOT NULL, hash TEXT NOT NULL, media TEXT NOT NULL, photo INTEGER NOT NULL DEFAULT 1
+      items TEXT NOT NULL, hash TEXT NOT NULL, media TEXT NOT NULL, photo INTEGER NOT NULL DEFAULT 1,
+      published INTEGER NOT NULL DEFAULT 1
     );
     CREATE INDEX IF NOT EXISTS meals_at ON meals (at);
     CREATE INDEX IF NOT EXISTS meals_user_hash ON meals (user, hash);
   `);
+  if (!db.prepare('PRAGMA table_info(meals)').all().some((c) => c.name === 'published')) {
+    db.exec('ALTER TABLE meals ADD COLUMN published INTEGER NOT NULL DEFAULT 1');
+  }
   const q = {
     saveUser: db.prepare('INSERT INTO users (id, name, seen) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, seen = excluded.seen'),
     userName: db.prepare('SELECT name FROM users WHERE id = ?'),
@@ -152,16 +156,18 @@ export function createApp({
     userAttempts: db.prepare('SELECT count(*) AS n FROM attempts WHERE user = ? AND at >= ?'),
     allAttempts: db.prepare('SELECT count(*) AS n FROM attempts WHERE at >= ?'),
     forgetAttempts: db.prepare('DELETE FROM attempts WHERE at < ?'),
-    seenPhoto: db.prepare('SELECT id FROM meals WHERE user = ? AND hash = ? AND at >= ? LIMIT 1'),
-    saveMeal: db.prepare('INSERT INTO meals (user, at, kcal, kcal_min, kcal_max, protein, fat, carbs, confidence, items, hash, media) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    seenPhoto: db.prepare('SELECT id FROM meals WHERE user = ? AND hash = ? AND at >= ? AND published = 1 AND id != ? LIMIT 1'),
+    saveMeal: db.prepare('INSERT INTO meals (user, at, kcal, kcal_min, kcal_max, protein, fat, carbs, confidence, items, hash, media, published) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)'),
+    publish: db.prepare('UPDATE meals SET published = 1 WHERE id = ?'),
     meal: db.prepare('SELECT * FROM meals WHERE id = ?'),
     dropMeal: db.prepare('DELETE FROM meals WHERE id = ?'),
     feed: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.items, u.name FROM meals m JOIN users u ON u.id = m.user
-      WHERE m.photo = 1 AND m.id < ? ORDER BY m.id DESC LIMIT ${FEED_PAGE}`),
+      WHERE m.photo = 1 AND m.published = 1 AND m.id < ? ORDER BY m.id DESC LIMIT ${FEED_PAGE}`),
     top: db.prepare(`SELECT m.user, u.name, sum(m.kcal) AS kcal, count(*) AS photos FROM meals m JOIN users u ON u.id = m.user
-      WHERE m.at >= ? GROUP BY m.user ORDER BY kcal DESC, photos DESC LIMIT ${TOP_ROWS}`),
+      WHERE m.published = 1 AND m.at >= ? GROUP BY m.user ORDER BY kcal DESC, photos DESC LIMIT ${TOP_ROWS}`),
     stalePhotos: db.prepare('SELECT id, media FROM meals WHERE photo = 1 AND at < ?'),
     retirePhoto: db.prepare('UPDATE meals SET photo = 0 WHERE id = ?'),
+    staleDrafts: db.prepare('SELECT id, media FROM meals WHERE published = 0 AND at < ?'),
   };
 
   const photoPath = (id, media) => join(photos, `${id}.${EXTENSIONS[media]}`);
@@ -211,6 +217,10 @@ export function createApp({
       rmSync(photoPath(id, media), { force: true });
       q.retirePhoto.run(id);
     }
+    for (const { id, media } of q.staleDrafts.all(now() - DAY)) {
+      rmSync(photoPath(id, media), { force: true });
+      q.dropMeal.run(id);
+    }
     q.forgetAttempts.run(now() - 2 * DAY);
   };
 
@@ -251,10 +261,7 @@ export function createApp({
   };
 
   const send = (res, status, body, type = 'application/json; charset=utf-8') => {
-    if (status === 413) {
-      res.setHeader('connection', 'close');
-      res.on('finish', () => res.req.destroy());
-    }
+    if (status === 413) res.setHeader('connection', 'close');
     res.writeHead(status, {
       'content-type': type,
       'cache-control': Buffer.isBuffer(body) ? 'private, max-age=3600' : 'no-store',
@@ -271,7 +278,8 @@ export function createApp({
     const chunks = [];
     req.on('data', (chunk) => {
       size += chunk.length;
-      if (size > MAX_BODY) { req.pause(); reject(new Fail(413, 'Фото слишком тяжёлое.')); return; }
+      if (size > 2 * MAX_BODY) return req.destroy();
+      if (size > MAX_BODY) { chunks.length = 0; reject(new Fail(413, 'Фото слишком тяжёлое.')); return; }
       chunks.push(chunk);
     });
     req.on('end', () => {
@@ -288,7 +296,7 @@ export function createApp({
     if (!image) throw new Fail(400, 'Это не похоже на фото. Нужен JPEG, PNG или WebP.');
     const bytes = Buffer.from(image.data, 'base64');
     const hash = createHash('sha256').update(bytes).digest('hex');
-    if (q.seenPhoto.get(user, hash, now() - PHOTO_DAYS * DAY)) throw new Fail(409, 'Это фото уже было. Сфоткай новую тарелку.');
+    if (q.seenPhoto.get(user, hash, now() - PHOTO_DAYS * DAY, 0)) throw new Fail(409, 'Это фото уже было. Сфоткай новую тарелку.');
     if (left(user) <= 0) throw new Fail(429, `На сегодня хватит: не больше ${userLimit} фото в день. Завтра посчитаем ещё.`);
     if (q.allAttempts.get(dayStart(now())).n >= dailyLimit) throw new Fail(429, 'Нейросеть на сегодня объелась. Приходи завтра.');
     if (inflight >= inflightLimit) throw new Fail(429, 'Нейросеть жуёт чужие тарелки. Попробуй через минуту.');
@@ -299,7 +307,6 @@ export function createApp({
       const { estimate: result, cost } = await ask(image);
       let id = null;
       if (result.items.length) {
-        if (q.seenPhoto.get(user, hash, now() - PHOTO_DAYS * DAY)) throw new Fail(409, 'Это фото уже было. Сфоткай новую тарелку.');
         const kcal = Math.round((result.kcal_min + result.kcal_max) / 2);
         id = Number(q.saveMeal.run(user, now(), kcal, result.kcal_min, result.kcal_max, result.protein, result.fat, result.carbs,
           result.confidence, JSON.stringify(result.items), hash, image.media).lastInsertRowid);
@@ -353,6 +360,17 @@ export function createApp({
     return { week: rows(weekStart(now())), all: rows(0) };
   };
 
+  const publish = async (req) => {
+    const user = await member(req);
+    const meal = q.meal.get(Number((await readBody(req))?.id) || 0);
+    if (!meal || meal.user !== user || !meal.photo) throw new Fail(404, 'Нет такого фото.');
+    if (!meal.published) {
+      if (q.seenPhoto.get(user, meal.hash, now() - PHOTO_DAYS * DAY, meal.id)) throw new Fail(409, 'Это фото уже было в ленте.');
+      q.publish.run(meal.id);
+    }
+    return { ok: true, id: meal.id };
+  };
+
   const remove = async (req) => {
     const user = sessionUser(req);
     const meal = q.meal.get(Number((await readBody(req))?.id) || 0);
@@ -365,7 +383,7 @@ export function createApp({
   const photo = (url, id) => {
     const exp = Number(url.searchParams.get('exp'));
     const meal = q.meal.get(id);
-    if (!(exp > now()) || !matches(url.searchParams.get('sig'), `photo:${id}.${exp}`) || !meal?.photo) throw new Fail(404, 'Нет такого фото.');
+    if (!(exp > now()) || !matches(url.searchParams.get('sig'), `photo:${id}.${exp}`) || !meal?.photo || !meal.published) throw new Fail(404, 'Нет такого фото.');
     return { body: readFileSync(photoPath(id, meal.media)), type: meal.media };
   };
 
@@ -376,6 +394,7 @@ export function createApp({
     'POST /api/food/estimate': estimate,
     'GET /api/food/feed': feed,
     'GET /api/food/top': top,
+    'POST /api/food/publish': publish,
     'POST /api/food/delete': remove,
   };
 

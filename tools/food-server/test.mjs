@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
+import { createHmac } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -50,7 +51,13 @@ const serve = async (t, options = {}) => {
   });
   const login = async (token) => (await (await call('/api/food/login', { body: { id_token: token } })).json()).session;
   const upload = (session, image = jpeg()) => call('/api/food/estimate', { body: { image }, session });
-  return { url, call, login, upload, dir, clock, port: server.address().port };
+  const publish = (session, id) => call('/api/food/publish', { body: { id }, session });
+  const post = async (session, image = jpeg()) => {
+    const { id } = await (await upload(session, image)).json();
+    assert.equal((await publish(session, id)).status, 200);
+    return id;
+  };
+  return { url, call, login, upload, publish, post, dir, clock, port: server.address().port };
 };
 
 test('only real JPEG, PNG or WebP bytes pass, whatever the data URL claims', () => {
@@ -115,6 +122,10 @@ test('an estimated photo is stored, shown in the feed through a signed link, and
   assert.equal(calls[0].body.messages[0].content[0].source.media_type, 'image/png');
 
   const bob = await app.login('token-bob');
+  assert.equal((await (await app.call('/api/food/feed', { session: bob })).json()).meals.length, 0);
+  assert.deepEqual((await (await app.call('/api/food/top', { session: bob })).json()).week, []);
+  assert.equal((await app.publish(bob, result.id)).status, 404);
+  assert.equal((await app.publish(ann, result.id)).status, 200);
   const { meals } = await (await app.call('/api/food/feed', { session: bob })).json();
   assert.equal(meals.length, 1);
   assert.deepEqual({ name: meals[0].name, items: meals[0].items, kcal: [meals[0].kcal_min, meals[0].kcal_max], mine: meals[0].mine }, { name: 'Аня', items: ['Борщ'], kcal: [150, 250], mine: false });
@@ -163,12 +174,42 @@ test('a timed-out model call still counts, because it may have been paid for', a
   assert.equal((await app.upload(ann, jpeg(2))).status, 429);
 });
 
-test('two copies of one photo sent at once make one meal', async (t) => {
+test('two drafts of one photo can be estimated, but only one gets into the feed', async (t) => {
   const app = await serve(t, { fetcher: async () => { await new Promise((done) => setTimeout(done, 30)); return reply(ESTIMATE)(); } });
   const ann = await app.login('token-ann');
-  const statuses = (await Promise.all([app.upload(ann, jpeg(9)), app.upload(ann, jpeg(9))])).map((r) => r.status).sort();
+  const ids = await Promise.all([app.upload(ann, jpeg(9)), app.upload(ann, jpeg(9))].map(async (r) => (await (await r).json()).id));
+  const statuses = (await Promise.all(ids.map((id) => app.publish(ann, id)))).map((r) => r.status).sort();
   assert.deepEqual(statuses, [200, 409]);
   assert.equal((await (await app.call('/api/food/feed', { session: ann })).json()).meals.length, 1);
+});
+
+test('declining a draft deletes it with its file, and an abandoned draft is gone after a day while the attempt still counts', async (t) => {
+  const app = await serve(t, { userLimit: 3 });
+  const ann = await app.login('token-ann');
+  const declined = (await (await app.upload(ann, jpeg(1))).json()).id;
+  assert.ok(existsSync(join(app.dir, 'photos', `${declined}.jpg`)));
+  assert.equal((await app.call('/api/food/delete', { body: { id: declined }, session: ann })).status, 200);
+  assert.equal(existsSync(join(app.dir, 'photos', `${declined}.jpg`)), false);
+  const abandoned = (await (await app.upload(ann, jpeg(2))).json()).id;
+  app.clock.now += 25 * 3600_000;
+  const later = await serve(t, { dir: app.dir, clock: app.clock, userLimit: 3 });
+  const session = await later.login('token-ann');
+  assert.equal(existsSync(join(app.dir, 'photos', `${abandoned}.jpg`)), false);
+  assert.equal((await later.publish(session, abandoned)).status, 404);
+  app.clock.now = MONDAY + 2 * 3600_000;
+  const sameDay = await serve(t, { dir: app.dir, clock: app.clock, userLimit: 3 });
+  assert.equal((await (await sameDay.call('/api/food/me', { session: await sameDay.login('token-ann') })).json()).left, 1);
+});
+
+test('a draft photo cannot be opened even with a correctly signed link', async (t) => {
+  const app = await serve(t);
+  const ann = await app.login('token-ann');
+  const { id } = await (await app.upload(ann)).json();
+  const exp = app.clock.now + 3600_000;
+  const sig = createHmac('sha256', '9137358066:test-secret').update(`food:photo:${id}.${exp}`).digest('base64url');
+  assert.equal((await fetch(`${app.url}/api/food/photo/${id}?exp=${exp}&sig=${sig}`)).status, 404);
+  await app.publish(ann, id);
+  assert.equal((await fetch(`${app.url}/api/food/photo/${id}?exp=${exp}&sig=${sig}`)).status, 200);
 });
 
 test('not food is answered but not stored, and the same photo cannot be posted twice', async (t) => {
@@ -179,7 +220,7 @@ test('not food is answered but not stored, and the same photo cannot be posted t
   assert.deepEqual([empty.items, empty.id, empty.left], [[], null, 9]);
   assert.equal((await (await app.call('/api/food/feed', { session: ann })).json()).meals.length, 0);
   answer = ESTIMATE;
-  assert.equal((await app.upload(ann, jpeg(2))).status, 200);
+  await app.post(ann, jpeg(2));
   const again = await app.upload(ann, jpeg(2));
   assert.equal(again.status, 409);
   assert.match((await again.json()).error, /уже было/);
@@ -218,10 +259,10 @@ test('a gateway error gives the photo back, a refusal still counts because it wa
 test('the week resets on Monday while the all-time table keeps counting', async (t) => {
   const app = await serve(t);
   const ann = await app.login('token-ann'), bob = await app.login('token-bob');
-  await app.upload(ann, jpeg(1));
-  await app.upload(ann, jpeg(2));
+  await app.post(ann, jpeg(1));
+  await app.post(ann, jpeg(2));
   app.clock.now = Date.parse('2026-12-14T09:00:00+05:00');
-  await app.upload(bob, jpeg(3));
+  await app.post(bob, jpeg(3));
   const top = await (await app.call('/api/food/top', { session: ann })).json();
   assert.deepEqual(top.week, [{ name: 'Боб', kcal: 200, photos: 1, me: false }]);
   assert.deepEqual(top.all, [{ name: 'Аня', kcal: 400, photos: 2, me: true }, { name: 'Боб', kcal: 200, photos: 1, me: false }]);
@@ -230,7 +271,7 @@ test('the week resets on Monday while the all-time table keeps counting', async 
 test('only the owner can delete a photo, and it leaves the feed, the tables and the disk', async (t) => {
   const app = await serve(t);
   const ann = await app.login('token-ann'), bob = await app.login('token-bob');
-  const { id } = await (await app.upload(ann)).json();
+  const id = await app.post(ann);
   assert.equal((await app.call('/api/food/delete', { body: { id }, session: bob })).status, 404);
   assert.equal((await app.call('/api/food/delete', { body: { id }, session: ann })).status, 200);
   assert.equal((await (await app.call('/api/food/feed', { session: bob })).json()).meals.length, 0);
@@ -241,7 +282,7 @@ test('only the owner can delete a photo, and it leaves the feed, the tables and 
 test('photos older than 30 days are deleted but their calories stay in the all-time table', async (t) => {
   const app = await serve(t);
   const ann = await app.login('token-ann');
-  const { id } = await (await app.upload(ann)).json();
+  const id = await app.post(ann);
   assert.ok(existsSync(join(app.dir, 'photos', `${id}.jpg`)));
   app.clock.now += 31 * 24 * 3600_000;
   const later = await serve(t, { dir: app.dir, clock: app.clock });

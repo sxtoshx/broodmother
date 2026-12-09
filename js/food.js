@@ -160,7 +160,7 @@
     head.append(node('b', null, meal.name), node('span', null, when(meal.at)));
     caption.append(head, node('p', 'food-card-kcal', meal.kcal_min + '–' + meal.kcal_max + ' ккал'), node('p', 'food-card-items', meal.items.join(', ')));
     if (meal.mine) {
-      var drop = node('button', 'food-link', 'Удалить');
+      var drop = node('button', 'ui-btn food-del', 'Удалить');
       drop.type = 'button';
       drop.addEventListener('click', function () {
         if (!confirm('Удалить это фото из ленты и обжор?')) return;
@@ -229,8 +229,52 @@
         node('p', 'food-joke', 'Это ≈ ' + decimal(middle / SHAWARMA_KCAL) + ' шаурмы. Или ' + minutes + ' ' + plural(minutes, 'минута', 'минуты', 'минут') + ' убегать от МВД Добрянки.')
       );
     }
+    if (r.id) result.append(choice(r.id));
     result.append(node('p', 'food-left', 'Осталось фото на сегодня: ' + r.left));
     result.hidden = false;
+  }
+
+  function button(text, cls, onClick) {
+    var b = node('button', cls, text);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  function choice(id) {
+    var box = node('div', 'food-choice');
+    var settle = function (text, extra) {
+      box.replaceChildren(node('p', null, text));
+      if (extra) box.append(extra);
+    };
+    var busy = function (on) { [].forEach.call(box.querySelectorAll('button'), function (b) { b.disabled = on; }); };
+    var removeButton = function () {
+      return button('Удалить из ленты', 'ui-btn food-del', function () {
+        if (!confirm('Удалить это фото из ленты и обжор?')) return;
+        busy(true);
+        api('/delete', { id: id }).then(function () {
+          settle('Удалено из ленты и обжор.');
+          refreshBoard();
+          refreshFeed(true);
+        }, function (err) { busy(false); say(err.message); });
+      });
+    };
+    var actions = node('div', 'food-actions');
+    box.append(node('p', null, 'Опубликовать? Фото и калории увидят подписчики канала, а калории пойдут в «Обжоры».'), actions);
+    actions.append(
+      button('Опубликовать в ленту', 'ui-btn main', function () {
+        busy(true);
+        api('/publish', { id: id }).then(function () {
+          settle('Опубликовано в ленту.', removeButton());
+          refreshBoard();
+          refreshFeed(true);
+        }, function (err) { busy(false); say(err.message); });
+      }),
+      button('Не публиковать', 'ui-btn', function () {
+        busy(true);
+        api('/delete', { id: id }).then(function () { settle('Не публикуем. Фото удалено с сервера.'); }, function (err) { busy(false); say(err.message); });
+      })
+    );
+    return box;
   }
 
   loginBtn.addEventListener('click', login);
@@ -259,7 +303,6 @@
         say('');
         render(r);
         result.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        if (r.id) { refreshBoard(); refreshFeed(true); }
       })
       .catch(function (err) { say(err.message || 'Что-то сломалось. Попробуй ещё раз.'); })
       .then(function () { pick.disabled = false; });

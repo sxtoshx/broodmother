@@ -247,7 +247,10 @@ body{overflow-x:clip}
 .food-card-head span{color:var(--muted);font-size:.85rem;white-space:nowrap}
 .food-card-kcal{margin-top:4px;font:700 1.2rem Georgia,serif}
 .food-card-items{margin-top:2px;color:var(--muted);font-size:.9rem}
-.food-card .food-link{margin-top:6px}
+.food-del{margin-top:8px;padding:8px 14px;font-size:.9rem}
+.food-choice{margin-top:14px;padding-top:12px;border-top:1px solid rgba(241,227,200,.15)}
+.food-choice p{margin-bottom:10px}
+.food-actions{display:flex;flex-wrap:wrap;gap:8px}
 .food-more{margin-top:14px}
 html.serious .food-card img{display:none}
 html.serious .food-shot{display:none}
@@ -2357,7 +2360,7 @@ html.web:not(.serious).sheet-open #fxToggle,html.web:not(.serious).sheet-open .o
     <div class="food-feed" id="foodFeed"></div>
     <button type="button" class="ui-btn food-more" id="foodMore" hidden>Показать ещё</button>
   </div>
-  <p class="food-note">Фото и обжор видят только подписчики канала. Через 30 дней фото удаляется, калории остаются в таблице. Не больше 10 фото в день.</p>
+  <p class="food-note">В ленту попадает только то, что ты сам опубликуешь, и своё фото можно удалить в любой момент. Ленту и обжор видят только подписчики канала. Через 30 дней фото удаляется, калории остаются в таблице. Не больше 10 фото в день.</p>
 </section>
 
 <section class="view" id="photosView" aria-label="Фото" hidden>
@@ -3061,7 +3064,7 @@ html.web:not(.serious).sheet-open #fxToggle,html.web:not(.serious).sheet-open .o
 <script src="js/vote.js?v=8" defer></script>
 <script src="js/music.js?v=6" defer></script>
 <script src="js/music-library.js?v=2" defer></script>
-<script src="js/food.js?v=3" defer></script>
+<script src="js/food.js?v=4" defer></script>
 <script src="js/web.js?v=2" defer></script>
 <script src="js/warp.js?v=2" defer></script>
 </body>
