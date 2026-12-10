@@ -1,5 +1,5 @@
 import { DAY, MODES, CLASSIC_HINTS, EXTRA_HINT_AT, dayAt, nextDayAt, dailyPuzzles, classicHint,
-  matchRank, normalize, classicCompare, screenScale, restore, readMode, winStats, abilitySettings } from './core.mjs?v=4';
+  matchRank, normalize, classicCompare, screenScale, restore, readMode, winStats, abilitySettings } from './core.mjs?v=5';
 
 const $ = id => document.getElementById(id);
 const form = $('guess-form');
@@ -46,7 +46,7 @@ const aliases = {
   111:['оракл','оракул'],112:['виверна','виверн'],113:['арк','арк варден'],114:['мк','мартышка'],
   119:['бэдлам','виллоу','фея'],120:['панго','пангольер'],121:['грим','гримстроук'],123:['худвинк','белка'],
   126:['войд спирит','воид спирит'],128:['снэпка','бабка'],129:['марс'],131:['рингмастер'],135:['донбрейкер','донна'],
-  136:['марси'],137:['праймал бист','пб'],138:['муэрта'],145:['кез'],155:['ларго']
+  136:['марси'],137:['праймал бист','пб'],138:['муэрта'],145:['кез'],150:['Bex','Bogg','Bex and Bogg','Бекс','Богг','Бекс и Богг','Бекс Богг'],155:['ларго']
 };
 const releaseLabel = new Intl.DateTimeFormat('ru-RU',{dateStyle:'long',timeZone:'UTC'});
 const labels = { hit:['✓','Совпало'], near:['≈','Частично совпало'], miss:['×','Не совпало'],
@@ -447,7 +447,7 @@ async function init() {
       if(!response.ok)throw Error('Puzzle data unavailable');
       return response.json();
     };
-    const [data,traits,raw]=await Promise.all([json('./heroes.json?v=2'),json('./traits.json?v=1'),json('./puzzles.json?v=2')]);
+    const [data,traits,raw]=await Promise.all([json('./heroes.json?v=3'),json('./traits.json?v=2'),json('./puzzles.json?v=3')]);
     if(!Array.isArray(data)||data.length<100)throw Error('Invalid roster');
     roster=data.map(hero=>({...hero,...traits[hero.id]}));
     byId=new Map(roster.map(hero=>[hero.id,hero]));

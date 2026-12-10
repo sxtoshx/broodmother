@@ -80,11 +80,13 @@ export function classicCompare(guess, target) {
     year === targetYear ? 'hit' : year < targetYear ? 'up' : 'down'];
 }
 export function dailyPuzzles(roster, catalog, day) {
-  const classic = dailyHero(roster,day);
+  const active = roster.filter(hero=>hero.answerFrom==null || hero.answerFrom<=day);
+  const activeIds = new Set(active.map(hero=>hero.id));
+  const classic = dailyHero(active,day);
   const used = new Set([classic.id]);
   const result = { classic: { id: classic.id } };
   MODES.slice(1).forEach((mode,i)=>{
-    const entries = catalog[mode];
+    const entries = catalog[mode].filter(entry=>activeIds.has(entry.id));
     const pool = [...new Set(entries.map(entry=>entry.id))];
     const offset = day + (i+1)*101;
     const available = pool.filter(id=>!used.has(id));

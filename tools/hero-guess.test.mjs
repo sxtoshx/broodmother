@@ -11,8 +11,8 @@ test('daily cutover is midnight UTC+5 for everyone',()=>{
   assert.equal(dayAt(Date.parse('2026-12-10T00:00:00+05:00')),dayAt(after));
 });
 test('all Valve hero IDs are unique and rotations repeat no consecutive heroes',()=>{
-  assert.equal(roster.length,127);
-  assert.equal(new Set(roster.map(hero=>hero.id)).size,127);
+  assert.equal(roster.length,128);
+  assert.equal(new Set(roster.map(hero=>hero.id)).size,128);
   const epoch=dayAt(Date.parse('2026-12-09T00:00:00+05:00'));
   const all=Array.from({length:roster.length*20},(_,i)=>dailyHero(roster,epoch+i).id);
   for(let i=0;i<all.length;i+=roster.length) assert.equal(new Set(all.slice(i,i+roster.length)).size,roster.length);
@@ -25,7 +25,7 @@ test('classic clues: exact, partial, off, higher and lower',()=>{
   assert.deepEqual(compare(one,one),Array(5).fill('hit'));
   assert.equal(compare(one,{...one,roles:[3,1]})[2],'hit');
 });
-test('all 127 heroes have a valid Dota 2 release date, and same-year clues match',()=>{
+test('all 128 heroes have a valid Dota 2 release date, and same-year clues match',()=>{
   for(const hero of roster) {
     assert.match(hero.release,/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/);
     assert.equal(new Date(hero.release).toISOString().slice(0,10),hero.release);
@@ -56,7 +56,7 @@ test('four modes route predictably and keep the original daily Classic schedule'
   for(let day=20800; day<21000; day++) {
     const picks=dailyPuzzles(roster,catalog,day);
     assert.deepEqual(picks,dailyPuzzles(roster,catalog,day));
-    assert.equal(picks.classic.id,dailyHero(roster,day).id);
+    assert.equal(picks.classic.id,dailyHero(roster.filter(h=>h.answerFrom==null || h.answerFrom<=day),day).id);
     assert.equal(new Set(Object.values(picks).map(x=>x.id)).size,4);
   }
 });
@@ -112,4 +112,24 @@ test('ability starts with both modifiers on and unlocks gray at 3 and rotation a
   assert.deepEqual(abilitySettings(5,disabled),{gray:{remaining:0,on:false},rotate:{remaining:1,on:true}});
   assert.deepEqual(abilitySettings(6,disabled),{gray:{remaining:0,on:false},rotate:{remaining:0,on:false}});
   assert.deepEqual(abilitySettings(6),{gray:{remaining:0,on:true},rotate:{remaining:0,on:true}});
+});
+
+test('new heroes can be guessed before they enter the daily answer pools',async()=>{
+  const { dailyPuzzles } = await import('../guess/core.mjs');
+  const bex=roster.find(h=>h.id===150);
+  const catalog=JSON.parse(await readFile(new URL('../guess/puzzles.json',import.meta.url)));
+  const old=roster.filter(h=>h.id!==bex.id);
+  const previous=Object.fromEntries(Object.entries(catalog).map(([m,entries])=>[m,entries.filter(e=>e.id!==bex.id)]));
+  for(let day=bex.answerFrom-10;day<bex.answerFrom;day++){
+    assert.deepEqual(dailyPuzzles(roster,catalog,day),dailyPuzzles(old,previous,day));
+  }
+  assert.notEqual(dailyPuzzles(roster,catalog,bex.answerFrom-1).classic.id,dailyPuzzles(roster,catalog,bex.answerFrom).classic.id);
+  let classic=false,ability=false;
+  for(let day=bex.answerFrom;day<bex.answerFrom+500;day++){
+    const result=dailyPuzzles(roster,catalog,day);
+    classic ||= result.classic.id===bex.id;
+    ability ||= result.ability.id===bex.id;
+  }
+  assert(classic && ability);
+  assert.deepEqual(restore([bex.id],roster,14),[bex.id]);
 });
