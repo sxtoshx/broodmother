@@ -106,7 +106,9 @@ test('login hands out a session and says whether the person is subscribed', asyn
   const res = await app.call('/api/food/login', { body: { id_token: 'token-ann' } });
   const body = await res.json();
   assert.equal(res.status, 200);
-  assert.deepEqual([body.name, body.eligible, body.left], ['Аня', 'ok', 10]);
+  assert.deepEqual([body.id, body.name, body.avatar, body.eligible, body.left], [101, 'Аня', 'https://cdn4.telesco.pe/file/ann.jpg', 'ok', 10]);
+  const me = await (await app.call('/api/food/me', { session: body.session })).json();
+  assert.deepEqual([me.id, me.name, me.avatar], [101, 'Аня', 'https://cdn4.telesco.pe/file/ann.jpg']);
   assert.match(body.session, /^101\.\d+\.[\w-]{43}$/);
   assert.equal((await (await app.call('/api/food/login', { body: { id_token: 'token-eve' } })).json()).eligible, 'not_subscribed');
   assert.equal((await app.call('/api/food/login', { body: { id_token: 'forged' } })).status, 401);

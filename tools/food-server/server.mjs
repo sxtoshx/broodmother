@@ -496,12 +496,13 @@ export function createApp({
     const name = String(claims.name || claims.preferred_username || `Безымянный ${claims.id}`).trim().slice(0, 40);
     const picture = /^https:\/\/[^\s"'<>]{1,500}$/.test(claims.picture) ? claims.picture : '';
     q.saveUser.run(claims.id, name, now(), picture);
-    return { session: issueSession(claims.id), name, eligible: await eligibility(claims.id), left: left(claims.id) };
+    return { session: issueSession(claims.id), id: claims.id, name, avatar: picture, eligible: await eligibility(claims.id), left: left(claims.id) };
   };
 
   const me = async (req) => {
     const user = sessionUser(req);
-    return { name: q.userName.get(user)?.name || '', eligible: await eligibility(user), left: left(user) };
+    const who = q.resident.get(user);
+    return { id: user, name: who?.name || '', avatar: who?.picture || '', eligible: await eligibility(user), left: left(user) };
   };
 
   const social = (meal, user) => ({
