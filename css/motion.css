@@ -24,22 +24,51 @@ html.web-in:not(.fx-muted):not(.serious) #menu .menu-btn {
   from { opacity: .15; scale: .86 }
   66% { scale: 1.035 }
 }
-html:not(.fx-muted):not(.serious) .section-thread path.head {
-  stroke: var(--glow);
-  stroke-width: 3;
-  stroke-dasharray: .13 1;
-  animation: bm-silk-head .51s var(--bm-silk) both;
+/* Заглавная паутина остаётся под вырезом, пока из узла раскрывается раздел. */
+html.web.sheet-open.bm-portal-stage:not(.serious) :is(.hero,#menu,.web-layer,footer) {
+  visibility: visible;
 }
-@keyframes bm-silk-head {
-  from { opacity: 0; stroke-dashoffset: .13 }
-  22% { opacity: 1 }
-  78% { opacity: .83 }
-  to { opacity: 0; stroke-dashoffset: -.98 }
+html.web.sheet-open.bm-portal-stage:not(.serious) #bgBeast { opacity: var(--p) }
+html.web .bm-portal-panel {
+  background: var(--bm-section-bg, none) var(--bg);
+  background-attachment: fixed;
+}
+html:not(.fx-muted):not(.serious) #menu .menu-btn[data-view] > img {
+  transition: scale .2s var(--bm-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  html:not(.fx-muted):not(.serious) #menu .menu-btn[data-view]:hover > img { scale: 1.07 }
+}
+html:not(.fx-muted):not(.serious) #menu .menu-btn[data-view]:active > img { scale: .88 }
+.bm-portal-web {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  z-index: 42; pointer-events: none; overflow: hidden;
+  color: color-mix(in srgb, var(--bone) 70%, var(--glow));
+}
+.bm-portal-web > g { animation: bm-portal-web-in .46s linear both }
+.bm-portal-web.bm-portal-close > g { animation: bm-portal-web-out .34s cubic-bezier(.63,.05,.79,.38) both }
+.bm-portal-web path {
+  fill: none; stroke: currentColor; stroke-width: 1.15; stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.bm-portal-web .bm-silk-rings { stroke-width: .8; opacity: .73 }
+.bm-portal-web .bm-silk-anchor { fill: var(--ember2); stroke: var(--bone); stroke-width: 1 }
+.bm-portal-web .bm-silk-halo { fill: none; stroke: var(--ember2); stroke-width: 1 }
+@keyframes bm-portal-web-in {
+  0% { opacity: .58; scale: .045 }
+  16% { opacity: .9; scale: .12 }
+  50% { opacity: .78; scale: .66 }
+  78% { opacity: .35; scale: .91 }
+  100% { opacity: 0; scale: 1.02 }
+}
+@keyframes bm-portal-web-out {
+  0% { opacity: 0; scale: 1 }
+  28% { opacity: .52 }
+  75% { opacity: .86 }
+  100% { opacity: 0; scale: .035 }
 }
 html:not(.fx-muted):not(.serious) .sheet-bar .sheet-back:active,
 html:not(.fx-muted):not(.serious) .view .menu-btn:active { scale: .97 }
-html.web:not(.serious).fx-muted #heroesView:not([hidden]),
-html.web:not(.serious).fx-muted .view:not([hidden]),
 html.web-in.fx-muted #menu .menu-btn,
 html.web-in.fx-muted .web-layer { animation: none }
 
