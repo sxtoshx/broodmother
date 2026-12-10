@@ -339,10 +339,9 @@
   more.addEventListener('click', function () { refreshFeed(false); });
   tabs.forEach(function (t) { t.addEventListener('click', function () {
     if (period === t.dataset.period) return;
-    var direction = t === tabs[0] ? -1 : 1;
     period = t.dataset.period;
     drawBoard();
-    window.BroodMotion?.enter(topList, {x: direction * 7, y: 0, duration: 165});
+    window.BroodMotion?.enter(topList, {y: 4, opacity: .83, duration: 150});
   }); });
   pick.addEventListener('click', function () { file.click(); });
   file.addEventListener('change', function () {

@@ -53,8 +53,6 @@ html:not(.fx-muted):not(.serious) #menu .menu-btn[data-view]:active > img { scal
   z-index: 42; pointer-events: none; overflow: hidden;
   color: color-mix(in srgb, var(--bone) 70%, var(--glow));
 }
-.bm-portal-web > g { animation: bm-portal-web-in .32s linear both }
-.bm-portal-web.bm-portal-close > g { animation: bm-portal-web-out .24s var(--bm-silk) both }
 .bm-portal-web path {
   fill: none; stroke: currentColor; stroke-width: 1.15; stroke-linecap: round;
   vector-effect: non-scaling-stroke;
@@ -62,19 +60,6 @@ html:not(.fx-muted):not(.serious) #menu .menu-btn[data-view]:active > img { scal
 .bm-portal-web .bm-silk-rings { stroke-width: .8; opacity: .73 }
 .bm-portal-web .bm-silk-anchor { fill: var(--ember2); stroke: var(--bone); stroke-width: 1 }
 .bm-portal-web .bm-silk-halo { fill: none; stroke: var(--ember2); stroke-width: 1 }
-@keyframes bm-portal-web-in {
-  0% { opacity: .58; scale: .045 }
-  16% { opacity: .9; scale: .12 }
-  50% { opacity: .78; scale: .66 }
-  78% { opacity: .35; scale: .91 }
-  100% { opacity: 0; scale: 1.02 }
-}
-@keyframes bm-portal-web-out {
-  0% { opacity: 0; scale: 1 }
-  28% { opacity: .52 }
-  75% { opacity: .86 }
-  100% { opacity: 0; scale: .035 }
-}
 html:not(.fx-muted):not(.serious) .sheet-bar .sheet-back:active,
 html:not(.fx-muted):not(.serious) .view .menu-btn:active { scale: .97 }
 html.web-in.fx-muted #menu .menu-btn,
@@ -177,18 +162,225 @@ html.bm-site:not(.serious) :is(.login,.food-form,.music-upload) :is(input,textar
 html.bm-site:not(.serious) .view > h2.sec { margin: 0 0 .72em }
 html.bm-site:not(.serious) .view .menu-btn small { overflow-wrap: anywhere }
 
-html.bm-guess:not(.fx-muted):not(.serious) .modes a,
-html.bm-guess:not(.fx-muted):not(.serious) .entry button {
-  transition: transform .14s var(--bm-out), background-color .16s ease, border-color .16s ease;
-}
-html.bm-guess:not(.fx-muted):not(.serious) :is(.modes a,.entry button:not(:disabled)):active {
-  transform: scale(.975);
-}
-html.bm-guess .modes a[aria-current="true"] { border-color: var(--gold); color: var(--gold) }
 @media (max-width: 470px) {
   html.bm-guess .modes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px }
   html.bm-guess .modes a {
     display: grid; place-items: center; text-align: center;
     min-height: 44px; padding: 6px 7px; line-height: 1.2;
   }
+}
+
+/* Сапфировое стекло: общая геометрия сайта, отдельные игровые палитры. */
+:root {
+  --bm-control-radius: 12px;
+  --bm-control-height: 44px;
+  --bm-control-bg: #14283b;
+  --bm-control-text: #e7f2fa;
+  --bm-control-line: #4a657b;
+  --bm-control-hot: #203d54;
+  --bm-control-edge: #90cfe8;
+  --bm-ink: #0c1726;
+  --bm-action-bg: #e5b769;
+  --bm-action-text: #251707;
+  --bm-ring: #bddff6;
+  --bm-highlight: 0 0 17px #76c8f447;
+  --bm-glass: #0b1829;
+  --bm-nav-glass: #0b1829d9;
+}
+
+html:not(.serious) :is(
+  .bm-back, .bm-action, .bm-dismiss, .ui-btn, .cookie button, .clue-actions button, .hero-switch button,
+  .food-tabs button, .vt-step, #leakBtn, .share-platforms a,
+  .modes a, .entry button, #share-result
+) {
+  min-block-size: var(--bm-control-height);
+  border: 1px solid var(--bm-tint, var(--bm-control-line));
+  border-radius: var(--bm-control-radius);
+  background: var(--bm-fill, var(--bm-control-bg));
+  color: var(--bm-label, var(--bm-control-text));
+  box-shadow: inset 0 1px #ffffff12;
+  touch-action: manipulation;
+}
+html:not(.serious) :is(.bm-action,.ui-btn.main,.entry button,#share-result) {
+  --bm-fill: var(--bm-action-bg);
+  --bm-hot: #f7ce8c;
+  --bm-tint: #eec17a;
+  --bm-label: var(--bm-action-text);
+}
+html:not(.serious) .food-tabs [aria-selected="true"] {
+  --bm-fill: #2b5069;
+  --bm-hot: #325f79;
+  --bm-tint: #95c7df;
+}
+html:not(.serious) :is(.bm-back,.bm-dismiss) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 13px;
+  font: 650 .85rem/1.1 var(--bm-ui);
+  letter-spacing: .01em;
+  text-shadow: none;
+  text-decoration: none;
+  white-space: nowrap;
+}
+html:not(.serious) .bm-dismiss { min-inline-size: 44px; padding: 0; font-size: 1.15rem }
+.bm-back svg { inline-size: 16px; block-size: 16px; flex: none }
+.bm-back.bm-icon { min-inline-size:44px; padding: 0 }
+html:not(.serious) :is(.bm-back,.bm-action,.bm-dismiss,.ui-btn,.hero-switch button,.food-tabs button,.vt-step,#leakBtn,.share-platforms a,.modes a,.entry button,#share-result):focus-visible {
+  outline: 2px solid var(--bm-ring);
+  outline-offset: 3px;
+}
+html:not(.serious):not(.fx-muted) :is(.bm-back,.bm-action,.bm-dismiss,.ui-btn,.hero-switch button,.food-tabs button,.vt-step,#leakBtn,.share-platforms a,.modes a,.entry button,#share-result) {
+  transition: background-color 140ms var(--bm-out), border-color 140ms var(--bm-out),
+    box-shadow 180ms var(--bm-out), scale 150ms var(--bm-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  html:not(.serious) :is(.bm-back,.bm-action,.bm-dismiss,.ui-btn,.hero-switch button,.food-tabs button,.vt-step,#leakBtn,.share-platforms a,.modes a,.entry button,#share-result):not(:disabled):hover {
+    background: var(--bm-hot,var(--bm-control-hot));
+    border-color: var(--bm-control-edge);
+  }
+  html:not(.serious):not(.fx-muted) :is(.bm-back,.bm-action,.bm-dismiss,.ui-btn,.hero-switch button,.food-tabs button,.vt-step,#leakBtn,.share-platforms a,.modes a:not([data-solved]),.entry button,#share-result):not(:disabled):hover {
+    box-shadow: inset 0 1px #ffffff22, var(--bm-highlight);
+  }
+}
+html:not(.serious):not(.fx-muted) :is(.bm-back,.bm-action,.bm-dismiss,.ui-btn,.hero-switch button,.food-tabs button,.vt-step,#leakBtn,.share-platforms a,.modes a,.entry button,#share-result):not(:disabled):active {
+  scale: .975;
+  transition-duration: 85ms;
+}
+html.fx-muted :is(.bm-back,.bm-action,.bm-dismiss,.ui-btn,.hero-switch button,.food-tabs button,.vt-step,#leakBtn,.share-platforms a,.modes a,.entry button,#share-result) {
+  transition: none;
+}
+html:not(.serious) :is(.share-dialog,.login,.bm-dialog-card) {
+  border-radius: 18px;
+  border: 1px solid #587b96;
+  box-shadow: 0 24px 70px #02050dc9, inset 0 1px #ffffff23;
+}
+html:not(.serious) :is(.login-wrap,.lightbox) { background: #070e1ddc }
+html:not(.serious) .share-dialog::backdrop { background: #070e1ddc }
+html:not(.serious) #gta .g-screen > .bm-dialog-card { background: var(--bm-glass) }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html.web:not(.serious).sheet-open .sheet-bar,
+  html.bm-guess:not(.serious) .sitebar {
+    background: var(--bm-nav-glass);
+    -webkit-backdrop-filter: blur(14px) saturate(115%);
+    backdrop-filter: blur(14px) saturate(115%);
+  }
+  html:not(.serious) :is(.lightbox,.login-wrap) { background: #070e1d9e }
+  html:not(.serious) .share-dialog::backdrop { background: #070e1d9e }
+  html:not(.serious) :is(.lightbox,.login-wrap),
+  html:not(.serious) .share-dialog::backdrop {
+    -webkit-backdrop-filter: blur(8px) saturate(115%);
+    backdrop-filter: blur(8px) saturate(115%);
+  }
+  html:not(.serious) #gta .g-screen > .bm-dialog-card {
+    background: #0b1829dc;
+    -webkit-backdrop-filter: blur(9px);
+    backdrop-filter: blur(9px);
+  }
+}
+html.bm-guess:not(.serious) .sitebar {
+  position: sticky; inset-block-start: 0; z-index: 4;
+  padding: 6px 9px;
+  border: 1px solid #294059;
+  border-radius: var(--bm-control-radius);
+}
+html:not(.serious) .bm-game-nav {
+  display: flex; align-items: center; gap: 12px; inline-size: min(100% - 24px, 600px);
+  margin: max(8px, env(safe-area-inset-top,0px)) auto 7px;
+}
+.bm-game-nav span { font: 650 .8rem/1.25 var(--bm-ui); color: #b6cade; letter-spacing: .08em }
+html.serious .bm-game-nav a { color: #fff }
+html.bm-guess:not(.serious) .share-dialog[open] .share-inner { transform-origin: center }
+html.bm-guess:not(.serious):not(.fx-muted) .share-dialog[open] .share-inner {
+  animation: bm-glass-in 210ms var(--bm-out) both;
+}
+@keyframes bm-glass-in {
+  from { opacity: .63; transform: translateY(6px) scale(.981) }
+}
+
+@view-transition { navigation: auto }
+::view-transition-old(root) { animation: bm-route-out 130ms var(--bm-out, ease-out) both }
+::view-transition-new(root) { animation: bm-route-in 205ms var(--bm-out, ease-out) both }
+@keyframes bm-route-out { to { opacity: 0 } }
+@keyframes bm-route-in { from { opacity: .55; transform: translateY(4px) } }
+
+.bm-portal-web { color: #a9d8f1; }
+.bm-portal-web > g { animation: bm-silk-open var(--bm-portal-ms, 365ms) var(--bm-out) both; }
+.bm-portal-web.bm-portal-close > g { animation: bm-silk-close var(--bm-portal-ms, 245ms) var(--bm-silk) both; }
+.bm-portal-web .bm-silk-rings { stroke-width: 1; opacity: .77 }
+.bm-portal-web .bm-silk-edge { stroke: #f6ba65; stroke-width: 2; opacity: .72 }
+.bm-portal-web .bm-silk-halo { stroke: #ffc575 }
+.bm-portal-web .bm-silk-anchor { fill: #ffcd80; stroke: #fff0c8 }
+@keyframes bm-silk-open {
+  0% { opacity: .25; scale: .065 }
+  24% { opacity: 1 }
+  70% { opacity: .55 }
+  100% { opacity: 0; scale: 1.015 }
+}
+@keyframes bm-silk-close {
+  0% { opacity: .08; scale: var(--bm-start-scale, 1) }
+  49% { opacity: .83 }
+  85% { opacity: .65 }
+  100% { opacity: 0; scale: .065 }
+}
+.bm-portal-mist {
+  position: fixed; z-index: 43; pointer-events: none;
+  width: min(390px, 78vw); aspect-ratio: 1.2;
+  left: var(--bm-mist-x); top: var(--bm-mist-y);
+  translate: -50% -50%;
+  background: radial-gradient(ellipse at 42% 52%, #addef46b 0%, #82c2e637 25%, transparent 62%),
+              radial-gradient(ellipse at 63% 46%, #ffcc8249, transparent 56%),
+              radial-gradient(ellipse at 61% 72%, #739bd04d 5%, transparent 59%);
+  animation: bm-mist-bloom 465ms var(--bm-silk) both;
+}
+@keyframes bm-mist-bloom {
+  0% { opacity: 0; transform: translateY(13px) scale(.52) rotate(-8deg) }
+  26% { opacity: .78 }
+  100% { opacity: 0; transform: translateY(-30px) scale(1.37) rotate(7deg) }
+}
+html.fx-muted :is(.bm-portal-web,.bm-portal-mist), html.serious :is(.bm-portal-web,.bm-portal-mist) { display:none }
+
+/* Состояния угадайки важнее общего ховера. */
+html.bm-guess:not(.serious) .modes a[data-solved] {
+  --bm-fill: #131820; --bm-hot: #18212b; --bm-label: #818d9e; --bm-tint: #354050;
+}
+html.bm-guess:not(.serious) .modes a:not([data-solved]):not([aria-current]) {
+  --bm-fill: #1a3954; --bm-label: #e2effd; --bm-tint: #709cb9;
+}
+html.bm-guess:not(.serious) .modes a[aria-current]:not([data-solved]) {
+  --bm-fill: #463420; --bm-hot: #503c23; --bm-label: #ffe0aa; --bm-tint: #d3a762;
+}
+@media (hover: hover) and (pointer: fine) {
+  html.bm-guess:not(.serious) .modes a[data-solved]:hover { color: #a9b5c5; border-color: #536173 }
+}
+html:not(.serious):not(.fx-muted) :is(.food-tabs [aria-selected="true"],.modes a[aria-current]:not([data-solved])) {
+  box-shadow: inset 0 1px #ffffff18, var(--bm-highlight);
+}
+html:not(.serious) .hero-switch .bm-back::before { content: none }
+@media (max-width: 520px) {
+  html:not(.serious) .hero-switch .bm-back { padding-inline: 0 }
+  html:not(.serious) .hero-switch .bm-back span { display: none }
+}
+html:not(.serious) :is(#fxToggle,.odin,.music-nav) {
+  border-radius: var(--bm-control-radius);
+}
+html:not(.serious) #gta .g-hud .g-x.bm-back {
+  border: 1px solid var(--bm-control-line);
+  border-radius: var(--bm-control-radius);
+  background: var(--bm-control-bg);
+  box-shadow: inset 0 1px #ffffff12;
+}
+html:not(.serious) #gta .g-hud .g-x.bm-back:focus-visible { outline-color: var(--bm-ring) }
+html:not(.serious) .cookie button[data-cookie="ok"] {
+  --bm-fill: var(--bm-action-bg); --bm-label: var(--bm-action-text); --bm-tint: #eec17a;
+}
+html:not(.serious) #gta .g-btns .bm-back {
+  border: 1px solid var(--bm-control-line);
+  border-radius: var(--bm-control-radius);
+  background: var(--bm-control-bg);
+  padding: 0 13px;
+  color: var(--bm-control-text);
+  font: 650 .85rem/1.1 var(--bm-ui);
+  box-shadow: inset 0 1px #ffffff12;
 }

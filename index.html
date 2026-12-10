@@ -584,12 +584,12 @@ html.serious .sheet-back{border-color:#777}
   html.web:not(.serious) footer>.valve{display:block;margin-bottom:2px}
 }
 </style>
-<link rel="stylesheet" href="css/motion.css?v=3">
+<link rel="stylesheet" href="css/motion.css?v=4">
 </head>
 <body>
 <div class="odin"><span class="odin-title"><b>1С</b>:Добрянка, редакция 8.3</span><button type="button" class="odin-btn odin-print" id="odinPrint">Печать</button><button type="button" class="odin-btn" id="odinBtn" aria-pressed="false">1С</button></div>
 <button type="button" id="fxToggle" aria-label="Эффекты: молнии, гром, пауки и надписи" aria-pressed="true" title="Отключить эффекты">FX</button>
-<div class="sheet-bar"><button type="button" class="sheet-back" id="sheetBack">← Назад</button><b id="sheetTitle"></b></div>
+<div class="sheet-bar"><button type="button" class="sheet-back bm-back" id="sheetBack"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>Назад</span></button><b id="sheetTitle"></b></div>
 <header class="order-head">
   <p class="order-org">Администрация сайта broodmother.ru<br>Триада Добрянка МВД</p>
   <p class="order-title">ПРИКАЗ № 228</p>
@@ -677,9 +677,9 @@ html.serious .sheet-back{border-color:#777}
 <section id="beast" class="hero-panel active" aria-label="Beastmaster">
 
   <nav class="hero-switch" aria-label="Переключение героев">
-    <button type="button" data-hero-prev aria-label="Предыдущий герой">← Назад</button>
+    <button type="button" class="bm-back" data-hero-prev aria-label="Предыдущий герой"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>Назад</span></button>
     <div class="switch-name"><span data-hero-name>Pis`MASTER</span><span class="switch-count" data-hero-count>1 / 2</span></div>
-    <button type="button" data-hero-next aria-label="Следующий герой">Вперёд →</button>
+    <button type="button" class="bm-back" data-hero-next aria-label="Следующий герой"><span>Вперёд</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
   </nav>
   <div class="intro">
     <div class="art"><video id="heroVid" muted loop playsinline preload="none" poster="img/hero.webp" aria-label="Beastmaster"><source src="img/beastmaster.webm" type="video/webm"></video></div>
@@ -799,9 +799,9 @@ html.serious .sheet-back{border-color:#777}
 
 <section id="visage" class="hero-panel" aria-label="Visage" aria-hidden="true">
   <nav class="hero-switch" aria-label="Переключение героев">
-    <button type="button" data-hero-prev aria-label="Предыдущий герой">← Назад</button>
+    <button type="button" class="bm-back" data-hero-prev aria-label="Предыдущий герой"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>Назад</span></button>
     <div class="switch-name"><span data-hero-name>VISAGE</span><span class="switch-count" data-hero-count>2 / 2</span></div>
-    <button type="button" data-hero-next aria-label="Следующий герой">Вперёд →</button>
+    <button type="button" class="bm-back" data-hero-next aria-label="Следующий герой"><span>Вперёд</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
   </nav>
 
   <div class="intro">
@@ -958,9 +958,9 @@ html.serious .sheet-back{border-color:#777}
 
 <section id="skywrath" class="hero-panel" aria-label="Skywrath Mage" aria-hidden="true">
   <nav class="hero-switch" aria-label="Переключение героев">
-    <button type="button" data-hero-prev aria-label="Предыдущий герой">← Назад</button>
+    <button type="button" class="bm-back" data-hero-prev aria-label="Предыдущий герой"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>Назад</span></button>
     <div class="switch-name"><span data-hero-name>СКАЙМАГ</span><span class="switch-count" data-hero-count>3 / 3</span></div>
-    <button type="button" data-hero-next aria-label="Следующий герой">Вперёд →</button>
+    <button type="button" class="bm-back" data-hero-next aria-label="Следующий герой"><span>Вперёд</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
   </nav>
   <div class="intro">
     <div class="art"><video muted loop playsinline preload="none" poster="img/skywrath_hero.webp" aria-label="Skywrath Mage"><source src="img/skywrath_mage.webm" type="video/webm"></video></div>
@@ -1084,9 +1084,9 @@ html.serious .sheet-back{border-color:#777}
 
 <section id="slark" class="hero-panel" aria-label="Slark" aria-hidden="true">
   <nav class="hero-switch" aria-label="Переключение героев">
-    <button type="button" data-hero-prev aria-label="Предыдущий герой">← Назад</button>
+    <button type="button" class="bm-back" data-hero-prev aria-label="Предыдущий герой"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>Назад</span></button>
     <div class="switch-name"><span data-hero-name>СЛАРК</span><span class="switch-count" data-hero-count>4 / 4</span></div>
-    <button type="button" data-hero-next aria-label="Следующий герой">Вперёд →</button>
+    <button type="button" class="bm-back" data-hero-next aria-label="Следующий герой"><span>Вперёд</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
   </nav>
   <div class="intro">
     <div class="art"><img loading="lazy" class="photo" src="img/slark_fish.webp" alt="Slark"></div>
@@ -1163,9 +1163,9 @@ html.serious .sheet-back{border-color:#777}
 
 <section id="pudge" class="hero-panel" aria-label="Pudge" aria-hidden="true">
   <nav class="hero-switch" aria-label="Переключение героев">
-    <button type="button" data-hero-prev aria-label="Предыдущий герой">← Назад</button>
+    <button type="button" class="bm-back" data-hero-prev aria-label="Предыдущий герой"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>Назад</span></button>
     <div class="switch-name"><span data-hero-name>ПУДЖ</span><span class="switch-count" data-hero-count>5 / 8</span></div>
-    <button type="button" data-hero-next aria-label="Следующий герой">Вперёд →</button>
+    <button type="button" class="bm-back" data-hero-next aria-label="Следующий герой"><span>Вперёд</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
   </nav>
   <div class="intro">
     <div class="art"><img loading="lazy" class="photo" src="img/photo_pudge.webp" alt="Pudge"></div>
@@ -1266,9 +1266,9 @@ html.serious .sheet-back{border-color:#777}
 
 <section id="invoker" class="hero-panel" aria-label="Invoker" aria-hidden="true">
   <nav class="hero-switch" aria-label="Переключение героев">
-    <button type="button" data-hero-prev aria-label="Предыдущий герой">← Назад</button>
+    <button type="button" class="bm-back" data-hero-prev aria-label="Предыдущий герой"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>Назад</span></button>
     <div class="switch-name"><span data-hero-name>ИНВОКЕР</span><span class="switch-count" data-hero-count>6 / 8</span></div>
-    <button type="button" data-hero-next aria-label="Следующий герой">Вперёд →</button>
+    <button type="button" class="bm-back" data-hero-next aria-label="Следующий герой"><span>Вперёд</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
   </nav>
   <div class="intro">
     <div class="art"><img loading="lazy" class="photo" src="img/photo_invoker.webp" alt="Invoker"></div>
@@ -1398,9 +1398,9 @@ html.serious .sheet-back{border-color:#777}
 
 <section id="monkey" class="hero-panel" aria-label="Monkey King" aria-hidden="true">
   <nav class="hero-switch" aria-label="Переключение героев">
-    <button type="button" data-hero-prev aria-label="Предыдущий герой">← Назад</button>
+    <button type="button" class="bm-back" data-hero-prev aria-label="Предыдущий герой"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>Назад</span></button>
     <div class="switch-name"><span data-hero-name>МАНКИ КИНГ</span><span class="switch-count" data-hero-count>7 / 8</span></div>
-    <button type="button" data-hero-next aria-label="Следующий герой">Вперёд →</button>
+    <button type="button" class="bm-back" data-hero-next aria-label="Следующий герой"><span>Вперёд</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
   </nav>
   <div class="intro">
     <div class="art"><img loading="lazy" class="photo" src="img/photo_monkey.webp" alt="Monkey King"></div>
@@ -1490,9 +1490,9 @@ html.serious .sheet-back{border-color:#777}
 
 <section id="cm" class="hero-panel" aria-label="Crystal Maiden" aria-hidden="true">
   <nav class="hero-switch" aria-label="Переключение героев">
-    <button type="button" data-hero-prev aria-label="Предыдущий герой">← Назад</button>
+    <button type="button" class="bm-back" data-hero-prev aria-label="Предыдущий герой"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>Назад</span></button>
     <div class="switch-name"><span data-hero-name>CRYSTAL MAIDEN</span><span class="switch-count" data-hero-count>8 / 8</span></div>
-    <button type="button" data-hero-next aria-label="Следующий герой">Вперёд →</button>
+    <button type="button" class="bm-back" data-hero-next aria-label="Следующий герой"><span>Вперёд</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
   </nav>
   <div class="intro">
     <div class="art"><img loading="lazy" class="photo" src="img/photo_cm.webp" alt="Crystal Maiden"></div>
@@ -1592,9 +1592,9 @@ html.serious .sheet-back{border-color:#777}
 
 <section id="furion" class="hero-panel" aria-label="Nature's Prophet" aria-hidden="true">
   <nav class="hero-switch" aria-label="Переключение героев">
-    <button type="button" data-hero-prev aria-label="Предыдущий герой">← Назад</button>
+    <button type="button" class="bm-back" data-hero-prev aria-label="Предыдущий герой"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>Назад</span></button>
     <div class="switch-name"><span data-hero-name>ФУРИОН</span><span class="switch-count" data-hero-count>9 / 9</span></div>
-    <button type="button" data-hero-next aria-label="Следующий герой">Вперёд →</button>
+    <button type="button" class="bm-back" data-hero-next aria-label="Следующий герой"><span>Вперёд</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
   </nav>
   <div class="intro">
     <div class="art"><img loading="lazy" class="photo" src="img/photo_furion.webp" alt="Nature's Prophet в шапке-мухоморе и Пермский мухоморный завод" style="aspect-ratio:auto"></div>
@@ -1721,9 +1721,9 @@ html.serious .sheet-back{border-color:#777}
 
 <section id="meepo" class="hero-panel" aria-label="Meepo" aria-hidden="true">
   <nav class="hero-switch" aria-label="Переключение героев">
-    <button type="button" data-hero-prev aria-label="Предыдущий герой">← Назад</button>
+    <button type="button" class="bm-back" data-hero-prev aria-label="Предыдущий герой"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>Назад</span></button>
     <div class="switch-name"><span data-hero-name>МИПО</span><span class="switch-count" data-hero-count>10 / 10</span></div>
-    <button type="button" data-hero-next aria-label="Следующий герой">Вперёд →</button>
+    <button type="button" class="bm-back" data-hero-next aria-label="Следующий герой"><span>Вперёд</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
   </nav>
   <div class="intro">
     <div class="art"><img loading="lazy" class="photo" src="img/photo_meepo.webp" alt="Мипо и два клона" style="aspect-ratio:auto"></div>
@@ -1841,9 +1841,9 @@ html.serious .sheet-back{border-color:#777}
 
 <section id="qop" class="hero-panel" aria-label="Queen of Pain" aria-hidden="true">
   <nav class="hero-switch" aria-label="Переключение героев">
-    <button type="button" data-hero-prev aria-label="Предыдущий герой">← Назад</button>
+    <button type="button" class="bm-back" data-hero-prev aria-label="Предыдущий герой"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>Назад</span></button>
     <div class="switch-name"><span data-hero-name>КВОПА</span><span class="switch-count" data-hero-count></span></div>
-    <button type="button" data-hero-next aria-label="Следующий герой">Вперёд →</button>
+    <button type="button" class="bm-back" data-hero-next aria-label="Следующий герой"><span>Вперёд</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
   </nav>
   <div class="intro">
     <div class="art"><img loading="lazy" class="photo" src="img/photo_qop.webp" alt="Квопа"></div>
@@ -1952,9 +1952,9 @@ html.serious .sheet-back{border-color:#777}
 
 <section id="brew" class="hero-panel" aria-label="Brewmaster" aria-hidden="true">
   <nav class="hero-switch" aria-label="Переключение героев">
-    <button type="button" data-hero-prev aria-label="Предыдущий герой">← Назад</button>
+    <button type="button" class="bm-back" data-hero-prev aria-label="Предыдущий герой"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>Назад</span></button>
     <div class="switch-name"><span data-hero-name>БРЮМАСТЕР</span><span class="switch-count" data-hero-count></span></div>
-    <button type="button" data-hero-next aria-label="Следующий герой">Вперёд →</button>
+    <button type="button" class="bm-back" data-hero-next aria-label="Следующий герой"><span>Вперёд</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
   </nav>
   <div class="intro">
     <div class="art"><img loading="lazy" class="photo" src="img/photo_brew.webp" alt="Брюмастер"></div>
@@ -2053,9 +2053,9 @@ html.serious .sheet-back{border-color:#777}
 
 <section id="pango" class="hero-panel" aria-label="Pangolier" aria-hidden="true">
   <nav class="hero-switch" aria-label="Переключение героев">
-    <button type="button" data-hero-prev aria-label="Предыдущий герой">← Назад</button>
+    <button type="button" class="bm-back" data-hero-prev aria-label="Предыдущий герой"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>Назад</span></button>
     <div class="switch-name"><span data-hero-name>ПАНГОЛЬЕР</span><span class="switch-count" data-hero-count></span></div>
-    <button type="button" data-hero-next aria-label="Следующий герой">Вперёд →</button>
+    <button type="button" class="bm-back" data-hero-next aria-label="Следующий герой"><span>Вперёд</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
   </nav>
   <div class="intro">
     <div class="art"><img loading="lazy" class="photo" src="img/photo_pango.webp" alt="Пангольер"></div>
@@ -2188,9 +2188,9 @@ html.serious .sheet-back{border-color:#777}
 
 <section id="bat" class="hero-panel" aria-label="Batrider" aria-hidden="true">
   <nav class="hero-switch" aria-label="Переключение героев">
-    <button type="button" data-hero-prev aria-label="Предыдущий герой">← Назад</button>
+    <button type="button" class="bm-back" data-hero-prev aria-label="Предыдущий герой"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>Назад</span></button>
     <div class="switch-name"><span data-hero-name>БАТРАЙДЕР</span><span class="switch-count" data-hero-count></span></div>
-    <button type="button" data-hero-next aria-label="Следующий герой">Вперёд →</button>
+    <button type="button" class="bm-back" data-hero-next aria-label="Следующий герой"><span>Вперёд</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
   </nav>
   <div class="intro">
     <div class="art"><img loading="lazy" class="photo" src="img/photo_bat.webp" alt="Батрайдер"></div>
@@ -2303,9 +2303,9 @@ html.serious .sheet-back{border-color:#777}
 
 <section id="bex" class="hero-panel" aria-label="Бекс и Богг" aria-hidden="true">
   <nav class="hero-switch" aria-label="Переключение героев">
-    <button type="button" data-hero-prev aria-label="Предыдущий герой">← Назад</button>
+    <button type="button" class="bm-back" data-hero-prev aria-label="Предыдущий герой"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>Назад</span></button>
     <div class="switch-name"><span data-hero-name>БЕКС И БОГГ</span><span class="switch-count" data-hero-count></span></div>
-    <button type="button" data-hero-next aria-label="Следующий герой">Вперёд →</button>
+    <button type="button" class="bm-back" data-hero-next aria-label="Следующий герой"><span>Вперёд</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
   </nav>
 
   <div class="intro">
@@ -3026,7 +3026,7 @@ html.serious .sheet-back{border-color:#777}
   var gtaBtn=document.getElementById('gtaBtn');
   gtaBtn.addEventListener('click',function(){
     gtaBtn.disabled=true;
-    import('./js/gta.js?v=4eb5e98bm2').then(function(m){return m.open({loot:loot,saveLoot:saveLoot})})
+    import('./js/gta.js?v=4eb5e98bm3').then(function(m){return m.open({loot:loot,saveLoot:saveLoot})})
       .catch(function(e){console.error(e);toast('GTA VI опять перенесли: видюха не тянет')})
       .then(function(){gtaBtn.disabled=false});
   });
@@ -3120,10 +3120,10 @@ html.serious .sheet-back{border-color:#777}
 <script src="js/vote.js?v=9" defer></script>
 <script src="js/music.js?v=8" defer></script>
 <script src="js/music-library.js?v=4" defer></script>
-<script src="js/food.js?v=6" defer></script>
+<script src="js/food.js?v=bm4-6" defer></script>
 <script src="js/web.js?v=3" defer></script>
 <script src="js/warp.js?v=2" defer></script>
-<script src="js/motion-preferences.js?v=2" defer></script>
-<script src="js/sections.js?v=5" defer></script>
+<script src="js/motion-preferences.js?v=3" defer></script>
+<script src="js/sections.js?v=6" defer></script>
 </body>
 </html>

@@ -39,6 +39,11 @@
   }
   window.BroodMotion = { enter: enter, stop: stop, enabled: enabled };
   sync();
+  ['pageswap', 'pagereveal'].forEach(function (event) {
+    addEventListener(event, function (e) {
+      if (!enabled() && e.viewTransition) e.viewTransition.skipTransition();
+    });
+  });
   addEventListener('pageshow', sync);
   addEventListener('bm:fx-change', clearMuted);
   addEventListener('storage', function (e) {

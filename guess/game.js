@@ -486,7 +486,7 @@ window.addEventListener('hashchange',()=>{
   if(!refreshDay(Date.now(),true))return;
   const current=tabs.indexOf(resultsOpen?'results':mode);
   if(previous!==current){
-    window.BroodMotion?.enter(resultsOpen?resultsView:playView,{x:(current>previous?1:-1)*8,y:0,duration:185});
+    window.BroodMotion?.enter(resultsOpen?resultsView:playView,{x:0,y:4,opacity:.83,duration:150});
   }
 });
 function guess(hero) {

@@ -19,15 +19,15 @@
   <meta property="og:image:alt" content="Угадай героя от Азалины. Четыре загадки по Dota 2.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../avatar.webp">
-  <script src="../js/motion-preferences.js?v=2"></script>
+  <script src="../js/motion-preferences.js?v=3"></script>
   <link rel="stylesheet" href="./game.css?v=6">
-  <link rel="stylesheet" href="../css/motion.css?v=3">
-  <script type="module" src="./game.js?v=11"></script>
+  <link rel="stylesheet" href="../css/motion.css?v=4">
+  <script type="module" src="./game.js?v=12"></script>
 </head>
 <body>
   <main>
     <nav class="sitebar" aria-label="Навигация по сайту">
-      <a class="back" href="../"><span aria-hidden="true">←</span> На главную</a>
+      <a class="back bm-back" href="../"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>На главную</span></a>
       <span class="brand">Broodmother</span>
     </nav>
     <header>
@@ -98,7 +98,7 @@
       <header class="share-heading">
         <h2 id="share-title">Поделиться результатом</h2>
         <form method="dialog">
-          <button type="submit" class="share-close" aria-label="Закрыть" autofocus>×</button>
+          <button type="submit" class="share-close bm-dismiss" aria-label="Закрыть" autofocus>×</button>
         </form>
       </header>
       <p id="share-hint">Выбери площадку: текст скопируется, а дальше вставь его в нужный чат.</p>
@@ -111,7 +111,7 @@
       <textarea id="share-copy" rows="5" readonly spellcheck="false"></textarea>
       <img class="share-preview" src="./azalina-share.jpg" alt="Превью ссылки: Угадай героя от Азалины" width="1200" height="630" loading="lazy" decoding="async">
       <div class="share-footer">
-        <button type="button" id="share-copy-button">Скопировать текст</button>
+        <button class="bm-action" type="button" id="share-copy-button">Скопировать текст</button>
         <span id="share-note" role="status"></span>
       </div>
     </div>

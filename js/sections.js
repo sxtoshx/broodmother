@@ -12,14 +12,16 @@
     return { button: button, id: id, hash: '#' + id.replace(/View$/, ''), panel: document.getElementById(id) };
   });
   function web() { return root.classList.contains('web'); }
-  var portal = null, backPending = 0;
+  var portal = null, mist = null, backPending = 0;
+  var silk = "cubic-bezier(.22,.64,.32,1)";
   var ns = 'http://www.w3.org/2000/svg';
   var home = [].slice.call(document.querySelectorAll('.hero,#menu,footer'));
   var backdrop = document.getElementById('bgBeast');
   function effects() {
     return !root.matches('.fx-muted,.serious') && typeof bar.animate === 'function';
   }
-  function stopPortal(finish) {
+  function stopPortal(finish, keepMist) {
+    if (!keepMist && mist) { mist.remove(); mist = null; }
     if (!portal) return;
     var run = portal;
     portal = null;
@@ -60,10 +62,12 @@
     }
     return 'polygon(' + points.join(',') + ')';
   }
-  function drawPortal(g, closing) {
+  function drawPortal(g, closing, duration, startScale) {
     var svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('class', 'bm-portal-web' + (closing ? ' bm-portal-close' : ''));
     svg.setAttribute('aria-hidden', 'true');
+    svg.style.setProperty('--bm-portal-ms', duration + 'ms');
+    svg.style.setProperty('--bm-start-scale', startScale || 1);
     svg.setAttribute('viewBox', '0 0 ' + g.w + ' ' + g.h);
     var group = document.createElementNS(ns, 'g');
     group.style.transformOrigin = g.x + 'px ' + g.y + 'px';
@@ -84,6 +88,8 @@
       group.appendChild(el);
     }
     shape('path', { d: rays });
+    shape('path', { d: 'M' + point(g, 0, g.radius * .16) + ' Q' +
+      point(g, .45, g.radius * .125) + ' ' + point(g, Math.PI / 4, g.radius * .16), class: 'bm-silk-edge' });
     shape('path', { d: rings, class: 'bm-silk-rings' });
     shape('circle', { cx: g.x, cy: g.y, r: 26, class: 'bm-silk-halo' });
     shape('circle', { cx: g.x, cy: g.y, r: 7, class: 'bm-silk-anchor' });
@@ -91,40 +97,54 @@
     document.body.appendChild(svg);
     return svg;
   }
-  function startPortal(section, g, closing, done, fromClip) {
-    var panel = section.panel, fixed = web(), duration = closing ? 240 : 320;
+  function openMist(g) {
+    var haze = mist = document.createElement('i');
+    haze.className = 'bm-portal-mist';
+    haze.setAttribute('aria-hidden', 'true');
+    haze.style.setProperty('--bm-mist-x', g.x + 'px');
+    haze.style.setProperty('--bm-mist-y', g.y + 'px');
+    document.body.appendChild(haze);
+    var remove = function () { haze.remove(); if (mist === haze) mist = null; };
+    haze.addEventListener('animationend', remove, { once: true });
+    setTimeout(remove, 550);
+  }
+  function startPortal(section, g, closing, done, from) {
+    var panel = section.panel, fixed = web();
+    var duration = fixed ? (closing ? 245 : 365) : (closing ? 165 : 235);
     var run = portal = {
       panel: panel, wasInert: panel.inert, inert: [], done: done,
-      animations: [], svg: drawPortal(g, closing)
+      animations: [], svg: drawPortal(g, closing, duration, from && from.scale)
     };
     if (fixed) {
-      // Не прячем главную раньше выреза, но и не оставляем её кнопки доступными.
+      // Главная видна сквозь паутину, но не должна принимать фокус.
       home.forEach(function (node) { run.inert.push([node, node.inert]); node.inert = true; });
       root.classList.add('bm-portal-stage');
       if (backdrop) panel.style.setProperty('--bm-section-bg', getComputedStyle(backdrop).backgroundImage);
       panel.classList.add('bm-portal-panel');
-      var small = ragged(g, 7), big = ragged(g, g.radius);
+      var small = ragged(g, 14), big = ragged(g, g.radius);
       var frames = closing
-        ? [{ clipPath: fromClip || big }, { clipPath: small }]
-        : [{ clipPath: small }, { clipPath: ragged(g, g.radius * .10), offset: .13 }, { clipPath: big }];
+        ? [{ clipPath: from && from.clip !== 'none' ? from.clip : big }, { clipPath: small }]
+        : [{ clipPath: small, opacity: .8 }, { clipPath: big, opacity: 1 }];
       run.animations.push(panel.animate(frames, {
-        duration: duration, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'both'
+        duration: duration, easing: silk, fill: 'both'
       }));
     } else {
       var resting = { opacity: 1, transform: 'translateY(0)' };
       var lifted = { opacity: .52, transform: 'translateY(7px)' };
-      run.animations.push(panel.animate(closing ? [resting, lifted] : [lifted, resting], {
-        duration: closing ? 150 : 190, easing: 'cubic-bezier(.23,1,.32,1)', fill: 'both'
+      run.animations.push(panel.animate(closing ? [from ? {opacity: from.opacity, transform: from.transform} : resting, lifted] : [lifted, resting], {
+        duration: duration, easing: silk, fill: 'both'
       }));
     }
-    if (closing) panel.inert = true;
     run.animations.push(bar.animate(closing
-      ? [{ opacity: 1 }, { opacity: .96, offset: .2 }, { opacity: .45 }]
-      : [{ opacity: .72 }, { opacity: 1 }], {
-      duration: closing ? 165 : 175, delay: closing ? 0 : 35, fill: 'both',
-      easing: 'cubic-bezier(.23,1,.32,1)'
+      ? [{ opacity: from ? from.bar : 1 }, { opacity: .12 }]
+      : [{ opacity: .35 }, { opacity: 1 }], {
+      duration: duration, fill: 'both', easing: silk
     }));
-    run.timer = setTimeout(function () { if (portal === run) stopPortal(true); }, duration);
+    if (!closing) openMist(g);
+    if (closing) panel.inert = true;
+    function finish() { if (portal === run) stopPortal(true, true); }
+    run.animations[0].addEventListener('finish', finish, { once: true });
+    run.timer = setTimeout(finish, duration + 80);
   }
   addEventListener('bm:fx-change', function () { if (!effects()) stopPortal(true); });
   addEventListener('resize', function () { stopPortal(true); });
@@ -172,17 +192,23 @@
       if (portal && portal.done) stopPortal(false);
       return false;
     }
-    var fromClip = !next && portal && web() ? getComputedStyle(portal.panel).clipPath : '';
+    var from = null;
+    if (!next && portal) {
+      var live = getComputedStyle(portal.panel);
+      from = {clip: live.clipPath, opacity: live.opacity, transform: live.transform,
+        bar: getComputedStyle(bar).opacity, scale: getComputedStyle(portal.svg.firstElementChild).scale};
+    }
     stopPortal(false);
     if (!next && active && effects()) {
       var previous = active;
-      startPortal(previous, geometry(previous), true, function () { applySection(null); },
-        fromClip && fromClip !== 'none' ? fromClip : null);
+      var prior = previous.origin;
+      var origin = prior && prior.w === innerWidth && prior.h === innerHeight ? prior : geometry(previous);
+      startPortal(previous, origin, true, function () { applySection(null); }, from);
       return true;
     }
     var origin = next && openFromNode && effects() ? geometry(next) : null;
     applySection(next);
-    if (origin) startPortal(next, origin, false);
+    if (origin) { next.origin = origin; startPortal(next, origin, false); }
     return !!origin;
   }
   function sync() {

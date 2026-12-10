@@ -699,8 +699,7 @@ function switchTab(tab) {
   }
   render();
   if (oldTab !== tab) {
-    const direction = TABS.findIndex(([id]) => id === tab) > TABS.findIndex(([id]) => id === oldTab) ? 1 : -1;
-    window.BroodMotion?.enter($('#view'), {x: direction * 7, y: 0, duration: 165});
+    window.BroodMotion?.enter($('#view'), {y: 4, opacity: .83, duration: 150});
   }
   window.scrollTo(0, 0);
   if (tab === 'fight' || tab === 'top') refresh();
