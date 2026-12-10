@@ -248,7 +248,7 @@
   });
   addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' || !active || document.body.classList.contains('gta') ||
-        document.querySelector('.lightbox:not([hidden]),.login-wrap:not([hidden])')) return;
+        document.querySelector('.lightbox:not([hidden]),.login-wrap:not([hidden]),dialog[open]')) return;
     close();
   }, true);
   document.addEventListener('click', function (e) {
