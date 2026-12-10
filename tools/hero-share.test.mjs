@@ -27,3 +27,18 @@ test('opening the chooser again cannot immediately reuse the same variant', () =
     assert.equal(eligible.has(previous),false);
   }
 });
+
+test('Telegram and Discord use app links, while VK keeps its web link', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const html = await readFile(new URL('../guess/index.html', import.meta.url), 'utf8');
+  const targets = new Map(
+    Array.from(html.matchAll(/<a\b[^>]*\bdata-share-platform="([^"]+)"[^>]*>/g), ([anchor, name]) =>
+      [name, { href: anchor.match(/\bhref="([^"]+)"/)?.[1], target: anchor.match(/\btarget="([^"]+)"/)?.[1] }]
+    )
+  );
+  assert.deepEqual([...targets], [
+    ['Telegram', { href: 'tg://', target: undefined }],
+    ['Discord', { href: 'discord://-/channels/@me', target: undefined }],
+    ['ВК', { href: 'https://vk.com/im', target: '_blank' }]
+  ]);
+});
