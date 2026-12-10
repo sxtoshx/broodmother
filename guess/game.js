@@ -12,7 +12,7 @@ const board = $('board');
 const winner = $('winner');
 
 const attributes = ['Сила','Ловкость','Интеллект','Универсал'];
-const positionNames = ['','Керри','Мид','Оффлейн','Мягкая поддержка','Полная поддержка'];
+const positionNames = ['','Керри','Мид','Оффлейн','Частичная поддержка','Полная поддержка'];
 const attackNames = { 1:'Ближний', 2:'Дальний' };
 const complexityNames = ['','Низкая','Средняя','Высокая'];
 const headers = ['Герой','Пол','Раса','Позиции','Атрибут','Тип атаки','Сложность','Год дебюта'];
@@ -55,7 +55,6 @@ const stamp = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',timeZo
 const classicKey = 'bm-hero-guess-v1';
 const keyFor = name => name==='classic' ? classicKey : classicKey+':'+name;
 const statsKey = name=>classicKey+':wins:'+name;
-const shortNames = {classic:'Классика',quote:'Цитата',ability:'Способность',screen:'Загрузочный экран'};
 const modeLinks = Array.from(document.querySelectorAll('.modes a'));
 const challenge = $('challenge');
 const challengeContent = $('challenge-content');
@@ -93,8 +92,20 @@ function todayProgress(name) {
   } catch {}
   return null;
 }
-function load(name=mode) {
-  return restore(todayProgress(name)?.ids,roster,puzzles[name].id);
+function allModesWon() {
+  return Boolean(puzzles) && MODES.every(name => {
+    const id=puzzles[name].id;
+    const ids=name===mode ? guesses : restore(todayProgress(name)?.ids,roster,id);
+    return ids.at(-1)===id;
+  });
+}
+function renderDailyResult() {
+  const available=allModesWon();
+  $('daily-result').hidden=!available;
+  if(!available) {
+    $('share-note').textContent='';
+    $('share-copy').hidden=true;
+  }
 }
 function restoreMode() {
   const data=todayProgress(mode);
@@ -117,20 +128,21 @@ function renderStats(solved) {
     : 'В этом режиме пока нет побед.';
 }
 $('share-result').addEventListener('click',async()=>{
-  if(!won())return;
-  const symbols={hit:'🟩',near:'🟨',miss:'🟥',up:'⬆️',down:'⬇️'};
-  const grid=mode==='classic'?guesses.slice(-12).map(id=>classicCompare(byId.get(id),answer).map(v=>symbols[v]).join('')).join('\n')
-    : '🟥'.repeat(Math.min(guesses.length-1,12))+'🟩';
-  const date=new Date(activeDay*DAY).toISOString().slice(0,10);
-  const target=new URL(location.href);target.search=''; target.hash=mode;
-  const all=MODES.map(name=>[name,name===mode?guesses:load(name)]);
-  const allWon=all.every(([name,ids])=>ids.at(-1)===puzzles[name].id);
-  const text=allWon?'Угадай героя · '+date+'\n'+all.map(([name,ids])=>'✓ '+shortNames[name]+' · '+ids.length).join('\n')+'\n'+target.href:
-    'Угадай героя · '+shortNames[mode]+' · '+date+'\nПопыток: '+guesses.length+
-    (mode==='ability'&&inChallenge()?' · челлендж':'')+'\n'+grid+'\n'+target.href;
+  if(refreshDay() || !allModesWon())return;
+  const message='Сразился с Азалиной за янтарём. Героев вроде отгадал. Не помню.';
+  const url=document.querySelector('link[rel="canonical"]').href;
+  const text=message+'\n'+url;
+  if(typeof navigator.share==='function') {
+    try {
+      await navigator.share({text:message,url});
+      return;
+    } catch(error) {
+      if(error.name==='AbortError') return;
+    }
+  }
   try {
     await navigator.clipboard.writeText(text);
-    $('share-note').textContent='Результат скопирован без спойлеров.';
+    $('share-note').textContent='Результат скопирован.';
   } catch {
     const copy=$('share-copy'); copy.hidden=false; copy.value=text; copy.focus(); copy.select();
     $('share-note').textContent='Скопируй результат из поля.';
@@ -335,7 +347,7 @@ function render() {
   }
   board.hidden=!guesses.length;
   winner.hidden=!solved; form.hidden=solved;
-  renderStats(solved);
+  renderStats(solved); renderDailyResult();
   if(solved) $('win-text').textContent='Угадал: '+answer.name+'! Попыток: '+guesses.length+'.'+(mode==='ability'&&inChallenge()?' Челлендж.':'');
   setStatus(solved?'Возвращайся завтра за новым героем или выбери другой режим.':
     guesses.length?'Попыток: '+guesses.length+(classic?'. Смотри подсказки в таблице.':'.'):
@@ -423,8 +435,10 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
 window.addEventListener('storage',event=>{
   if(!roster)return;
   if(event.key===statsKey(mode)){renderStats(won());return;}
-  if(event.key!==keyFor(mode))return;
-  if(!refreshDay()){restoreMode(); closeOptions(); render();}
+  if(event.key!==null && !MODES.some(name=>event.key===keyFor(name)))return;
+  if(refreshDay())return;
+  if(event.key===null || event.key===keyFor(mode)){restoreMode(); closeOptions(); render();}
+  else renderDailyResult();
 });
 async function init() {
   try {

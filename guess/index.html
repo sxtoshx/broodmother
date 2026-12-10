@@ -6,9 +6,17 @@
   <meta name="theme-color" content="#081426">
   <meta name="description" content="Ежедневные загадки по Dota 2: угадай героя по таблице, реплике, способности или загрузочному экрану.">
   <title>Угадай героя · Broodmother</title>
+  <link rel="canonical" href="https://broodmother.ru/guess/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:url" content="https://broodmother.ru/guess/">
+  <meta property="og:title" content="Угадай героя · Broodmother">
+  <meta property="og:description" content="Четыре загадки Азалины по Dota 2 каждый день.">
+  <meta property="og:image" content="https://broodmother.ru/avatar.png">
+  <meta property="og:image:alt" content="Азалина">
   <link rel="icon" href="../avatar.webp">
   <link rel="stylesheet" href="./game.css?v=3">
-  <script type="module" src="./game.js?v=5"></script>
+  <script type="module" src="./game.js?v=6"></script>
 </head>
 <body>
   <main>
@@ -47,9 +55,12 @@
       <p id="game-status" role="status">Загружаю героев…</p>
       <div id="winner" class="winner" hidden>
         <span id="win-text"></span>
+      </div>
+      <section id="daily-result" class="winner" aria-label="Итог дня" hidden>
+        <p>Все четыре режима пройдены.</p>
         <div class="clue-actions"><button type="button" id="share-result">Поделиться</button><span id="share-note" role="status"></span></div>
         <textarea id="share-copy" aria-label="Результат без спойлеров" rows="4" readonly hidden></textarea>
-      </div>
+      </section>
       <details class="puzzle-stats"><summary>Статистика режима</summary><p id="puzzle-stats">Загружаю статистику…</p></details>
       <section id="classic-hints" class="classic-hints" aria-label="Подсказки классики"></section>
       <ul id="legend" class="legend" aria-label="Значения подсказок">
