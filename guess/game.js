@@ -1,4 +1,4 @@
-import { makeShareMessage } from './share.mjs?v=1';
+import { makeShareMessage, telegramShareHref } from './share.mjs?v=2';
 import { createModeClock, elapsedValue, formatElapsed } from './results.mjs?v=1';
 import { DAY, MODES, CLASSIC_HINTS, EXTRA_HINT_AT, dayAt, nextDayAt, dailyPuzzles, classicHint,
   matchRank, normalize, classicCompare, screenScale, restore, readMode, winStats, abilitySettings } from './core.mjs?v=5';
@@ -21,8 +21,9 @@ const shareNote = $('share-note');
 const shareHint = $('share-hint');
 const shareNative = $('share-native');
 const shareVk = $('share-vk');
+const shareTelegram = $('share-telegram');
 const appLinks = [...shareDialog.querySelectorAll('[data-share-platform]')];
-let shareVariant=-1, shareRun=0, nativeShareAvailable=false, nativeSharePending=false;
+let shareVariant=-1, shareRun=0, nativeShareAvailable=false, nativeSharePending=false, sharePhrase='';
 
 const attributes = ['Сила','Ловкость','Интеллект','Универсал'];
 const positionNames = ['','Керри','Мид','Оффлейн','Частичная поддержка','Полная поддержка'];
@@ -193,15 +194,18 @@ function resetShare() {
   shareRun++;
   if(shareDialog.open) shareDialog.close();
   shareCopy.value='';
+  sharePhrase='';
   shareNote.textContent='';
 }
 $('share-result').addEventListener('click',()=>{
   if(shareDialog.open || refreshDay() || !resultsOpen || !allModesWon())return;
   const url=document.querySelector('meta[property="og:url"]').content;
-  const {index,text}=makeShareMessage(url,shareVariant);
+  const {index,phrase,text}=makeShareMessage(url,shareVariant);
   shareVariant=index;
   shareRun++;
   shareCopy.value=text;
+  sharePhrase=phrase;
+  shareTelegram.href=telegramShareHref(url,phrase);
   nativeSharePending=false;
   setNativeShare(canShareText(text));
   shareNote.textContent='';
@@ -221,8 +225,8 @@ function setNativeShare(available) {
   nativeShareAvailable=available;
   shareNative.disabled=!available || nativeSharePending;
   shareHint.textContent=available
-    ? 'Для Telegram и Discord откроется меню устройства: выбери там приложение. ВК откроется в браузере.'
-    : 'Меню устройства недоступно. Telegram и Discord откроются с текстом в буфере, ВК — в браузере.';
+    ? 'Telegram сразу откроет выбор чата. Для Discord выбери приложение в меню устройства. ВК откроется в браузере.'
+    : 'Telegram откроет выбор чата. Discord откроется с готовым текстом в буфере, ВК — в браузере.';
 }
 async function openNativeShare() {
   if(!shareDialog.open || !shareCopy.value || !nativeShareAvailable || nativeSharePending)return;
@@ -236,7 +240,7 @@ async function openNativeShare() {
   } catch (error) {
     if(turn!==shareRun || !shareDialog.open || error?.name==='AbortError')return;
     setNativeShare(false);
-    shareNote.textContent='Не удалось открыть меню. Нажми Telegram или Discord ещё раз или скопируй текст.';
+    shareNote.textContent='Не удалось открыть меню. Нажми Discord ещё раз, чтобы открыть приложение и вставить текст.';
   } finally {
     if(turn===shareRun) {
       nativeSharePending=false;
@@ -248,7 +252,7 @@ shareNative.addEventListener('click',openNativeShare);
 async function copyShare(platform) {
   const turn=shareRun, full=shareCopy.value, isVk=platform==='ВК';
   if(!shareDialog.open || !full)return;
-  const text=isVk ? full.split('\n',1)[0] : full;
+  const text=isVk ? sharePhrase : full;
   try {
     await navigator.clipboard.writeText(text);
     if(turn!==shareRun || !shareDialog.open)return;
@@ -256,7 +260,9 @@ async function copyShare(platform) {
       :platform?'Скопировано. Вставь в чат в '+platform+'.':'Текст и ссылка скопированы.';
   } catch {
     if(turn!==shareRun || !shareDialog.open)return;
-    shareCopy.focus(); shareCopy.setSelectionRange(0,text.length);
+    shareCopy.focus();
+    const start=isVk ? full.indexOf('\n')+1 : 0;
+    shareCopy.setSelectionRange(start,start+text.length);
     shareNote.textContent='Не удалось скопировать автоматически. Скопируй выделенный текст.';
   }
 }

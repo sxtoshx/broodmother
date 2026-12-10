@@ -1,15 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeShareMessage } from '../guess/share.mjs';
+import { makeShareMessage, telegramShareHref } from '../guess/share.mjs';
 
 const url = 'https://broodmother.ru/guess/?card=azalina';
 
-test('daily share has eight spoiler-free variants and the URL is on its own line', () => {
+test('daily share has eight spoiler-free variants and the URL is first', () => {
   const variants = new Set();
   for (let i=0; i<8; i++) {
-    const {index,text}=makeShareMessage(url,-1,()=> (i+.5)/8);
+    const {index,phrase,text}=makeShareMessage(url,-1,()=> (i+.5)/8);
     assert.equal(index,i);
-    const [line,link,...extra]=text.split('\n');
+    const [link,line,...extra]=text.split('\n');
+    assert.equal(phrase,line);
     assert.ok(line.length>20);
     assert.match(line,/Азалин/);
     assert.equal(link,url);
@@ -28,7 +29,7 @@ test('opening the chooser again cannot immediately reuse the same variant', () =
   }
 });
 
-test('manual fallback opens apps, and VK goes to the web sharing form', async () => {
+test('Telegram uses a chat picker, Discord has an app fallback, and VK stays on the web', async () => {
   const { readFile } = await import('node:fs/promises');
   const html = await readFile(new URL('../guess/index.html', import.meta.url), 'utf8');
   const targets = new Map(
@@ -37,9 +38,11 @@ test('manual fallback opens apps, and VK goes to the web sharing form', async ()
     )
   );
   assert.deepEqual([...targets], [
-    ['Telegram', { href: 'tg://', target: undefined }],
     ['Discord', { href: 'discord://-/channels/@me', target: undefined }]
   ]);
+  const telegram=html.match(/<a id="share-telegram" href="([^"]+)"/)?.[1];
+  assert.equal(new URL(telegram).hostname,'msg_url');
+  assert.equal(new URL(telegram).searchParams.get('url'),url);
   const vk=html.match(/<a id="share-vk" href="([^"]+)"/)?.[1];
   assert.equal(new URL(vk).origin + new URL(vk).pathname,'https://vk.com/share.php');
   assert.equal(new URL(vk).searchParams.get('url'),url);
@@ -47,4 +50,17 @@ test('manual fallback opens apps, and VK goes to the web sharing form', async ()
   const links=html.slice(html.indexOf('class="share-platforms"'), html.indexOf('<label class="sr" for="share-copy"'));
   const order=[...links.matchAll(/>(Telegram|Discord|ВК|Меню отправки)</g)].map(([,label])=>label);
   assert.deepEqual(order,['Telegram','Discord','ВК','Меню отправки']);
+});
+
+
+test('Telegram gets a separate first URL and phrase with spaces preserved', () => {
+  const phrase = 'Азалина & Дота: 4 героя? Да.';
+  const link = telegramShareHref(url,phrase);
+  const parsed = new URL(link);
+  assert.equal(parsed.protocol,'tg:');
+  assert.equal(parsed.hostname,'msg_url');
+  assert.equal(parsed.searchParams.get('url'),url);
+  assert.equal(parsed.searchParams.get('text'),phrase);
+  assert.match(link,/%20/);
+  assert.ok(!link.includes('+'));
 });

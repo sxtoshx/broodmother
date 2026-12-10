@@ -13,5 +13,11 @@ export function makeShareMessage(url, previous = -1, random = Math.random) {
   const hasPrevious = Number.isInteger(previous) && previous >= 0 && previous < lines.length;
   let index = Math.floor(random() * (lines.length - Number(hasPrevious)));
   if (hasPrevious && index >= previous) index++;
-  return { index, text: lines[index] + '\n' + url };
+  const phrase = lines[index];
+  return { index, phrase, text: url + '\n' + phrase };
+}
+
+// Telegram's native share URL opens the chat picker and puts the URL first.
+export function telegramShareHref(url, phrase) {
+  return 'tg://msg_url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(phrase);
 }
