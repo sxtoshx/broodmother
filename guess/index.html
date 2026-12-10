@@ -9,16 +9,20 @@
   <link rel="canonical" href="https://broodmother.ru/guess/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ru_RU">
-  <meta property="og:url" content="https://broodmother.ru/guess/">
-  <meta property="og:title" content="Угадай героя · Broodmother">
+  <meta property="og:url" content="https://broodmother.ru/guess/?card=azalina">
+  <meta property="og:title" content="Угадай героя от Азалины">
   <meta property="og:description" content="Четыре загадки Азалины по Dota 2 каждый день.">
-  <meta property="og:image" content="https://broodmother.ru/avatar.png">
-  <meta property="og:image:alt" content="Азалина">
+  <meta property="og:image" content="https://broodmother.ru/guess/azalina-share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Угадай героя от Азалины. Четыре загадки по Dota 2.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../avatar.webp">
   <script src="../js/motion-preferences.js?v=2"></script>
-  <link rel="stylesheet" href="./game.css?v=3">
+  <link rel="stylesheet" href="./game.css?v=4">
   <link rel="stylesheet" href="../css/motion.css?v=3">
-  <script type="module" src="./game.js?v=9"></script>
+  <script type="module" src="./game.js?v=10"></script>
 </head>
 <body>
   <main>
@@ -60,8 +64,7 @@
       </div>
       <section id="daily-result" class="winner" aria-label="Итог дня" hidden>
         <p>Все четыре режима пройдены.</p>
-        <div class="clue-actions"><button type="button" id="share-result">Поделиться</button><span id="share-note" role="status"></span></div>
-        <textarea id="share-copy" aria-label="Результат без спойлеров" rows="4" readonly hidden></textarea>
+        <div class="clue-actions"><button type="button" id="share-result" aria-haspopup="dialog" aria-controls="share-dialog">Поделиться</button></div>
       </section>
       <details class="puzzle-stats"><summary>Статистика режима</summary><p id="puzzle-stats">Загружаю статистику…</p></details>
       <section id="classic-hints" class="classic-hints" aria-label="Подсказки классики"></section>
@@ -81,6 +84,29 @@
     </section>
     <footer>Фан-игра Broodmother · Механика вдохновлена <a href="https://dotadle.net/">Dotadle</a> · Данные героев: <a href="https://www.dota2.com/heroes">Valve</a> · Звук и иллюстрации: <a href="https://huggingface.co/datasets/Sqls1/dota2-data">архив ассетов Dota 2</a> · Даты выхода в Dota 2: <a href="https://liquipedia.net/dota2/Heroes_by_release">Liquipedia</a></footer>
   </main>
+  <dialog id="share-dialog" class="share-dialog" aria-labelledby="share-title" aria-describedby="share-hint">
+    <div class="share-inner">
+      <header class="share-heading">
+        <h2 id="share-title">Поделиться результатом</h2>
+        <form method="dialog">
+          <button type="submit" class="share-close" aria-label="Закрыть" autofocus>×</button>
+        </form>
+      </header>
+      <p id="share-hint">Выбери площадку: текст скопируется, а дальше вставь его в нужный чат.</p>
+      <div class="share-platforms" role="group" aria-label="Куда поделиться">
+        <a href="https://web.telegram.org/" target="_blank" rel="noopener noreferrer" data-share-platform="Telegram">Telegram</a>
+        <a href="https://discord.com/channels/@me" target="_blank" rel="noopener noreferrer" data-share-platform="Discord">Discord</a>
+        <a href="https://vk.com/im" target="_blank" rel="noopener noreferrer" data-share-platform="ВК">ВК</a>
+      </div>
+      <label class="sr" for="share-copy">Готовое сообщение без спойлеров</label>
+      <textarea id="share-copy" rows="5" readonly spellcheck="false"></textarea>
+      <img class="share-preview" src="./azalina-share.jpg" alt="Превью ссылки: Угадай героя от Азалины" width="1200" height="630" loading="lazy" decoding="async">
+      <div class="share-footer">
+        <button type="button" id="share-copy-button">Скопировать текст</button>
+        <span id="share-note" role="status"></span>
+      </div>
+    </div>
+  </dialog>
 </body>
 </html>
 

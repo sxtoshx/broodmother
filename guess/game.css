@@ -108,3 +108,61 @@ footer { color: var(--muted); font-size: .84rem; margin-top: 20px }
 .puzzle-stats summary { min-height: 36px; display: list-item; padding: 7px 0; cursor: pointer; color: var(--gold) }
 .puzzle-stats p { margin: 0 0 6px }
 #share-copy { width: 100%; margin-top: 8px; padding: 8px; background: var(--glass); color: var(--bone); border: 1px solid var(--line); border-radius: 6px }
+
+/* Результат можно прочитать и скопировать, даже если доступ к буферу закрыт. */
+.share-dialog {
+  box-sizing: border-box;
+  width: min(460px, calc(100vw - 28px));
+  max-width: none;
+  max-height: calc(100dvh - 28px);
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--bone);
+  background: #101e33;
+  border: 1px solid #6d9bb5;
+  border-radius: 17px;
+  box-shadow: 0 18px 54px #050b18cc;
+}
+.share-dialog::backdrop { background: #040917c2 }
+.share-inner { display: grid; gap: 12px; padding: clamp(14px, 4vw, 22px) }
+.share-heading {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 8px; padding: 0; margin: 0; background: none; border: 0;
+  overflow: visible;
+}
+.share-heading h2 {
+  margin: 5px 0 0;
+  color: var(--glow);
+  font: 700 clamp(1.33rem, 5vw, 1.65rem)/1.15 Georgia, serif;
+}
+.share-dialog .share-close {
+  width: 44px; height: 44px; padding: 0; color: var(--glow);
+  font-size: 1.45rem; line-height: 1; background: #142a42; border-color: #53738b;
+}
+#share-hint { margin: 0; color: var(--muted); line-height: 1.45; font-size: .88rem }
+.share-platforms { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px }
+.share-platforms a {
+  display: grid; place-items: center; min-height: 44px; padding: 6px 3px;
+  color: var(--glow); font-weight: 700; font-size: .92rem;
+  text-decoration: none; border: 1px solid #6487a1; border-radius: 8px;
+  background: #193550;
+}
+@media (hover: hover) and (pointer: fine) {
+  .share-platforms a:hover { background: #264a69; border-color: var(--glow) }
+}
+.share-platforms a:active { background: #2a4967 }
+#share-copy {
+  box-sizing: border-box; display: block; min-width: 0; width: 100%; resize: vertical;
+  min-height: 90px; padding: 9px 10px;
+  border: 1px solid #6487a1; border-radius: 8px;
+  background: #0c182a; color: var(--bone); font: inherit; font-size: 1rem;
+}
+#share-copy:focus-visible { outline: 2px solid var(--glow); outline-offset: 3px }
+.share-preview {
+  display: block; width: 100%; height: auto; aspect-ratio: 1200 / 630;
+  border: 1px solid var(--line); border-radius: 9px;
+}
+.share-footer { display: grid; gap: 4px; justify-items: start; align-items: center }
+.share-footer button { min-height: 44px }
+#share-note { min-height: 1.2em; color: var(--muted); font-size: .83rem }

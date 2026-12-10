@@ -1,3 +1,4 @@
+import { makeShareMessage } from './share.mjs?v=1';
 import { DAY, MODES, CLASSIC_HINTS, EXTRA_HINT_AT, dayAt, nextDayAt, dailyPuzzles, classicHint,
   matchRank, normalize, classicCompare, screenScale, restore, readMode, winStats, abilitySettings } from './core.mjs?v=5';
 
@@ -10,6 +11,10 @@ const status = $('game-status');
 const rows = $('guess-rows');
 const board = $('board');
 const winner = $('winner');
+const shareDialog = $('share-dialog');
+const shareCopy = $('share-copy');
+const shareNote = $('share-note');
+let shareVariant=-1, shareRun=0;
 
 const attributes = ['Сила','Ловкость','Интеллект','Универсал'];
 const positionNames = ['','Керри','Мид','Оффлейн','Частичная поддержка','Полная поддержка'];
@@ -102,10 +107,7 @@ function allModesWon() {
 function renderDailyResult() {
   const available=allModesWon();
   $('daily-result').hidden=!available;
-  if(!available) {
-    $('share-note').textContent='';
-    $('share-copy').hidden=true;
-  }
+  if(!available) resetShare();
 }
 function restoreMode() {
   const data=todayProgress(mode);
@@ -127,26 +129,42 @@ function renderStats(solved) {
     ? 'Побед: '+stats.played+' · Серия: '+stats.current+' · Рекорд: '+stats.best+' · Среднее число попыток: '+stats.average.toFixed(1).replace('.',',')+' · С первого раза: '+stats.oneShots+' ('+Math.round(stats.oneShots/stats.played*100)+'%)'
     : 'В этом режиме пока нет побед.';
 }
-$('share-result').addEventListener('click',async()=>{
-  if(refreshDay() || !allModesWon())return;
-  const message='Сразился с Азалиной за янтарём. Героев вроде отгадал. Не помню.';
-  const url=document.querySelector('link[rel="canonical"]').href;
-  const text=message+'\n'+url;
-  if(typeof navigator.share==='function') {
-    try {
-      await navigator.share({text:message,url});
-      return;
-    } catch(error) {
-      if(error.name==='AbortError') return;
-    }
-  }
+function resetShare() {
+  shareRun++;
+  if(shareDialog.open) shareDialog.close();
+  shareCopy.value='';
+  shareNote.textContent='';
+}
+$('share-result').addEventListener('click',()=>{
+  if(shareDialog.open || refreshDay() || !allModesWon())return;
+  const url=document.querySelector('meta[property="og:url"]').content;
+  const {index,text}=makeShareMessage(url,shareVariant);
+  shareVariant=index;
+  shareRun++;
+  shareCopy.value=text;
+  shareNote.textContent='';
+  shareDialog.showModal();
+  window.BroodMotion?.enter(shareDialog,{y:8,scale:.985,duration:190});
+});
+shareDialog.addEventListener('click',event=>{
+  if(event.target===shareDialog)shareDialog.close();
+});
+async function copyShare(platform) {
+  const turn=shareRun, text=shareCopy.value;
+  if(!shareDialog.open || !text)return;
   try {
     await navigator.clipboard.writeText(text);
-    $('share-note').textContent='Результат скопирован.';
+    if(turn!==shareRun || !shareDialog.open)return;
+    shareNote.textContent=platform?'Скопировано. Вставь в чат в '+platform+'.':'Текст и ссылка скопированы.';
   } catch {
-    const copy=$('share-copy'); copy.hidden=false; copy.value=text; copy.focus(); copy.select();
-    $('share-note').textContent='Скопируй результат из поля.';
+    if(turn!==shareRun || !shareDialog.open)return;
+    shareCopy.focus(); shareCopy.select();
+    shareNote.textContent='Не удалось скопировать автоматически. Скопируй выделенный текст.';
   }
+}
+$('share-copy-button').addEventListener('click',()=>copyShare());
+shareDialog.querySelectorAll('[data-share-platform]').forEach(link=>{
+  link.addEventListener('click',()=>copyShare(link.dataset.sharePlatform));
 });
 function portrait(hero) {
   const img = document.createElement('img');
@@ -390,7 +408,7 @@ function refreshDay(now=Date.now(), force=false) {
     }
     answer=byId.get(puzzles[mode].id); restoreMode();
     $('puzzle-date').textContent=stamp.format(day*DAY);
-    input.value=''; $('share-note').textContent=''; $('share-copy').hidden=true; closeOptions(); render();
+    input.value=''; closeOptions(); render();
     return true;
   }
   return false;
