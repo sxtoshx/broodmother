@@ -88,6 +88,9 @@ export const sniffImage = (dataUrl) => {
 
 const clamp = (value, max) => Math.round(Math.min(max, Math.max(0, Number(value) || 0)));
 const MAX_GRAMS = 3000;
+const MAX_GROWTH = 3;
+const MAX_KCAL = 20000;
+const MAX_MACRO = 2000;
 
 export const scale = (base, parts) => {
   if (!Array.isArray(parts) || !parts.length || parts.length > base.items.length) return null;
@@ -96,14 +99,18 @@ export const scale = (base, parts) => {
     const index = part?.base;
     if (!Number.isInteger(index) || index < 0 || index >= base.items.length || items.some((item) => item.base === index)) return null;
     const from = base.items[index];
-    const grams = Math.max(1, clamp(part.grams, MAX_GRAMS));
+    const grams = Math.max(1, Math.min(from.grams ? from.grams * MAX_GROWTH : MAX_GRAMS, clamp(part.grams, MAX_GRAMS)));
     items.push({ name: from.name, grams, kcal: from.grams > 0 ? Math.round(from.kcal * grams / from.grams) : from.kcal, base: index });
   }
   items.sort((a, b) => a.base - b.base);
   const total = (list) => list.reduce((sum, item) => sum + item.kcal, 0);
   const ratio = total(base.items) ? total(items) / total(base.items) : 1;
-  const scaled = (n) => Math.round(n * ratio);
-  return { items, kcal_min: scaled(base.kcal_min), kcal_max: scaled(base.kcal_max), protein: scaled(base.protein), fat: scaled(base.fat), carbs: scaled(base.carbs) };
+  const scaled = (n, max) => Math.min(max, Math.round(n * ratio));
+  return {
+    items,
+    kcal_min: scaled(base.kcal_min, MAX_KCAL), kcal_max: scaled(base.kcal_max, MAX_KCAL),
+    protein: scaled(base.protein, MAX_MACRO), fat: scaled(base.fat, MAX_MACRO), carbs: scaled(base.carbs, MAX_MACRO),
+  };
 };
 
 export const tidy = (raw) => {
@@ -112,14 +119,14 @@ export const tidy = (raw) => {
     grams: clamp(item?.grams, MAX_GRAMS),
     kcal: clamp(item?.kcal, 6000),
   }));
-  const low = clamp(raw?.kcal_min, 20000), high = clamp(raw?.kcal_max, 20000);
+  const low = clamp(raw?.kcal_min, MAX_KCAL), high = clamp(raw?.kcal_max, MAX_KCAL);
   return {
     items,
     kcal_min: Math.min(low, high),
     kcal_max: Math.max(low, high),
-    protein: clamp(raw?.protein, 2000),
-    fat: clamp(raw?.fat, 2000),
-    carbs: clamp(raw?.carbs, 2000),
+    protein: clamp(raw?.protein, MAX_MACRO),
+    fat: clamp(raw?.fat, MAX_MACRO),
+    carbs: clamp(raw?.carbs, MAX_MACRO),
     confidence: ['низкая', 'средняя', 'высокая'].includes(raw?.confidence) ? raw.confidence : 'низкая',
   };
 };
@@ -135,7 +142,7 @@ const DAY = 24 * 3600_000;
 const PHOTO_DAYS = 30;
 const EDIT_MS = 24 * 3600_000;
 const PERSON_PAGE = 90;
-const LATE = 'Править можно только сутки после публикации. Удалить можно всегда.';
+const LATE = 'Править можно сутки после публикации и только до конца её недели. Удалить можно всегда.';
 const SESSION_DAYS = 30;
 const MEMBER_TTL = 10 * 60_000;
 const PHOTO_URL_TTL = 6 * 3600_000;
@@ -254,7 +261,7 @@ export function createApp({
     seenPhoto: db.prepare('SELECT id FROM meals WHERE user = ? AND hash = ? AND at >= ? AND published = 1 AND id != ? LIMIT 1'),
     saveMeal: db.prepare('INSERT INTO meals (user, at, kcal, kcal_min, kcal_max, protein, fat, carbs, confidence, items, hash, media, base, published) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)'),
     fixMeal: db.prepare('UPDATE meals SET kcal = ?, kcal_min = ?, kcal_max = ?, protein = ?, fat = ?, carbs = ?, confidence = ?, items = ?, base = ? WHERE id = ? AND photo = 1'),
-    editMeal: db.prepare('UPDATE meals SET kcal = ?, kcal_min = ?, kcal_max = ?, protein = ?, fat = ?, carbs = ?, items = ? WHERE id = ?'),
+    editMeal: db.prepare('UPDATE meals SET kcal = ?, kcal_min = ?, kcal_max = ?, protein = ?, fat = ?, carbs = ?, items = ?, base = ? WHERE id = ?'),
     publish: db.prepare('UPDATE meals SET published = 1, at = ? WHERE id = ?'),
     like: db.prepare('INSERT OR IGNORE INTO likes (meal, user, at) VALUES (?, ?, ?)'),
     unlike: db.prepare('UPDATE likes SET until = ? WHERE meal = ? AND user = ? AND until IS NULL'),
@@ -467,6 +474,7 @@ export function createApp({
   };
   const midpoint = (result) => Math.round((result.kcal_min + result.kcal_max) / 2);
   const baseJson = (r) => JSON.stringify({ items: r.items, kcal_min: r.kcal_min, kcal_max: r.kcal_max, protein: r.protein, fat: r.fat, carbs: r.carbs });
+  const editableUntil = (at) => Math.min(at + EDIT_MS, weekStart(at) + 7 * DAY);
   const baseOf = (m) => (m.base ? JSON.parse(m.base) : {
     items: JSON.parse(m.items).map(({ name, grams, kcal }) => ({ name, grams, kcal })),
     kcal_min: m.kcal_min, kcal_max: m.kcal_max, protein: m.protein, fat: m.fat, carbs: m.carbs,
@@ -509,7 +517,7 @@ export function createApp({
     if (!note) throw new Fail(400, 'Напиши, что не так: например, «это курица, а не свинина».');
     const meal = q.meal.get(Number(body?.id) || 0);
     if (!meal || meal.user !== user || !meal.photo) throw new Fail(404, 'Нет такого фото.');
-    if (now() - meal.at > EDIT_MS) throw new Fail(409, LATE);
+    if (now() >= editableUntil(meal.at)) throw new Fail(409, LATE);
     const image = { media: meal.media, data: readFileSync(photoPath(meal.id, meal.media)).toString('base64') };
     return spend(user, async () => {
       const started = now();
@@ -549,7 +557,7 @@ export function createApp({
   const detail = (m) => ({
     items: JSON.parse(m.items).map((item, i) => ({ name: item.name, grams: item.grams, kcal: item.kcal, base: item.base ?? i })),
     base: baseOf(m).items,
-    until: m.at + EDIT_MS,
+    until: editableUntil(m.at),
     protein: m.protein, fat: m.fat, carbs: m.carbs, confidence: m.confidence,
   });
 
@@ -602,10 +610,11 @@ export function createApp({
     const body = await readBody(req);
     const meal = q.meal.get(Number(body?.id) || 0);
     if (!meal || meal.user !== user || !meal.photo || !meal.published) throw new Fail(404, 'Нет такого фото.');
-    if (now() - meal.at > EDIT_MS) throw new Fail(409, LATE);
-    const result = scale(baseOf(meal), body?.parts);
+    if (now() >= editableUntil(meal.at)) throw new Fail(409, LATE);
+    const base = baseOf(meal);
+    const result = scale(base, body?.parts);
     if (!result) throw new Fail(400, 'Кривая правка: оставь хотя бы одно блюдо.');
-    q.editMeal.run(midpoint(result), result.kcal_min, result.kcal_max, result.protein, result.fat, result.carbs, JSON.stringify(result.items), meal.id);
+    q.editMeal.run(midpoint(result), result.kcal_min, result.kcal_max, result.protein, result.fat, result.carbs, JSON.stringify(result.items), baseJson(base), meal.id);
     return { post: present(q.post.get(meal.id), user, winsById()) };
   };
 

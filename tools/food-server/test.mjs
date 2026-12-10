@@ -634,7 +634,7 @@ test('a portion scales every dish and the totals from the first estimate', () =>
   });
   assert.deepEqual(numbers(scale(TWO, [{ base: 0, grams: 300 }])), [495, 627, 31, 20, 58]);
   assert.deepEqual(scale(TWO, [{ base: 1, grams: 60 }, { base: 0, grams: 600 }]).items.map((i) => [i.base, i.kcal]), [[0, 1040], [1, 220]]);
-  assert.deepEqual(scale(TWO, [{ base: 0, grams: 99999, kcal: 99999 }]).items[0], { name: 'Паста', grams: 3000, kcal: 5200, base: 0 });
+  assert.deepEqual(scale(TWO, [{ base: 0, grams: 99999, kcal: 99999 }]).items[0], { name: 'Паста', grams: 900, kcal: 1560, base: 0 });
   assert.equal(scale(TWO, [{ base: 0, grams: 0 }]).items[0].grams, 1);
   for (const parts of [[], [{ base: 5, grams: 10 }], [{ base: 0, grams: 10 }, { base: 0, grams: 20 }], [{ base: '0', grams: 10 }], 'всё', null]) assert.equal(scale(TWO, parts), null, JSON.stringify(parts));
 });
@@ -752,4 +752,38 @@ test('a person page shows their plates, their week and whether they are the mayo
   assert.equal((await person(202, await at('2026-12-15T12:00:00', 'token-eve').then(() => app.login('token-eve')))).status, 200);
   const outsider = await serve(t, { dir: app.dir, clock: app.clock, members: new Set([101]) });
   assert.equal((await outsider.call('/api/food/person?id=202', { session: await outsider.login('token-bob') })).status, 403);
+});
+
+test('a dish grows at most three times and the totals stay within the model limits', () => {
+  const HUGE = { items: [{ name: 'Торт', grams: 1000, kcal: 6000 }], kcal_min: 15000, kcal_max: 20000, protein: 900, fat: 1500, carbs: 1800 };
+  const big = scale(HUGE, [{ base: 0, grams: 3000 }]);
+  assert.deepEqual([big.items[0].grams, big.items[0].kcal], [3000, 18000]);
+  assert.deepEqual(numbers(big), [20000, 20000, 2000, 2000, 2000]);
+  assert.equal(scale(TWO, [{ base: 1, grams: 1000 }]).items[0].grams, 90);
+});
+
+test('edits close when the post\'s week ends, even within the day', async (t) => {
+  const clock = { now: perm('2026-12-13T23:00:00') };
+  const app = await serve(t, { clock });
+  const ann = await app.login('token-ann');
+  const { post } = await (await app.upload(ann)).json();
+  assert.equal(post.detail.until, perm('2026-12-14T00:00:00'));
+  clock.now = perm('2026-12-13T23:59:00');
+  assert.equal((await edit(app, ann, post.id, [{ base: 0, grams: 150 }])).status, 200);
+  clock.now = perm('2026-12-14T00:01:00');
+  assert.equal((await edit(app, ann, post.id, [{ base: 0, grams: 100 }])).status, 409);
+});
+
+test('a post saved before bases existed keeps its first dishes as the base after an edit', async (t) => {
+  const app = await serve(t, { fetcher: async () => reply(TWO)() });
+  const ann = await app.login('token-ann');
+  const id = await app.post(ann);
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(join(app.dir, 'food.db'));
+  db.prepare("UPDATE meals SET base = '' WHERE id = ?").run(id);
+  db.close();
+  assert.equal((await edit(app, ann, id, [{ base: 0, grams: 300 }])).status, 200);
+  const res = await edit(app, ann, id, [{ base: 0, grams: 300 }, { base: 1, grams: 30 }]);
+  assert.equal(res.status, 200);
+  assert.deepEqual((await res.json()).post.detail.base, TWO.items);
 });

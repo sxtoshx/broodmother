@@ -137,9 +137,10 @@
     api('/me').then(applyState, function (err) { if (session) showGate(err.message, true); });
   }
   function signOut() {
+    finishToast();
+    flushEdit();
     session = '';
     localStorage.removeItem(SESSION_KEY);
-    finishToast();
     resetLayers();
     me = home = board = stories = person = pending = null;
     known = {};
@@ -177,26 +178,28 @@
   function noop() {}
   function topHash() { return layers.length ? layers[layers.length - 1].hash : ''; }
   function syncView() {
-    var sub = layers.map(function (l) { return l.hash; }).filter(function (h) { return h === '#foodPerson' || h === '#foodBoard'; }).pop() || '';
-    var wasHome = !homeBox.hidden;
+    var sub = layers.filter(function (l) { return l.hash === '#foodPerson' || l.hash === '#foodBoard'; }).pop();
+    var hash = sub ? sub.hash : '', wasHome = !homeBox.hidden;
     if (wasHome && sub) savedScroll = scroller().scrollTop;
     homeBox.hidden = !!sub;
-    personBox.hidden = sub !== '#foodPerson';
-    boardBox.hidden = sub !== '#foodBoard';
-    if (sub !== '#foodPerson') person = null;
+    personBox.hidden = hash !== '#foodPerson';
+    boardBox.hidden = hash !== '#foodBoard';
+    if (hash !== '#foodPerson') person = null;
+    else if (!person || person.id !== sub.id) showPerson(sub.id);
     if (!sub && !wasHome) scroller().scrollTop = savedScroll;
     else if (sub && wasHome) toTop();
   }
-  function openLayer(hash, close) {
-    history.pushState({ bmFood: hash }, '', hash);
-    layers.push({ hash: hash, close: close });
+  function stateFor(hash) { return { bmSection: true, bmFood: hash, depth: layers.length }; }
+  function openLayer(hash, close, id) {
+    layers.push({ hash: hash, close: close, id: id });
+    history.pushState(stateFor(hash), '', hash);
     syncView();
   }
-  function swapLayer(hash, close) {
+  function swapLayer(hash, close, id) {
     var top = layers.pop();
     if (top) top.close();
-    history.replaceState({ bmFood: hash }, '', hash);
-    layers.push({ hash: hash, close: close });
+    layers.push({ hash: hash, close: close, id: id });
+    history.replaceState(stateFor(hash), '', hash);
     syncView();
   }
   function goBack(count) {
@@ -472,9 +475,11 @@
   function backButton(hash) { return button('← Назад', 'food-back', function () { closeLayer(hash); }); }
   function openPerson(id) {
     var top = topHash();
-    if (top === '#foodPost' && person && person.id === id && person.shown) return closeLayer('#foodPost');
-    if (top === '#foodPost' || top === '#foodStory' || top === '#foodPerson') swapLayer('#foodPerson', noop);
-    else openLayer('#foodPerson', noop);
+    if (top === '#foodPost' && person && person.id === id && person.meals) return closeLayer('#foodPost');
+    if (top === '#foodPost' || top === '#foodStory' || top === '#foodPerson') swapLayer('#foodPerson', noop, id);
+    else openLayer('#foodPerson', noop, id);
+  }
+  function showPerson(id) {
     person = { id: id };
     personBox.replaceChildren(backButton('#foodPerson'), node('p', 'food-empty', 'Открываю досье…'));
     loadPerson(id);
@@ -485,7 +490,6 @@
       if (turn !== personTurn || !person || person.id !== id) return;
       p.meals = p.meals.map(remember);
       person = p;
-      person.shown = true;
       drawPerson();
     }, function (err) {
       if (turn !== personTurn || !person || person.id !== id) return;
@@ -611,7 +615,7 @@
   function openEdit(id) {
     var meal = known[id];
     if (!meal || !meal.detail) return;
-    editing = { id: id, parts: partsOf(meal), turn: 0, timer: 0, note: '', busy: false };
+    editing = { id: id, parts: partsOf(meal), timer: 0, note: '', busy: false, inflight: false, dirty: false };
     editBox.showModal();
     openLayer('#foodEdit', function () { flushEdit(); editBox.close(); editing = null; });
     drawEdit();
@@ -628,26 +632,39 @@
     editing.timer = setTimeout(sendEdit, EDIT_DEBOUNCE_MS);
     drawEdit();
   }
-  function sendEdit() {
+  function sendEdit(keepalive) {
     var e = editing;
     if (!e) return;
     e.timer = 0;
-    var turn = ++e.turn, id = e.id;
-    api('/edit', { id: id, parts: e.parts }).then(function (r) {
+    if (e.inflight) { e.dirty = true; return; }
+    e.inflight = true;
+    var id = e.id, settled = function () {
+      e.inflight = false;
+      if (e.dirty) { e.dirty = false; sendEdit(keepalive); }
+    };
+    api('/edit', { id: id, parts: e.parts }, keepalive).then(function (r) {
       remember(r.post);
       repaint(id);
-      if (editing === e && e.turn === turn) { e.parts = partsOf(known[id]); drawEdit(); }
+      if (editing === e) {
+        if (!e.dirty && !e.timer) e.parts = partsOf(known[id]);
+        drawEdit();
+      }
+      settled();
     }, function (err) {
-      if (editing !== e || e.turn !== turn) return toast(err.message);
-      e.parts = partsOf(known[id]);
-      e.note = err.message;
-      drawEdit();
+      e.dirty = false;
+      if (editing !== e) toast(err.message);
+      else {
+        if (!e.timer) e.parts = partsOf(known[id]);
+        e.note = err.message;
+        drawEdit();
+      }
+      settled();
     });
   }
-  function flushEdit() {
+  function flushEdit(keepalive) {
     if (editing && editing.timer) {
       clearTimeout(editing.timer);
-      sendEdit();
+      sendEdit(keepalive);
     }
   }
   function drawEdit() {
@@ -662,6 +679,7 @@
     var chips = node('div', 'food-chips'), current = portionOf(base, e.parts);
     PORTIONS.forEach(function (p) {
       var chip = button(p[1], null, function () {
+        if (e.busy) return;
         setParts(base.map(function (b, i) { return { base: i, grams: Math.max(1, Math.round(b.grams * p[0])) }; }));
       });
       chip.setAttribute('aria-pressed', String(current === p[0]));
@@ -681,12 +699,13 @@
         setParts(e.parts.map(function (x) { return x.base === i ? { base: i, grams: Math.min(3000, Math.max(1, x.grams + delta)) } : x; }));
       };
       var less = button('−', 'food-step', function () { change(-step); }), add = button('+', 'food-step', function () { change(step); });
+      less.disabled = add.disabled = e.busy;
       less.setAttribute('aria-label', 'Меньше ' + b.name);
       add.setAttribute('aria-label', 'Больше ' + b.name);
       var shown = saved[i] && saved[i].grams === part.grams ? number(saved[i].kcal) + ' ккал' : '…';
       var drop = button('✕', 'food-drop', function () { if (e.parts.length > 1) setParts(e.parts.filter(function (x) { return x.base !== i; })); });
       drop.setAttribute('aria-label', 'Убрать ' + b.name);
-      drop.disabled = e.parts.length < 2;
+      drop.disabled = e.busy || e.parts.length < 2;
       row.append(less, node('span', 'food-dish-g', number(part.grams) + ' г'), add, node('span', 'food-dish-k', shown), drop);
       dishes.append(row);
     });
@@ -769,10 +788,8 @@
     if (board) api('/top').then(function (data) { board = data; drawBoard(); }, function () {});
   }
   function removePost(id) {
-    if (editing && editing.id === id) {
-      clearTimeout(editing.timer);
-      editing.timer = 0;
-    }
+    if (hidden[id]) return;
+    if (editing && editing.id === id) flushEdit();
     closeOverlays();
     hidden[id] = true;
     repaint(id);
@@ -831,7 +848,7 @@
           return toast('Еды не нашёл. МВД Добрянки тоже ничего не нашло.');
         }
         var post = remember(r.post);
-        home.meals.unshift(post);
+        if (home) home.meals.unshift(post);
         drawHome();
         toast('Опубликовано: ' + kcalText(post), 'Отменить', UNDO_POST_MS, function () {
           hidden[post.id] = true;
@@ -954,13 +971,13 @@
   storyBox.addEventListener('pointerdown', storyPress);
   storyBox.addEventListener('pointerup', storyRelease);
   storyBox.addEventListener('pointercancel', function () { press = null; storyPaused = false; });
-  addEventListener('popstate', function () { leaving = false; });
-  addEventListener('hashchange', function () {
-    var changed = false;
-    while (layers.length && topHash() !== location.hash) { layers.pop().close(); changed = true; }
+  addEventListener('popstate', function (e) {
+    leaving = false;
+    var depth = e.state && e.state.bmFood ? e.state.depth : 0, changed = false;
+    while (layers.length > depth) { layers.pop().close(); changed = true; }
     if (changed) syncView();
   });
-  addEventListener('pagehide', function () { flushEdit(); finishToast(); });
+  addEventListener('pagehide', function () { flushEdit(true); finishToast(); });
   RUBRICS.forEach(function () {
     var seg = node('span');
     seg.append(node('i'));
