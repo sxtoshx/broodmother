@@ -20,9 +20,9 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../avatar.webp">
   <script src="../js/motion-preferences.js?v=3"></script>
-  <link rel="stylesheet" href="./game.css?v=8">
+  <link rel="stylesheet" href="./game.css?v=9">
   <link rel="stylesheet" href="../css/motion.css?v=4">
-  <script type="module" src="./game.js?v=15"></script>
+  <script type="module" src="./game.js?v=16"></script>
 </head>
 <body>
   <main>
@@ -104,15 +104,12 @@
       <p id="share-hint">Выбери, куда отправить результат.</p>
       <div class="share-platforms" role="group" aria-label="Куда поделиться">
         <a id="share-telegram" href="tg://msg_url?url=https%3A%2F%2Fbroodmother.ru%2Fguess%2F%3Fcard%3Dazalina">Telegram</a>
-        <a href="discord://-/channels/@me" data-share-platform="Discord">Discord</a>
-        <a id="share-vk" href="https://vk.com/share.php?url=https%3A%2F%2Fbroodmother.ru%2Fguess%2F%3Fcard%3Dazalina" target="_blank" rel="noopener noreferrer">ВК</a>
-        <button type="button" class="bm-action" id="share-native" disabled>Меню отправки</button>
+        <button type="button" class="bm-action" id="share-native">Скопировать текст</button>
       </div>
       <label class="sr" for="share-copy">Готовое сообщение без спойлеров</label>
       <textarea id="share-copy" rows="5" readonly spellcheck="false"></textarea>
       <img class="share-preview" src="./azalina-share.jpg" alt="Превью ссылки: Угадай героя от Азалины" width="1200" height="630" loading="lazy" decoding="async">
       <div class="share-footer">
-        <button class="bm-action" type="button" id="share-copy-button">Скопировать текст</button>
         <span id="share-note" role="status"></span>
       </div>
     </div>

@@ -20,10 +20,8 @@ const shareCopy = $('share-copy');
 const shareNote = $('share-note');
 const shareHint = $('share-hint');
 const shareNative = $('share-native');
-const shareVk = $('share-vk');
 const shareTelegram = $('share-telegram');
-const appLinks = [...shareDialog.querySelectorAll('[data-share-platform]')];
-let shareVariant=-1, shareRun=0, nativeShareAvailable=false, nativeSharePending=false, sharePhrase='';
+let shareVariant=-1, shareRun=0, nativeShareAvailable=false, nativeSharePending=false;
 
 const attributes = ['Сила','Ловкость','Интеллект','Универсал'];
 const positionNames = ['','Керри','Мид','Оффлейн','Частичная поддержка','Полная поддержка'];
@@ -194,7 +192,6 @@ function resetShare() {
   shareRun++;
   if(shareDialog.open) shareDialog.close();
   shareCopy.value='';
-  sharePhrase='';
   shareNote.textContent='';
 }
 $('share-result').addEventListener('click',()=>{
@@ -204,7 +201,6 @@ $('share-result').addEventListener('click',()=>{
   shareVariant=index;
   shareRun++;
   shareCopy.value=text;
-  sharePhrase=phrase;
   shareTelegram.href=telegramShareHref(url,phrase);
   nativeSharePending=false;
   setNativeShare(canShareText(text));
@@ -223,13 +219,15 @@ function canShareText(text) {
 }
 function setNativeShare(available) {
   nativeShareAvailable=available;
-  shareNative.disabled=!available || nativeSharePending;
+  shareNative.disabled=nativeSharePending;
+  shareNative.textContent=available ? 'Меню отправки' : 'Скопировать текст';
   shareHint.textContent=available
-    ? 'Telegram сразу откроет выбор чата. Для Discord выбери приложение в меню устройства. ВК откроется в браузере.'
-    : 'Telegram откроет выбор чата. Discord откроется с готовым текстом в буфере, ВК — в браузере.';
+    ? 'Telegram откроет выбор чата. Меню отправки покажет другие приложения на устройстве.'
+    : 'Telegram откроет выбор чата. Готовое сообщение также можно скопировать.';
 }
 async function openNativeShare() {
-  if(!shareDialog.open || !shareCopy.value || !nativeShareAvailable || nativeSharePending)return;
+  if(!shareDialog.open || !shareCopy.value || nativeSharePending)return;
+  if(!nativeShareAvailable)return copyShare();
   const turn=shareRun;
   nativeSharePending=true;
   shareNative.disabled=true;
@@ -240,42 +238,28 @@ async function openNativeShare() {
   } catch (error) {
     if(turn!==shareRun || !shareDialog.open || error?.name==='AbortError')return;
     setNativeShare(false);
-    shareNote.textContent='Не удалось открыть меню. Нажми Discord ещё раз, чтобы открыть приложение и вставить текст.';
+    shareNote.textContent='Не удалось открыть меню. Нажми «Скопировать текст», чтобы вставить результат вручную.';
   } finally {
     if(turn===shareRun) {
       nativeSharePending=false;
-      shareNative.disabled=!nativeShareAvailable;
+      shareNative.disabled=false;
     }
   }
 }
 shareNative.addEventListener('click',openNativeShare);
-async function copyShare(platform) {
-  const turn=shareRun, full=shareCopy.value, isVk=platform==='ВК';
-  if(!shareDialog.open || !full)return;
-  const text=isVk ? sharePhrase : full;
+async function copyShare() {
+  const turn=shareRun, text=shareCopy.value;
+  if(!shareDialog.open || !text)return;
   try {
     await navigator.clipboard.writeText(text);
     if(turn!==shareRun || !shareDialog.open)return;
-    shareNote.textContent=isVk?'Фраза скопирована. Вставь её в ВК: ссылка уже добавлена.'
-      :platform?'Скопировано. Вставь в чат в '+platform+'.':'Текст и ссылка скопированы.';
+    shareNote.textContent='Текст и ссылка скопированы.';
   } catch {
     if(turn!==shareRun || !shareDialog.open)return;
-    shareCopy.focus();
-    const start=isVk ? full.indexOf('\n')+1 : 0;
-    shareCopy.setSelectionRange(start,start+text.length);
+    shareCopy.focus(); shareCopy.select();
     shareNote.textContent='Не удалось скопировать автоматически. Скопируй выделенный текст.';
   }
 }
-$('share-copy-button').addEventListener('click',()=>copyShare());
-shareVk.addEventListener('click',()=>copyShare('ВК'));
-for(const link of appLinks)link.addEventListener('click',event=>{
-  if(!nativeShareAvailable || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-    copyShare(link.dataset.sharePlatform);
-    return;
-  }
-  event.preventDefault();
-  openNativeShare();
-});
 function portrait(hero) {
   const img = document.createElement('img');
   img.className='portrait'; img.alt=''; img.width=44; img.height=28;

@@ -29,27 +29,15 @@ test('opening the chooser again cannot immediately reuse the same variant', () =
   }
 });
 
-test('Telegram uses a chat picker, Discord has an app fallback, and VK stays on the web', async () => {
+test('the share dialog exposes Telegram and one general action', async () => {
   const { readFile } = await import('node:fs/promises');
   const html = await readFile(new URL('../guess/index.html', import.meta.url), 'utf8');
-  const targets = new Map(
-    Array.from(html.matchAll(/<a\b[^>]*\bdata-share-platform="([^"]+)"[^>]*>/g), ([anchor, name]) =>
-      [name, { href: anchor.match(/\bhref="([^"]+)"/)?.[1], target: anchor.match(/\btarget="([^"]+)"/)?.[1] }]
-    )
-  );
-  assert.deepEqual([...targets], [
-    ['Discord', { href: 'discord://-/channels/@me', target: undefined }]
-  ]);
   const telegram=html.match(/<a id="share-telegram" href="([^"]+)"/)?.[1];
   assert.equal(new URL(telegram).hostname,'msg_url');
   assert.equal(new URL(telegram).searchParams.get('url'),url);
-  const vk=html.match(/<a id="share-vk" href="([^"]+)"/)?.[1];
-  assert.equal(new URL(vk).origin + new URL(vk).pathname,'https://vk.com/share.php');
-  assert.equal(new URL(vk).searchParams.get('url'),url);
-  assert.match(html, /id="share-native" disabled/);
   const links=html.slice(html.indexOf('class="share-platforms"'), html.indexOf('<label class="sr" for="share-copy"'));
-  const order=[...links.matchAll(/>(Telegram|Discord|ВК|Меню отправки)</g)].map(([,label])=>label);
-  assert.deepEqual(order,['Telegram','Discord','ВК','Меню отправки']);
+  const actions=[...links.matchAll(/<(?:a|button)\b[^>]*\bid="([^"]+)"/g)].map(([,id])=>id);
+  assert.deepEqual(actions,['share-telegram','share-native']);
 });
 
 
