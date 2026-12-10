@@ -236,7 +236,7 @@
       img.loading = 'lazy';
       img.referrerPolicy = 'no-referrer';
       img.onerror = function () { img.remove(); };
-      img.src = src;
+      img.src = ORIGIN + src;
       box.append(img);
     }
     if (crowned) box.append(node('span', 'food-crown', '👑'));

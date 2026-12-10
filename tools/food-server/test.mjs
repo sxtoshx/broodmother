@@ -25,6 +25,7 @@ const dataUrl = (bytes) => `data:image/jpeg;base64,${bytes.toString('base64')}`;
 const jpeg = (seed = 7, options) => dataUrl(shot(seed, options));
 const PNG = `data:image/png;base64,${Buffer.concat([Buffer.from([0x89]), Buffer.from('PNG'), Buffer.alloc(40, 1)]).toString('base64')}`;
 const FAKE = `data:image/jpeg;base64,${Buffer.from('<svg onload=alert(1)>'.repeat(3)).toString('base64')}`;
+const AVATAR = /^\/api\/food\/avatar\/\d+\?exp=\d+&sig=[\w-]{43}$/;
 const plain = (rows) => rows.map(({ name, kcal, photos, me }) => ({ name, kcal, photos, me }));
 const ESTIMATE = { items: [{ name: 'Борщ', grams: 300, kcal: 180 }], kcal_min: 150, kcal_max: 250, protein: 8, fat: 9, carbs: 15, confidence: 'средняя' };
 const CHICKEN = { items: [{ name: 'Курица жареная', grams: 130, kcal: 250 }], kcal_min: 400, kcal_max: 600, protein: 40, fat: 10, carbs: 0, confidence: 'высокая' };
@@ -106,9 +107,9 @@ test('login hands out a session and says whether the person is subscribed', asyn
   const res = await app.call('/api/food/login', { body: { id_token: 'token-ann' } });
   const body = await res.json();
   assert.equal(res.status, 200);
-  assert.deepEqual([body.id, body.name, body.avatar, body.eligible, body.left], [101, 'Аня', 'https://cdn4.telesco.pe/file/ann.jpg', 'ok', 10]);
+  assert.deepEqual([body.id, body.name, AVATAR.test(body.avatar), body.eligible, body.left], [101, 'Аня', true, 'ok', 10]);
   const me = await (await app.call('/api/food/me', { session: body.session })).json();
-  assert.deepEqual([me.id, me.name, me.avatar], [101, 'Аня', 'https://cdn4.telesco.pe/file/ann.jpg']);
+  assert.deepEqual([me.id, me.name, AVATAR.test(me.avatar)], [101, 'Аня', true]);
   assert.match(body.session, /^101\.\d+\.[\w-]{43}$/);
   assert.equal((await (await app.call('/api/food/login', { body: { id_token: 'token-eve' } })).json()).eligible, 'not_subscribed');
   assert.equal((await app.call('/api/food/login', { body: { id_token: 'forged' } })).status, 401);
@@ -590,13 +591,35 @@ test('a PNG, a broken JPEG, a picture over 2048 px or over 1 MB is refused befor
   assert.equal((await app.upload(ann, jpeg(4, { side: 2048 }))).status, 200);
 });
 
-test('the Telegram photo comes along as the avatar, and only a real https link', async (t) => {
-  const app = await serve(t, { members: new Set([101, 202, 303]) });
-  const ann = await app.login('token-ann'), bob = await app.login('token-bob'), eve = await app.login('token-eve');
+test('avatars come from the bot, are kept for a few days, and a person without a photo gets a 404', async (t) => {
+  const asked = [];
+  const albums = { 101: [[{ file_id: 'small-ann', width: 160 }, { file_id: 'big-ann', width: 640 }]], 202: [] };
+  const telegram = async (method, body) => {
+    if (method === 'getChatMember') return { ok: true, result: { status: 'member' } };
+    asked.push(`${method} ${body.user_id ?? body.file_id}`);
+    if (method === 'getUserProfilePhotos') return { ok: true, result: { total_count: albums[body.user_id].length, photos: albums[body.user_id] } };
+    if (method === 'getFile') return { ok: true, result: { file_path: `photos/${body.file_id}.jpg` } };
+    return { ok: false };
+  };
+  const files = async (path) => (path === 'photos/small-ann.jpg' ? shot(1, { meta: false }) : null);
+  const app = await serve(t, { telegram, files });
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
   await app.post(ann, jpeg(1));
   await app.post(bob, jpeg(2));
-  await app.post(eve, jpeg(3));
-  assert.deepEqual((await app.feed(ann)).map((m) => m.avatar), ['', '', 'https://cdn4.telesco.pe/file/ann.jpg']);
+  const [bobs, anns] = (await app.feed(ann)).map((m) => m.avatar);
+  assert.ok(AVATAR.test(anns) && AVATAR.test(bobs));
+  const first = await fetch(app.url + anns);
+  assert.deepEqual([first.status, first.headers.get('content-type')], [200, 'image/jpeg']);
+  assert.deepEqual(Buffer.from(await first.arrayBuffer()), shot(1, { meta: false }));
+  assert.equal((await fetch(app.url + anns)).status, 200);
+  assert.equal((await fetch(app.url + bobs)).status, 404);
+  assert.equal((await fetch(app.url + bobs)).status, 404);
+  assert.deepEqual(asked, ['getUserProfilePhotos 101', 'getFile small-ann', 'getUserProfilePhotos 202']);
+  assert.equal((await fetch(app.url + anns.replace(/sig=[\w-]+/, `sig=${'x'.repeat(43)}`))).status, 404);
+  app.clock.now += 4 * 24 * 3600_000;
+  const fresh = (await app.feed(await app.login('token-ann')))[1].avatar;
+  assert.equal((await fetch(app.url + fresh)).status, 200);
+  assert.equal(asked.length, 5);
 });
 
 const TWO = { items: [{ name: 'Паста', grams: 300, kcal: 520 }, { name: 'Сыр', grams: 30, kcal: 110 }], kcal_min: 600, kcal_max: 760, protein: 38, fat: 24, carbs: 70, confidence: 'средняя' };
@@ -680,9 +703,9 @@ test('the feed tells how many plates, people and calories each day had, and who 
     { start: perm('2026-12-08T00:00:00'), meals: 3, people: 2, kcal: 600 },
     { start: perm('2026-12-07T00:00:00'), meals: 2, people: 2, kcal: 400 },
   ]);
-  assert.deepEqual(page.today, [
-    { id: 101, name: 'Аня', avatar: 'https://cdn4.telesco.pe/file/ann.jpg', at: perm('2026-12-08T12:00:00') },
-    { id: 202, name: 'Боб', avatar: '', at: perm('2026-12-08T11:00:00') },
+  assert.deepEqual(page.today.map(({ avatar, ...rest }) => ({ ...rest, avatar: AVATAR.test(avatar) })), [
+    { id: 101, name: 'Аня', avatar: true, at: perm('2026-12-08T12:00:00') },
+    { id: 202, name: 'Боб', avatar: true, at: perm('2026-12-08T11:00:00') },
   ]);
   const next = await (await app.call(`/api/food/feed?before=${page.meals.at(-1).id}`, { session: await at('2026-12-08T13:00:00', 'token-eve') })).json();
   assert.deepEqual([next.meals.length, next.today], [0, undefined]);
@@ -697,9 +720,10 @@ test('the mayor is last week\'s biggest eater, and a tie goes to more plates', a
   let eve = await at('2026-12-13T23:00:00', 'token-eve');
   assert.equal((await (await app.call('/api/food/feed', { session: eve })).json()).mayor, null);
   eve = await at('2026-12-14T10:00:00', 'token-eve');
-  const mayor = { id: 101, name: 'Аня', avatar: 'https://cdn4.telesco.pe/file/ann.jpg', kcal: 400, photos: 2, start: perm('2026-12-07T00:00:00') };
-  assert.deepEqual((await (await app.call('/api/food/feed', { session: eve })).json()).mayor, mayor);
-  assert.deepEqual((await (await app.call('/api/food/top', { session: eve })).json()).mayor, mayor);
+  const mayor = { id: 101, name: 'Аня', avatar: true, kcal: 400, photos: 2, start: perm('2026-12-07T00:00:00') };
+  const seen = ({ avatar, ...rest }) => ({ ...rest, avatar: AVATAR.test(avatar) });
+  assert.deepEqual(seen((await (await app.call('/api/food/feed', { session: eve })).json()).mayor), mayor);
+  assert.deepEqual(seen((await (await app.call('/api/food/top', { session: eve })).json()).mayor), mayor);
   answer = BIG;
   await app.post(await at('2026-12-15T10:00:00', 'token-ann'), jpeg(4));
   answer = ESTIMATE;
@@ -718,8 +742,8 @@ test('a person page shows their plates, their week and whether they are the mayo
   const eve = await at('2026-12-15T12:00:00', 'token-eve');
   const person = async (id, session = eve) => app.call(`/api/food/person?id=${id}`, { session });
   const bob = await (await person(202)).json();
-  assert.deepEqual({ ...bob, meals: bob.meals.map((m) => [m.id, m.author, m.mine]) }, {
-    id: 202, name: 'Боб', avatar: '', mayor: false, me: false, week: { kcal: 200, place: 1 }, total: 2, last: perm('2026-12-15T10:00:00'),
+  assert.deepEqual({ ...bob, avatar: AVATAR.test(bob.avatar), meals: bob.meals.map((m) => [m.id, m.author, m.mine]) }, {
+    id: 202, name: 'Боб', avatar: true, mayor: false, me: false, week: { kcal: 200, place: 1 }, total: 2, last: perm('2026-12-15T10:00:00'),
     meals: [[b2, 202, false], [b1, 202, false]],
   });
   const ann = await (await person(101, await at('2026-12-15T12:00:00', 'token-ann'))).json();

@@ -139,6 +139,7 @@ const LATE = 'Править можно только сутки после пу�
 const SESSION_DAYS = 30;
 const MEMBER_TTL = 10 * 60_000;
 const PHOTO_URL_TTL = 6 * 3600_000;
+const AVATAR_TTL = 3 * DAY;
 const FEED_PAGE = 24;
 const TOP_ROWS = 20;
 const MEMBER_STATUSES = ['creator', 'administrator', 'member'];
@@ -201,12 +202,15 @@ export function createApp({
   userLimit = 10,
   inflightLimit = 4,
   fetcher = fetch,
+  files,
   now = Date.now,
   logger = console.log,
 } = {}) {
   const botId = botToken.split(':')[0];
   const verifyToken = verify || telegramVerifier({ botId, log: logger });
   const callTelegram = telegram || telegramApi(botToken);
+  const fetchFile = files || ((path) => fetch(`https://api.telegram.org/file/bot${botToken}/${path}`, { signal: AbortSignal.timeout(10_000) })
+    .then((r) => (r.ok ? r.arrayBuffer().then((b) => Buffer.from(b)) : null)));
   mkdirSync(photos, { recursive: true });
 
   const db = new DatabaseSync(file);
@@ -226,6 +230,7 @@ export function createApp({
     CREATE INDEX IF NOT EXISTS meals_user_hash ON meals (user, hash);
     CREATE TABLE IF NOT EXISTS likes (id INTEGER PRIMARY KEY AUTOINCREMENT, meal INTEGER NOT NULL, user INTEGER NOT NULL, at INTEGER NOT NULL, until INTEGER);
     CREATE UNIQUE INDEX IF NOT EXISTS likes_active ON likes (meal, user) WHERE until IS NULL;
+    CREATE TABLE IF NOT EXISTS avatars (user INTEGER PRIMARY KEY, at INTEGER NOT NULL, data BLOB);
   `);
   db.function('period_start', { deterministic: true }, (kind, t) => PERIODS[kind].start(t));
   db.function('period_end', { deterministic: true }, (kind, t) => PERIODS[kind].end(t));
@@ -268,6 +273,8 @@ export function createApp({
     eatenToday: db.prepare(`SELECT u.id, u.name, u.picture, max(m.at) AS last FROM meals m JOIN users u ON u.id = m.user
       WHERE m.published = 1 AND m.at >= ? GROUP BY m.user ORDER BY last DESC`),
     resident: db.prepare('SELECT id, name, picture FROM users WHERE id = ?'),
+    avatar: db.prepare('SELECT at, data FROM avatars WHERE user = ?'),
+    saveAvatar: db.prepare('INSERT INTO avatars (user, at, data) VALUES (?, ?, ?) ON CONFLICT (user) DO UPDATE SET at = excluded.at, data = excluded.data'),
     residentTotals: db.prepare('SELECT count(*) AS total, max(at) AS last FROM meals WHERE user = ? AND published = 1'),
     residentMeals: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, u.name, u.picture FROM meals m JOIN users u ON u.id = m.user
       WHERE m.user = ? AND m.photo = 1 AND m.published = 1 ORDER BY m.id DESC LIMIT ${PERSON_PAGE}`),
@@ -288,9 +295,37 @@ export function createApp({
     const exp = now() + SESSION_DAYS * DAY;
     return `${id}.${exp}.${sign(`session:${id}.${exp}`)}`;
   };
-  const photoUrl = (id) => {
+  const signedUrl = (kind, id) => {
     const exp = Math.ceil((now() + PHOTO_URL_TTL) / PHOTO_URL_TTL) * PHOTO_URL_TTL;
-    return `/api/food/photo/${id}?exp=${exp}&sig=${sign(`photo:${id}.${exp}`)}`;
+    return `/api/food/${kind}/${id}?exp=${exp}&sig=${sign(`${kind}:${id}.${exp}`)}`;
+  };
+  const photoUrl = (id) => signedUrl('photo', id);
+  const avatarUrl = (id) => signedUrl('avatar', id);
+  const signedFor = (url, kind, id) => {
+    const exp = Number(url.searchParams.get('exp'));
+    return exp > now() && matches(url.searchParams.get('sig'), `${kind}:${id}.${exp}`);
+  };
+
+  const avatarJobs = new Map();
+  const stale = (id) => q.avatar.get(id)?.data ?? null;
+  const fetchAvatar = async (id) => {
+    const album = await callTelegram('getUserProfilePhotos', { user_id: id, limit: 1 }).catch(() => null);
+    if (!album?.ok) return stale(id);
+    const smallest = [...(album.result?.photos?.[0] || [])].sort((a, b) => a.width - b.width)[0];
+    let data = null;
+    if (smallest) {
+      const file = await callTelegram('getFile', { file_id: smallest.file_id }).catch(() => null);
+      data = file?.ok ? await fetchFile(file.result.file_path).catch(() => null) : null;
+      if (!data) return stale(id);
+    }
+    q.saveAvatar.run(id, now(), data);
+    return data;
+  };
+  const avatarOf = (id) => {
+    const cached = q.avatar.get(id);
+    if (cached && now() - cached.at < AVATAR_TTL) return Promise.resolve(cached.data);
+    if (!avatarJobs.has(id)) avatarJobs.set(id, fetchAvatar(id).finally(() => avatarJobs.delete(id)));
+    return avatarJobs.get(id);
   };
 
   const memberships = new Map();
@@ -496,13 +531,13 @@ export function createApp({
     const name = String(claims.name || claims.preferred_username || `Безымянный ${claims.id}`).trim().slice(0, 40);
     const picture = /^https:\/\/[^\s"'<>]{1,500}$/.test(claims.picture) ? claims.picture : '';
     q.saveUser.run(claims.id, name, now(), picture);
-    return { session: issueSession(claims.id), id: claims.id, name, avatar: picture, eligible: await eligibility(claims.id), left: left(claims.id) };
+    return { session: issueSession(claims.id), id: claims.id, name, avatar: avatarUrl(claims.id), eligible: await eligibility(claims.id), left: left(claims.id) };
   };
 
   const me = async (req) => {
     const user = sessionUser(req);
     const who = q.resident.get(user);
-    return { id: user, name: who?.name || '', avatar: who?.picture || '', eligible: await eligibility(user), left: left(user) };
+    return { id: user, name: who?.name || '', avatar: avatarUrl(user), eligible: await eligibility(user), left: left(user) };
   };
 
   const social = (meal, user) => ({
@@ -519,7 +554,7 @@ export function createApp({
   });
 
   const present = (m, user, wins) => ({
-    id: m.id, author: m.user, name: m.name, avatar: m.picture, at: m.at, kcal_min: m.kcal_min, kcal_max: m.kcal_max,
+    id: m.id, author: m.user, name: m.name, avatar: avatarUrl(m.user), at: m.at, kcal_min: m.kcal_min, kcal_max: m.kcal_max,
     items: JSON.parse(m.items).map((item) => item.name), photo: photoUrl(m.id), mine: m.user === user,
     ...social(m.id, user), wins: wins.get(m.id) || [],
     ...(m.user === user ? { detail: detail(m) } : {}),
@@ -529,7 +564,7 @@ export function createApp({
   const mayor = () => {
     const until = weekStart(now()), start = weekStart(until - 1);
     const row = board(start, until, 1)[0];
-    return row ? { id: row.user, name: row.name, avatar: row.picture, kcal: row.kcal, photos: row.photos, start } : null;
+    return row ? { id: row.user, name: row.name, avatar: avatarUrl(row.user), kcal: row.kcal, photos: row.photos, start } : null;
   };
 
   const feed = async (req, url) => {
@@ -541,7 +576,7 @@ export function createApp({
       ? q.dayStats.all(dayStart(meals.at(-1).at), dayStart(meals[0].at) + DAY).map((d) => ({ start: d.start, meals: d.meals, people: d.people, kcal: d.kcal }))
       : [];
     const first = cursor ? {} : {
-      today: q.eatenToday.all(dayStart(now())).map((r) => ({ id: r.id, name: r.name, avatar: r.picture, at: r.last })),
+      today: q.eatenToday.all(dayStart(now())).map((r) => ({ id: r.id, name: r.name, avatar: avatarUrl(r.id), at: r.last })),
       mayor: mayor(),
     };
     return { meals, more: meals.length === FEED_PAGE, days, ...first };
@@ -556,7 +591,7 @@ export function createApp({
     const { total, last } = q.residentTotals.get(who.id);
     const wins = winsById();
     return {
-      id: who.id, name: who.name, avatar: who.picture, mayor: mayor()?.id === who.id, me: who.id === user,
+      id: who.id, name: who.name, avatar: avatarUrl(who.id), mayor: mayor()?.id === who.id, me: who.id === user,
       week: { kcal: place < 0 ? 0 : week[place].kcal, place: place < 0 ? null : place + 1 },
       total, last, meals: q.residentMeals.all(who.id).map((m) => present(m, user, wins)),
     };
@@ -586,7 +621,7 @@ export function createApp({
 
   const top = async (req) => {
     const user = await member(req);
-    const rows = (since) => board(since).map((r) => ({ id: r.user, name: r.name, avatar: r.picture, kcal: r.kcal, photos: r.photos, me: r.user === user }));
+    const rows = (since) => board(since).map((r) => ({ id: r.user, name: r.name, avatar: avatarUrl(r.user), kcal: r.kcal, photos: r.photos, me: r.user === user }));
     return { week: rows(weekStart(now())), all: rows(0), mayor: mayor() };
   };
 
@@ -624,9 +659,8 @@ export function createApp({
   };
 
   const photo = (url, id) => {
-    const exp = Number(url.searchParams.get('exp'));
     const meal = q.meal.get(id);
-    if (!(exp > now()) || !matches(url.searchParams.get('sig'), `photo:${id}.${exp}`) || !meal?.photo || !meal.published) throw new Fail(404, 'Нет такого фото.');
+    if (!signedFor(url, 'photo', id) || !meal?.photo || !meal.published) throw new Fail(404, 'Нет такого фото.');
     return { body: readFileSync(photoPath(id, meal.media)), type: meal.media };
   };
 
@@ -659,6 +693,13 @@ export function createApp({
       } catch (err) {
         return send(res, err.status || 404, { error: 'Нет такого фото.' });
       }
+    }
+    const avatarId = req.method === 'GET' && /^\/api\/food\/avatar\/(\d+)$/.exec(url.pathname)?.[1];
+    if (avatarId) {
+      const id = Number(avatarId);
+      if (!signedFor(url, 'avatar', id) || !q.resident.get(id)) return send(res, 404, { error: 'Нет такой аватарки.' });
+      return avatarOf(id).then((data) => (data ? send(res, 200, Buffer.from(data), 'image/jpeg') : send(res, 404, { error: 'Нет такой аватарки.' })),
+        () => send(res, 404, { error: 'Нет такой аватарки.' }));
     }
     const route = routes[`${req.method} ${url.pathname}`];
     if (!route) return send(res, 404, { error: 'Нет такого.' });

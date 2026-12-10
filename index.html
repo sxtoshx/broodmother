@@ -225,8 +225,7 @@ html:not(.fx-muted) .adhd h1,html:not(.fx-muted) .adhd .name{animation:boing .6s
 .food-gate-out{margin-left:12px}
 .food-link{padding:0;border:0;background:none;color:var(--ember2);font:inherit;text-decoration:underline;cursor:pointer}
 .food-app,.food-note{max-width:560px}
-.food-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;margin:0 -6px 4px;padding:8px 6px;border-radius:0 0 14px 14px;background:rgba(9,13,24,.84);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
-html.web .food-bar{top:calc(64px + env(safe-area-inset-top,0px))}
+.food-bar{display:flex;align-items:center;gap:8px;margin:0 0 4px;padding:4px 0}
 .food-me{flex:none;width:42px;height:42px;padding:0;border:0;border-radius:50%;background:none;cursor:pointer}
 .food-me .food-ava{width:42px;height:42px}
 .food-board-btn{margin-left:auto}
@@ -357,7 +356,6 @@ html:not(.fx-muted):not(.serious) .food-tile-wait{animation:foodWait 1s ease-in-
 .food-story-who{display:flex;align-items:center;gap:8px;min-width:0}
 .food-story-foot .food-like{margin-left:auto;color:inherit}
 .food-story-kcal{flex-basis:100%;color:rgba(244,236,223,.8);font-size:.9rem}
-html.serious .food-bar{position:static;border-radius:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 html.serious .food-stories{display:block;overflow:visible}
 html.serious .food-grid{display:block}
 html.serious .food-tile{display:block;width:100%;aspect-ratio:auto;padding:6px 0;border-bottom:1px solid #111;border-radius:0;background:none;color:#111;text-align:left}
@@ -3229,7 +3227,7 @@ html.serious .sheet-back{border-color:#777}
 <script src="js/vote.js?v=9" defer></script>
 <script src="js/music.js?v=8" defer></script>
 <script src="js/music-library.js?v=4" defer></script>
-<script src="js/food.js?v=bm4-8" defer></script>
+<script src="js/food.js?v=bm4-9" defer></script>
 <script src="js/web.js?v=3" defer></script>
 <script src="js/warp.js?v=2" defer></script>
 <script src="js/motion-preferences.js?v=3" defer></script>
