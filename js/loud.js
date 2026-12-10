@@ -151,9 +151,21 @@
 
   window.LOUD_STYLES = ALL;
   window.loudNext = next;
+  function paint(el) {
+    var classes = [].slice.call(el.classList).filter(function (name) { return name.indexOf('loud-') === 0; });
+    var active = document.body.classList.contains('adhd') &&
+      !document.documentElement.matches('.serious,.fx-muted');
+    if (active && !classes.length) el.classList.add('loud-' + next());
+    else if (!active && classes.length) classes.forEach(function (name) { el.classList.remove(name); });
+  }
   window.loudBtn = function (el) {
     if (!el || document.documentElement.classList.contains('serious')) return;
-    el.className = el.className.replace(/(^|\s)loud-\S+/g, '').trim();
-    el.classList.add('loud-' + next());
+    el.setAttribute('data-bm-loud', '');
+    paint(el);
   };
+  function refresh() {
+    document.querySelectorAll('[data-bm-loud]').forEach(paint);
+  }
+  addEventListener('bm:adhd-change', refresh);
+  addEventListener('bm:fx-change', refresh);
 })();

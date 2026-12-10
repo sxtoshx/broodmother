@@ -2701,7 +2701,7 @@ function create(data) {
     const prev = menuStack.pop();
     if (!prev) return;
     menu = prev.menu;
-    if (prev.html) { scr.hidden = false; scr.firstElementChild.innerHTML = prev.html; const b = scr.querySelector('[data-go],[data-buy]:not(:disabled)'); if (b) b.focus(); }
+    if (prev.html) screen(prev.html, '[data-go],[data-buy]:not(:disabled)');
     else { screen(''); dlg.focus(); lock(); setTimeout(() => { if (canLock && !locked && state === 'play' && !menu && !mapOpen) hint('Клик по игре — вернуть мышь', 2.5); }, 250); }
   }
   function baseScreen(html) { if (menuStack.length) { menuStack[0].html = html; menuStack[0].menu = false; } else screen(html); }
@@ -2728,12 +2728,19 @@ function create(data) {
   };
   function screen(html, focus) {
     if (html) unlock();
+    const wasHidden = scr.hidden;
+    const panel = scr.firstElementChild;
+    const screenKey = () => panel.querySelector('h2,.g-kicker')?.textContent.trim();
+    const previous = screenKey();
     scr.hidden = !html;
     scr.classList.toggle('g-shopping', state === 'shop');
     scr.classList.toggle('g-strip', state === 'shop' && shopDoor && shopDoor.kind === 'strip');
-    if (!html) return;
-    scr.firstElementChild.innerHTML = html;
-    (focus && scr.querySelector(focus) || scr.querySelector('[data-go]')).focus();
+    if (!html) { window.BroodMotion?.stop(panel); return; }
+    panel.innerHTML = html;
+    (focus && scr.querySelector(focus) || scr.querySelector('[data-go]'))?.focus();
+    if (wasHidden || previous !== screenKey()) {
+      window.BroodMotion?.enter(panel,{y:8,scale:.985,duration:195});
+    }
   }
   function start() {
     audio(); reset(); menuStack.length = 0; menu = false; state = 'play'; screen(''); dlg.focus(); chase(0, true); ann('THE BATTLE BEGINS'); lock();

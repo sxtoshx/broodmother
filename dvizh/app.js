@@ -691,21 +691,16 @@ async function refresh() {
 }
 
 function switchTab(tab) {
-  const changed = S.tab !== tab;
+  const oldTab = S.tab;
   S.tab = tab;
   if (tab === 'me') {
     local.seenFeed = Math.max(local.seenFeed || 0, ...S.st.feed.map((f) => f.at));
     saveLocal();
   }
   render();
-  if (changed) {
-    const view = $('#view');
-    if (view) {
-      // Перезапускаем вход только при смене вкладки, а не при обновлении данных.
-      view.classList.remove('bm-tab-in');
-      void view.offsetWidth;
-      view.classList.add('bm-tab-in');
-    }
+  if (oldTab !== tab) {
+    const direction = TABS.findIndex(([id]) => id === tab) > TABS.findIndex(([id]) => id === oldTab) ? 1 : -1;
+    window.BroodMotion?.enter($('#view'), {x: direction * 7, y: 0, duration: 165});
   }
   window.scrollTo(0, 0);
   if (tab === 'fight' || tab === 'top') refresh();

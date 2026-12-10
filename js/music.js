@@ -250,7 +250,8 @@
   /* ---------- эффекты «чем громче, тем ебанутее» ---------- */
   var L = 0, beat = 0, raf = 0, t0 = 0, nextGlitch = 0, glitchOff = 0, tgAt = 0, targets = [];
   function target() {
-    if (S.mode !== 'site' || document.hidden) return 0;
+    if (S.mode !== 'site' || document.hidden || !document.body.classList.contains('adhd') ||
+        document.documentElement.matches('.fx-muted,.serious')) return 0;
     var v = S.site, x = (v - .45) / .55;
     if (x <= 0) return 0;
     x = Math.min(1, x);
@@ -267,6 +268,13 @@
     document.documentElement.classList.remove('bm-hot', 'bm-fx');
   }
 
+  function syncMusicFx() {
+    if (target() > 0) { fxKick(); return; }
+    cancelAnimationFrame(raf); raf = 0; L = 0; beat = 0;
+    clearFx();
+  }
+  addEventListener('bm:fx-change', syncMusicFx);
+  addEventListener('bm:adhd-change', syncMusicFx);
   function frame(now) {
     raf = 0;
     if (S.mode === 'game') { L = 0; clearFx(); return; }

@@ -240,6 +240,7 @@
     if (r.id) result.append(choice(r.id, r.published));
     result.append(node('p', 'food-left', leftText(r.left)));
     result.hidden = false;
+    window.BroodMotion?.enter(result, { y: 5, duration: 180 });
   }
   function fixed(r) {
     if (!result.hidden && result.dataset.meal === String(r.id)) render(r);
@@ -336,7 +337,13 @@
   logout.addEventListener('click', signOut);
   gateLogout.addEventListener('click', signOut);
   more.addEventListener('click', function () { refreshFeed(false); });
-  tabs.forEach(function (t) { t.addEventListener('click', function () { period = t.dataset.period; drawBoard(); }); });
+  tabs.forEach(function (t) { t.addEventListener('click', function () {
+    if (period === t.dataset.period) return;
+    var direction = t === tabs[0] ? -1 : 1;
+    period = t.dataset.period;
+    drawBoard();
+    window.BroodMotion?.enter(topList, {x: direction * 7, y: 0, duration: 165});
+  }); });
   pick.addEventListener('click', function () { file.click(); });
   file.addEventListener('change', function () {
     var chosen = file.files && file.files[0];

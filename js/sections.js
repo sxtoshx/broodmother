@@ -92,7 +92,7 @@
     return svg;
   }
   function startPortal(section, g, closing, done, fromClip) {
-    var panel = section.panel, fixed = web(), duration = closing ? 340 : 460;
+    var panel = section.panel, fixed = web(), duration = closing ? 240 : 320;
     var run = portal = {
       panel: panel, wasInert: panel.inert, inert: [], done: done,
       animations: [], svg: drawPortal(g, closing)
@@ -108,15 +108,21 @@
         ? [{ clipPath: fromClip || big }, { clipPath: small }]
         : [{ clipPath: small }, { clipPath: ragged(g, g.radius * .10), offset: .13 }, { clipPath: big }];
       run.animations.push(panel.animate(frames, {
-        duration: duration, easing: closing ? 'cubic-bezier(.54,.04,.68,1)' : 'cubic-bezier(.33,.56,.27,1)', fill: 'both'
+        duration: duration, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'both'
+      }));
+    } else {
+      var resting = { opacity: 1, transform: 'translateY(0)' };
+      var lifted = { opacity: .52, transform: 'translateY(7px)' };
+      run.animations.push(panel.animate(closing ? [resting, lifted] : [lifted, resting], {
+        duration: closing ? 150 : 190, easing: 'cubic-bezier(.23,1,.32,1)', fill: 'both'
       }));
     }
     if (closing) panel.inert = true;
     run.animations.push(bar.animate(closing
-      ? [{ opacity: 1 }, { opacity: .98, offset: .18 }, { opacity: 0 }]
-      : [{ opacity: .28 }, { opacity: 1 }], {
-      duration: closing ? 235 : 255, delay: closing ? 0 : 90, fill: 'both',
-      easing: 'cubic-bezier(.22,.64,.32,1)'
+      ? [{ opacity: 1 }, { opacity: .96, offset: .2 }, { opacity: .45 }]
+      : [{ opacity: .72 }, { opacity: 1 }], {
+      duration: closing ? 165 : 175, delay: closing ? 0 : 35, fill: 'both',
+      easing: 'cubic-bezier(.23,1,.32,1)'
     }));
     run.timer = setTimeout(function () { if (portal === run) stopPortal(true); }, duration);
   }
@@ -131,7 +137,7 @@
   }
   function focusBack() {
     back.focus({ preventScroll: true });
-    if (!web()) bar.scrollIntoView({ block: 'start' });
+    if (!web()) bar.scrollIntoView({ block: 'start', behavior: 'instant' });
   }
   function applySection(next) {
     var previous = active;

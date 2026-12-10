@@ -1,6 +1,15 @@
 /* Живая паутина. Декор выключают FX и 1С, а не настройки ОС. */
+@font-face {
+  font-family: "Golos UI";
+  src: url("../fonts/golos-text-ui.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  unicode-range: U+0020-007E,U+00A0-00FF,U+0300-0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2010-2027,U+202F-203A,U+20AC,U+20BD,U+2116,U+2212;
+}
 html {
-  --bm-out: cubic-bezier(.16, 1, .3, 1);
+  --bm-ui: "Golos UI", system-ui, "Segoe UI", sans-serif;
+  --bm-out: cubic-bezier(.23, 1, .32, 1);
   --bm-silk: cubic-bezier(.22, .64, .32, 1);
 }
 
@@ -8,7 +17,7 @@ html.web-in:not(.fx-muted):not(.serious) .web-layer { animation: none }
 html.web-in:not(.fx-muted):not(.serious) .web-layer line,
 html.web-in:not(.fx-muted):not(.serious) .web-layer path {
   stroke-dasharray: 1;
-  animation: bm-weave .59s var(--bm-silk) both;
+  animation: bm-weave .46s var(--bm-silk) both;
   animation-delay: var(--weave-delay, 0ms);
 }
 @keyframes bm-weave {
@@ -17,12 +26,11 @@ html.web-in:not(.fx-muted):not(.serious) .web-layer path {
   to { stroke-dashoffset: 0 }
 }
 html.web-in:not(.fx-muted):not(.serious) #menu .menu-btn {
-  animation: bm-node-in .42s var(--bm-out) both;
-  animation-delay: calc(var(--i, 0) * 55ms + 230ms);
+  animation: bm-node-in .26s var(--bm-out) both;
+  animation-delay: calc(var(--i, 0) * 34ms + 100ms);
 }
 @keyframes bm-node-in {
-  from { opacity: .15; scale: .86 }
-  66% { scale: 1.035 }
+  from { opacity: .48; scale: .94 }
 }
 /* Заглавная паутина остаётся под вырезом, пока из узла раскрывается раздел. */
 html.web.sheet-open.bm-portal-stage:not(.serious) :is(.hero,#menu,.web-layer,footer) {
@@ -45,8 +53,8 @@ html:not(.fx-muted):not(.serious) #menu .menu-btn[data-view]:active > img { scal
   z-index: 42; pointer-events: none; overflow: hidden;
   color: color-mix(in srgb, var(--bone) 70%, var(--glow));
 }
-.bm-portal-web > g { animation: bm-portal-web-in .46s linear both }
-.bm-portal-web.bm-portal-close > g { animation: bm-portal-web-out .34s cubic-bezier(.63,.05,.79,.38) both }
+.bm-portal-web > g { animation: bm-portal-web-in .32s linear both }
+.bm-portal-web.bm-portal-close > g { animation: bm-portal-web-out .24s var(--bm-silk) both }
 .bm-portal-web path {
   fill: none; stroke: currentColor; stroke-width: 1.15; stroke-linecap: round;
   vector-effect: non-scaling-stroke;
@@ -73,13 +81,13 @@ html.web-in.fx-muted #menu .menu-btn,
 html.web-in.fx-muted .web-layer { animation: none }
 
 html:not(.fx-muted):not(.serious) #lightbox.bm-photo-in img {
-  animation: bm-photo-open .36s var(--bm-out) both;
+  animation: bm-photo-open .27s var(--bm-out) both;
 }
 @keyframes bm-photo-open {
   from { transform: translate(var(--photo-x), var(--photo-y)) scale(var(--photo-scale)); opacity: .78 }
 }
 #trackList li {
-  transition: background-color .24s ease, box-shadow .24s ease, color .24s ease;
+  transition: background-color .16s ease, box-shadow .16s ease, color .16s ease;
 }
 #trackList li[aria-current="true"] {
   background: color-mix(in srgb, currentColor 7%, transparent);
@@ -87,37 +95,25 @@ html:not(.fx-muted):not(.serious) #lightbox.bm-photo-in img {
   color: var(--glow);
 }
 html.serious #trackList li[aria-current="true"] { color: inherit }
-html:not(.fx-muted):not(.serious) #trackList li[aria-current="true"] { animation: bm-track .46s var(--bm-out) }
 html.fx-muted #trackList li, html.serious #trackList li { transition: none }
-@keyframes bm-track {
-  from { background-color: color-mix(in srgb, currentColor 21%, transparent) }
-}
 @keyframes bm-panel-in {
-  from { opacity: .58; translate: 0 9px }
+  from { opacity: .65; transform: translateY(7px) scale(.985) }
 }
-html:not(.fx-muted):not(.serious) #gamesView:not([hidden]) .menu-btn,
-html:not(.fx-muted):not(.serious) #voteView:not([hidden]) > h2,
-html:not(.fx-muted):not(.serious) #foodView:not([hidden]) > h2,
-html:not(.fx-muted):not(.serious) #gta .g-screen:not([hidden]) :is(.g-kicker,.g-title,.g-dead,.g-recap,.g-btns),
+html:not(.fx-muted):not(.serious) #loginWrap:not([hidden]) .login,
 html:not(.fx-muted):not(.serious) #game > .g-head,
 html:not(.fx-muted):not(.serious) #app .join > .logo,
-html:not(.fx-muted):not(.serious) #app #view.bm-tab-in,
 html:not(.fx-muted):not(.serious) .modal > .sheet,
 html:not(.fx-muted):not(.serious) #roshan.bm-roshan-loot img {
-  animation: bm-panel-in .32s var(--bm-out) both;
+  animation: bm-panel-in .2s var(--bm-out) both;
 }
-html:not(.fx-muted):not(.serious) #gamesView .menu-btn:nth-child(2),
-html:not(.fx-muted):not(.serious) #gta .g-screen .g-recap { animation-delay: 45ms }
-html:not(.fx-muted):not(.serious) #gamesView .menu-btn:nth-child(3),
-html:not(.fx-muted):not(.serious) #gta .g-screen .g-btns { animation-delay: 90ms }
-html:not(.fx-muted):not(.serious) #gamesView .menu-btn:nth-child(4) { animation-delay: 135ms }
+html.fx-muted .modal > .sheet, html.serious .modal > .sheet { animation: none }
 
 html:not(.fx-muted):not(.serious) .game tr.bm-guess-in > td {
-  animation: bm-clue-in .25s var(--bm-out) both;
-  animation-delay: calc(var(--bm-clue, 0) * 44ms);
+  animation: bm-clue-in .17s var(--bm-out) both;
+  animation-delay: calc(var(--bm-clue, 0) * 23ms);
 }
 @keyframes bm-clue-in {
-  from { opacity: .21; scale: .95 .88 }
+  from { opacity: .42; transform: translateY(3px) scale(.98) }
 }
 #daily-result:not([hidden]) > p:first-child::before {
   content: "";
@@ -132,9 +128,67 @@ html:not(.fx-muted):not(.serious) .game tr.bm-guess-in > td {
   rotate: 45deg;
 }
 html:not(.fx-muted):not(.serious) #daily-result.bm-seal-in > p:first-child::before {
-  animation: bm-amber-stamp .48s .12s var(--bm-out) both;
+  animation: bm-amber-stamp .34s .08s var(--bm-out) both;
 }
 @keyframes bm-amber-stamp {
   from { opacity: 0; scale: 1.8; rotate: 21deg }
   58% { opacity: 1; scale: .92 }
+}
+
+/* Одна система для дверей и текста. Пиксельные игры и 1С сохраняют свой шрифт. */
+html.bm-site:not(.serious) body,
+html.bm-guess:not(.serious) { font-family: var(--bm-ui) }
+html.bm-site:not(.serious) body:not(.adhd) :is(#menu,#gamesView) .menu-btn {
+  color: var(--bone);
+  background: linear-gradient(155deg, color-mix(in srgb, var(--bg2) 77%, #081321), var(--bg));
+  border: 1px solid color-mix(in srgb, var(--glow) 28%, transparent);
+  box-shadow: inset 0 1px #fff1, 0 5px 16px #02061355;
+}
+html.bm-site:not(.serious):not(.fx-muted) body:not(.adhd) :is(#menu,#gamesView) .menu-btn {
+  transition: transform .14s var(--bm-out), border-color .16s ease, background-color .16s ease;
+}
+html.bm-site:not(.serious) :is(#menu,#gamesView) .menu-btn:not(.menu-vote) > img {
+  border-color: color-mix(in srgb, var(--glow) 43%, transparent);
+}
+html.bm-site:not(.serious) #menu .menu-btn :is(.node-name,b) {
+  font: 650 .85rem/1.12 var(--bm-ui);
+  letter-spacing: .01em;
+}
+html.bm-site:not(.serious):not(.web) #menu .menu-btn b {
+  font-size: clamp(1.05rem,3vw,1.35rem);
+  line-height: 1.24;
+}
+html.bm-site:not(.serious) :is(#menu,#gamesView) .menu-btn > span { min-inline-size: 0 }
+html.bm-site:not(.serious) :is(#menu,#gamesView) .menu-btn:focus-visible {
+  border-color: var(--ember2);
+}
+@media (hover: hover) and (pointer: fine) {
+  html.bm-site:not(.serious) body:not(.adhd) :is(#menu,#gamesView) .menu-btn:not(.menu-vote):hover {
+    border-color: var(--ember2);
+    box-shadow: inset 0 1px #fff2, 0 7px 20px #0206138f;
+  }
+}
+html.bm-site:not(.serious):not(.fx-muted) :is(#menu,#gamesView) .menu-btn:not(.menu-vote):active {
+  transform: translateY(1px) scale(.97);
+}
+html.bm-site:not(.serious) body:not(.adhd) .game-roshan.alive { animation: none; border-color: #fa7e83 }
+html.bm-site.fx-muted .game-roshan.alive { animation: none }
+html.bm-site:not(.serious) :is(.login,.food-form,.music-upload) :is(input,textarea,select) { font-size: 1rem }
+html.bm-site:not(.serious) .view > h2.sec { margin: 0 0 .72em }
+html.bm-site:not(.serious) .view .menu-btn small { overflow-wrap: anywhere }
+
+html.bm-guess:not(.fx-muted):not(.serious) .modes a,
+html.bm-guess:not(.fx-muted):not(.serious) .entry button {
+  transition: transform .14s var(--bm-out), background-color .16s ease, border-color .16s ease;
+}
+html.bm-guess:not(.fx-muted):not(.serious) :is(.modes a,.entry button:not(:disabled)):active {
+  transform: scale(.975);
+}
+html.bm-guess .modes a[aria-current="true"] { border-color: var(--gold); color: var(--gold) }
+@media (max-width: 470px) {
+  html.bm-guess .modes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px }
+  html.bm-guess .modes a {
+    display: grid; place-items: center; text-align: center;
+    min-height: 44px; padding: 6px 7px; line-height: 1.2;
+  }
 }

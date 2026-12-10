@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru" class="winter">
+<html lang="ru" class="winter bm-site">
 <head>
 <meta charset="utf-8">
 <script>try{if(localStorage.getItem('bmSerious')==='1')document.documentElement.classList.add('serious');if(localStorage.getItem('bmFxMuted')==='1')document.documentElement.classList.add('fx-muted')}catch(e){}if(!document.documentElement.classList.contains('serious'))document.documentElement.classList.add('web-pending')</script>
@@ -14,6 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="broodmother">
 <link rel="apple-touch-icon" href="avatar.png">
 <link rel="icon" href="favicon.png">
+<link rel="preload" href="fonts/golos-text-ui.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 :root{
   --bg:#120a24;--bg2:#2a0f4a;--violet:#9b4dff;--pink:#ff4fb8;--glow:#d68bff;--text:#fbefff;
@@ -201,12 +202,12 @@ body{overflow-x:clip}
 }
 .adhd-btn{position:fixed;right:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:57;padding:10px 14px;border-radius:10px;border:1px solid var(--pink);background:rgba(0,0,0,.6);color:var(--glow);font:inherit;font-weight:700;letter-spacing:.06em;cursor:pointer;box-shadow:0 0 16px rgba(255,79,184,.35)}
 .adhd-btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
-.adhd .bg{animation:hue 1.5s steps(8) infinite}
+html:not(.fx-muted) .adhd .bg{animation:hue 1.5s steps(8) infinite}
 @keyframes hue{to{filter:hue-rotate(360deg)}}
-.adhd .card{animation:wiggle .5s ease-in-out infinite alternate}
-.adhd .card:nth-child(even){animation-direction:alternate-reverse}
+html:not(.fx-muted) .adhd .card{animation:wiggle .5s ease-in-out infinite alternate}
+html:not(.fx-muted) .adhd .card:nth-child(even){animation-direction:alternate-reverse}
 @keyframes wiggle{from{rotate:-1deg}to{rotate:1deg}}
-.adhd h1,.adhd .name{animation:boing .6s ease-in-out infinite alternate}
+html:not(.fx-muted) .adhd h1,html:not(.fx-muted) .adhd .name{animation:boing .6s ease-in-out infinite alternate}
 @keyframes boing{to{scale:1.08}}
 .games{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .menu-ico{display:grid;place-items:center;width:72px;height:72px;flex:none;border-radius:10px;border:2px solid rgba(241,227,200,.3);font-style:normal}
@@ -389,7 +390,7 @@ html.serious #voteView .vt-pair .w{color:#111}
 .menu-btn img{width:72px;height:72px;flex:none;object-fit:cover;border-radius:10px;border:2px solid rgba(241,227,200,.3)}
 .menu-btn b{display:block;font:700 1.7rem Georgia,serif}
 .menu-btn small{display:block;margin-top:4px;color:var(--muted);font-size:.9rem;line-height:1.35}
-.menu-btn:not(.menu-vote):hover,.menu-btn:focus-visible{border-color:var(--ember2);transform:translateY(-3px);box-shadow:0 6px 20px rgba(226,116,43,.35)}
+@media (hover:hover) and (pointer:fine){html:not(.fx-muted) .menu-btn:not(.menu-vote):hover{transform:translateY(-2px)}}
 .menu-btn.menu-vote{cursor:default}
 #renameCountdown{font-variant-numeric:tabular-nums}
 #renameCountdown:empty,#renameVoteButton[hidden]{display:none}
@@ -399,7 +400,7 @@ html.serious #voteView .vt-pair .w{color:#111}
 .view{position:relative;z-index:1;max-width:980px;margin:0 auto;padding:40px 20px;color:var(--bone)}
 .view[hidden],#heroesView[hidden],.drop[hidden],.lightbox[hidden],.login-wrap[hidden]{display:none}
 .ui-btn{border:1px solid rgba(241,227,200,.25);border-radius:10px;padding:10px 14px;background:rgba(255,255,255,.06);color:var(--bone);font:inherit;cursor:pointer;transition:background .2s,transform .2s,border-color .2s}
-.ui-btn:hover,.ui-btn:focus-visible{background:rgba(255,255,255,.14);border-color:var(--ember2);transform:translateY(-2px)}
+@media (hover:hover) and (pointer:fine){.ui-btn:hover{background:rgba(255,255,255,.14);border-color:var(--ember2)}}
 .ui-btn:focus-visible{outline:3px solid var(--ember2);outline-offset:3px}
 .ui-btn.main{border-color:var(--ember2)}
 .ui-btn:disabled{opacity:.5;cursor:progress;transform:none}
@@ -423,7 +424,7 @@ html.serious #voteView .vt-pair .w{color:#111}
 .lightbox{background:rgba(5,2,12,.92);cursor:zoom-out}
 .lightbox img{max-width:100%;max-height:calc(100vh - 32px);border-radius:12px;border:2px solid var(--pink)}
 .login-wrap{background:rgba(5,2,12,.7)}
-.login{width:min(400px,100%);padding:20px;border-radius:14px;background:rgba(10,5,20,.95);border:1px solid var(--pink);box-shadow:0 0 30px rgba(0,0,0,.6);color:var(--bone);animation:toastIn .25s ease-out}
+.login{width:min(400px,100%);padding:20px;border-radius:14px;background:rgba(10,5,20,.95);border:1px solid var(--pink);box-shadow:0 0 30px rgba(0,0,0,.6);color:var(--bone)}
 .login h3{font:700 1.5rem Georgia,serif}
 .login p{margin-top:6px;color:var(--muted);font-size:.9rem;line-height:1.4}
 .login label{display:grid;gap:6px;margin-top:14px;color:var(--muted);font-size:.9rem}
@@ -544,8 +545,8 @@ html.web:not(.serious) #heroesView:not([hidden]),html.web:not(.serious) #gamesVi
 html.web:not(.serious) #gamesView:not([hidden]),html.web:not(.serious) #musicView:not([hidden]),html.web:not(.serious) #photosView:not([hidden]),html.web:not(.serious) #foodView:not([hidden]),html.web:not(.serious) #voteView:not([hidden]){padding-left:max(20px,calc((100% - 940px) / 2));padding-right:max(20px,calc((100% - 940px) / 2))}
 html.web:not(.serious) .hero-panel{padding-top:16px}
 html.web:not(.serious) #heroesView [id]{scroll-margin-top:calc(76px + env(safe-area-inset-top,0px))}
-html:not(.fx-muted):not(.serious) .hero-panel.hero-arriving.active .art{animation:heroDeal .38s cubic-bezier(.16,1,.3,1) both}
-html:not(.fx-muted):not(.serious) .hero-panel.hero-arriving.active .intro>:not(.art){animation:heroCaption .32s cubic-bezier(.16,1,.3,1) both}
+html:not(.fx-muted):not(.serious) .hero-panel.hero-arriving.active .art{animation:heroDeal .24s cubic-bezier(.16,1,.3,1) both}
+html:not(.fx-muted):not(.serious) .hero-panel.hero-arriving.active .intro>:not(.art){animation:heroCaption .18s cubic-bezier(.16,1,.3,1) both}
 @keyframes heroDeal{from{transform:translateX(var(--hero-enter,16px)) scale(.98);opacity:.65}}
 @keyframes heroCaption{from{transform:translateX(calc(var(--hero-enter,16px) * .5));opacity:.72}}
 html.web:not(.serious).sheet-open .sheet-bar{position:fixed;left:0;right:0;top:0;z-index:41;display:flex;align-items:center;gap:12px;padding:calc(6px + env(safe-area-inset-top,0px)) 76px 6px 66px;background:color-mix(in srgb,var(--bg) 84%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid rgba(241,227,200,.1)}
@@ -583,7 +584,7 @@ html.serious .sheet-back{border-color:#777}
   html.web:not(.serious) footer>.valve{display:block;margin-bottom:2px}
 }
 </style>
-<link rel="stylesheet" href="css/motion.css?v=2">
+<link rel="stylesheet" href="css/motion.css?v=3">
 </head>
 <body>
 <div class="odin"><span class="odin-title"><b>1С</b>:Добрянка, редакция 8.3</span><button type="button" class="odin-btn odin-print" id="odinPrint">Печать</button><button type="button" class="odin-btn" id="odinBtn" aria-pressed="false">1С</button></div>
@@ -2508,13 +2509,14 @@ html.serious .sheet-back{border-color:#777}
   reset();sync();
 })();
 </script>
-<script src="js/loud.js?v=1"></script>
+<script src="js/loud.js?v=2"></script>
 <script>
 (function(){
   var c=document.getElementById('fx'),x=c.getContext('2d'),W,H,bolts=[],embers=[],p=0;
-  var still=document.documentElement.classList.contains('serious'),clickFlash=0,lastFlash=0;
+  var still=document.documentElement.classList.contains('serious'),clickFlash=0,lastFlash=0,stormFrame=0;
+  function stormOn(){return !still&&!fxMuted()&&!document.hidden&&document.body.classList.contains('adhd')}
   function size(){var d=Math.min(1.5,devicePixelRatio||1);W=c.width=innerWidth*d;H=c.height=innerHeight*d;x.setTransform(d,0,0,d,0,0);W/=d;H/=d}
-  size();addEventListener('resize',size);
+  addEventListener('resize',function(){if(stormOn())size()});
 
   function upd(){p=Math.min(1,Math.max(0,scrollY/(innerHeight*.85)));document.documentElement.style.setProperty('--p',p)}
   addEventListener('scroll',upd,{passive:true});upd();
@@ -2545,11 +2547,18 @@ html.serious .sheet-back{border-color:#777}
     if(!thunderMaster){thunderMaster=audioCtx.createGain();thunderMaster.connect(audioCtx.destination)}
     return thunderMaster;
   }
-  addEventListener('bm:fx-change',function(){
-    if(!fxMuted())return;
-    bolts.length=0;clickFlash=0;
+  function syncStorm(){
+    if(stormOn()){
+      if(!stormFrame){size();next=performance.now()+1200;stormFrame=requestAnimationFrame(frame)}
+      return;
+    }
+    cancelAnimationFrame(stormFrame);stormFrame=0;
+    bolts.length=0;embers.length=0;clickFlash=0;x.clearRect(0,0,W,H);
     if(thunderMaster){thunderMaster.disconnect();thunderMaster=null;thunderBus=null;thunderReverb=null}
-  });
+  }
+  addEventListener('bm:fx-change',syncStorm);
+  addEventListener('bm:adhd-change',syncStorm);
+  document.addEventListener('visibilitychange',syncStorm);
   function thunderOut(){
     if(!thunderBus){
       thunderBus=audioCtx.createDynamicsCompressor();
@@ -2631,7 +2640,7 @@ html.serious .sheet-back{border-color:#777}
 
   // Молнии по всему экрану при каждом клике
   function clickLightning(e){
-    if(fxMuted()||e.bmSectionMotion||e.target===document.getElementById('fxToggle'))return;
+    if(!stormOn()||e.bmSectionMotion||e.target.closest?.('#fxToggle,#adhdBtn,.odin'))return;
     playThunder(e&&e.clientX!=null?e.clientX/W*2-1:0,.15+Math.random()*.45);
     if(performance.now()-lastFlash>330){clickFlash=1;lastFlash=performance.now()}
     for(var q=0;q<4;q++){
@@ -2662,6 +2671,7 @@ html.serious .sheet-back{border-color:#777}
 
   var next=0;
   function frame(t){
+    if(!stormOn()){syncStorm();return}
     x.clearRect(0,0,W,H);
     x.lineJoin='round';x.lineCap='round';
     if(clickFlash>0.015){
@@ -2691,9 +2701,8 @@ html.serious .sheet-back{border-color:#777}
         x.beginPath();x.arc(m.x,m.y,m.r,0,6.3);x.fill();
       }
     }
-    requestAnimationFrame(frame);
+    stormFrame=requestAnimationFrame(frame);
   }
-  if(!still)requestAnimationFrame(frame);
 
   var hv=document.getElementById('heroVid');
   if(hv){
@@ -2811,11 +2820,14 @@ html.serious .sheet-back{border-color:#777}
       setTimeout(function(){s.remove()},700);
     });
   }
+  var crawlTimer=0,glitchTimer=0;
+  function chaos(){return !serious&&!fxMuted()&&!away()&&document.body.classList.contains('adhd')}
   function crawl(){
-    if(!fxMuted()&&!away()&&document.querySelectorAll('.spider').length<3)spider();
-    setTimeout(crawl,5000+Math.random()*9000);
+    crawlTimer=0;
+    if(!chaos())return;
+    if(document.querySelectorAll('.spider').length<3)spider();
+    crawlTimer=setTimeout(crawl,5000+Math.random()*9000);
   }
-  if(!serious)setTimeout(crawl,2500);
 
   var realTitle=document.title,awayTitles=['Триада видит, что ты ушёл','Азалина плачет 🕷️','вернись, сука','МВД Добрянки уже выехало','Pis`master ждёт'];
   document.addEventListener('visibilitychange',function(){
@@ -2830,14 +2842,20 @@ html.serious .sheet-back{border-color:#777}
   function gg(){announce('GG WP')}
   var streak=0,lastKill=0,firstBlood=true,streakNames={2:'DOUBLE KILL',3:'TRIPLE KILL',4:'ULTRA KILL',5:'RAMPAGE!',7:'WICKED SICK',9:'GODLIKE',12:'BEYOND GODLIKE'};
   addEventListener('click',function(e){
-    if(serious||fxMuted()||e.bmSectionMotion||e.target.closest&&e.target.closest('#roshan,#adhdBtn,#gtaBtn,#fxToggle'))return;
+    if(!chaos()||e.bmSectionMotion||e.target.closest&&e.target.closest('#roshan,#adhdBtn,#gtaBtn,#fxToggle'))return;
     var now=Date.now();streak=now-lastKill<1300?streak+1:1;lastKill=now;
     if(firstBlood){firstBlood=false;announce('FIRST BLOOD')}
     else if(streakNames[streak]){announce(streakNames[streak]);if(streak===3)showTripleKill()}
   });
   var tripleKill=document.getElementById('tripleKill');
-  addEventListener('bm:fx-change',function(){
-    if(!fxMuted())return;
+  function syncChaos(){
+    if(chaos()){
+      if(!crawlTimer)crawlTimer=setTimeout(crawl,2800);
+      if(!glitchTimer)glitchTimer=setTimeout(glitch,1200);
+      return;
+    }
+    clearTimeout(crawlTimer);clearTimeout(glitchTimer);crawlTimer=glitchTimer=0;
+    document.querySelectorAll('.glitch').forEach(function(el){el.classList.remove('glitch')});
     announcer.classList.remove('show');tripleKill.classList.remove('show');
     announcer.textContent='';streak=0;lastKill=0;
     invasionTimers.forEach(function(id){clearTimeout(id)});invasionTimers.clear();
@@ -2850,7 +2868,10 @@ html.serious .sheet-back{border-color:#777}
     vx.clearRect(0,0,vw,vh);document.body.classList.remove('shake');
     portraitArt.classList.remove('spin');
     if(toastEl.dataset.fx==='1'){clearTimeout(toastTimer);toastEl.hidden=true;}
-  });
+  }
+  addEventListener('bm:fx-change',syncChaos);
+  addEventListener('bm:adhd-change',syncChaos);
+  document.addEventListener('visibilitychange',syncChaos);
   function showTripleKill(){tripleKill.classList.remove('show');void tripleKill.offsetWidth;tripleKill.classList.add('show')}
   function ez(){toast('На тебя написали заяву в МВД Добрянки. Low priority: 5 игр')}
   function invasion(){
@@ -2933,13 +2954,13 @@ html.serious .sheet-back{border-color:#777}
     labels.push(label);runVfx();
   }
   if(!serious)addEventListener('click',function(e){
-    if(fxMuted()||e.bmSectionMotion||e.target===fxToggle)return;
+    if(!chaos()||e.bmSectionMotion||e.target.closest?.('#fxToggle,#adhdBtn,.odin'))return;
     burst(e.clientX,e.clientY,26);damage(e.clientX,e.clientY);
   });
 
   var trailPalette=themePalette(),trailPaletteAt=0,lastTrail=0;
   addEventListener('pointermove',function(e){
-    if(serious||fxMuted())return;
+    if(!chaos()||e.pointerType==='touch')return;
     var now=performance.now();
     if(now-lastTrail<16)return;
     lastTrail=now;
@@ -2949,6 +2970,8 @@ html.serious .sheet-back{border-color:#777}
   },{passive:true});
 
   function glitch(){
+    glitchTimer=0;
+    if(!chaos())return;
     var visible=[].filter.call(document.querySelectorAll('h1,.name,.sec,.ah b,.switch-name'),function(el){
       var r=el.getBoundingClientRect();return r.width>0&&r.bottom>0&&r.top<innerHeight;
     });
@@ -2956,15 +2979,15 @@ html.serious .sheet-back{border-color:#777}
       var el=pick(visible);el.classList.add('glitch');
       setTimeout(function(){el.classList.remove('glitch')},900);
     }
-    setTimeout(glitch,1500+Math.random()*3000);
+    glitchTimer=setTimeout(glitch,1500+Math.random()*3000);
   }
-  if(!serious)glitch();
 
   var adhdBtn=document.getElementById('adhdBtn'),adhdTimer=0;
   adhdBtn.addEventListener('click',function(){
     var on=document.body.classList.toggle('adhd');
     adhdBtn.setAttribute('aria-pressed',on);adhdBtn.textContent=on?'СДВГ ВКЛ':'СДВГ';
     clearInterval(adhdTimer);
+    dispatchEvent(new Event('bm:adhd-change'));
     if(!on)return;
     announce('СДВГ РЕЖИМ');
     adhdTimer=setInterval(function(){
@@ -3003,7 +3026,7 @@ html.serious .sheet-back{border-color:#777}
   var gtaBtn=document.getElementById('gtaBtn');
   gtaBtn.addEventListener('click',function(){
     gtaBtn.disabled=true;
-    import('./js/gta.js?v=4eb5e98bm1').then(function(m){return m.open({loot:loot,saveLoot:saveLoot})})
+    import('./js/gta.js?v=4eb5e98bm2').then(function(m){return m.open({loot:loot,saveLoot:saveLoot})})
       .catch(function(e){console.error(e);toast('GTA VI опять перенесли: видюха не тянет')})
       .then(function(){gtaBtn.disabled=false});
   });
@@ -3095,11 +3118,12 @@ html.serious .sheet-back{border-color:#777}
 </script>
 <script src="js/photos.js?v=3" defer></script>
 <script src="js/vote.js?v=9" defer></script>
-<script src="js/music.js?v=7" defer></script>
+<script src="js/music.js?v=8" defer></script>
 <script src="js/music-library.js?v=4" defer></script>
-<script src="js/food.js?v=5" defer></script>
+<script src="js/food.js?v=6" defer></script>
 <script src="js/web.js?v=3" defer></script>
 <script src="js/warp.js?v=2" defer></script>
-<script src="js/sections.js?v=4" defer></script>
+<script src="js/motion-preferences.js?v=2" defer></script>
+<script src="js/sections.js?v=5" defer></script>
 </body>
 </html>

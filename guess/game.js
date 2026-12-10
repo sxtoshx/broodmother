@@ -398,7 +398,11 @@ function refreshDay(now=Date.now(), force=false) {
 window.addEventListener('hashchange',()=>{
   const selected=readMode(location.hash);
   if(selected===mode)return;
-  mode=selected; showMode(); refreshDay(Date.now(),true);
+  const direction=MODES.indexOf(selected)>MODES.indexOf(mode)?1:-1;
+  mode=selected; showMode();
+  if (refreshDay(Date.now(),true)) {
+    window.BroodMotion?.enter(document.querySelector('.game'),{x:direction*8,y:0,duration:185});
+  }
 });
 function guess(hero) {
   if(!roster || refreshDay()) return;
