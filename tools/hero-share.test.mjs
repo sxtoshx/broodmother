@@ -43,5 +43,8 @@ test('manual fallback opens apps, and VK goes to the web sharing form', async ()
   const vk=html.match(/<a id="share-vk" href="([^"]+)"/)?.[1];
   assert.equal(new URL(vk).origin + new URL(vk).pathname,'https://vk.com/share.php');
   assert.equal(new URL(vk).searchParams.get('url'),url);
-  assert.match(html, /id="share-native" hidden/);
+  assert.match(html, /id="share-native" disabled/);
+  const links=html.slice(html.indexOf('class="share-platforms"'), html.indexOf('<label class="sr" for="share-copy"'));
+  const order=[...links.matchAll(/>(Telegram|Discord|ВК|Меню отправки)</g)].map(([,label])=>label);
+  assert.deepEqual(order,['Telegram','Discord','ВК','Меню отправки']);
 });

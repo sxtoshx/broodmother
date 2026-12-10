@@ -21,8 +21,8 @@ const shareNote = $('share-note');
 const shareHint = $('share-hint');
 const shareNative = $('share-native');
 const shareVk = $('share-vk');
-const manualAppLinks = [...shareDialog.querySelectorAll('[data-share-platform]')];
-let shareVariant=-1, shareRun=0;
+const appLinks = [...shareDialog.querySelectorAll('[data-share-platform]')];
+let shareVariant=-1, shareRun=0, nativeShareAvailable=false, nativeSharePending=false;
 
 const attributes = ['Сила','Ловкость','Интеллект','Универсал'];
 const positionNames = ['','Керри','Мид','Оффлейн','Частичная поддержка','Полная поддержка'];
@@ -202,7 +202,7 @@ $('share-result').addEventListener('click',()=>{
   shareVariant=index;
   shareRun++;
   shareCopy.value=text;
-  shareNative.disabled=false;
+  nativeSharePending=false;
   setNativeShare(canShareText(text));
   shareNote.textContent='';
   shareDialog.showModal();
@@ -218,28 +218,33 @@ function canShareText(text) {
   } catch { return false; }
 }
 function setNativeShare(available) {
-  shareNative.hidden=!available;
-  for(const link of manualAppLinks)link.hidden=available;
+  nativeShareAvailable=available;
+  shareNative.disabled=!available || nativeSharePending;
   shareHint.textContent=available
-    ? 'В меню устройства выбери Telegram или Discord, если они доступны. ВК откроется в браузере.'
-    : 'ВК откроет окно отправки. Для Telegram и Discord открой приложение, выбери чат и вставь текст.';
+    ? 'Для Telegram и Discord откроется меню устройства: выбери там приложение. ВК откроется в браузере.'
+    : 'Меню устройства недоступно. Telegram и Discord откроются с текстом в буфере, ВК — в браузере.';
 }
-shareNative.addEventListener('click',async ()=>{
-  if(!shareDialog.open || !shareCopy.value || shareNative.disabled)return;
+async function openNativeShare() {
+  if(!shareDialog.open || !shareCopy.value || !nativeShareAvailable || nativeSharePending)return;
   const turn=shareRun;
+  nativeSharePending=true;
   shareNative.disabled=true;
   shareNote.textContent='';
   try {
-    // Одна строка данных: некоторые приложения переставляют отдельное поле URL.
+    // Передаём одним текстом: отдельное поле URL некоторые приложения переставляют.
     await navigator.share({text:shareCopy.value});
   } catch (error) {
     if(turn!==shareRun || !shareDialog.open || error?.name==='AbortError')return;
     setNativeShare(false);
-    shareNote.textContent='Не удалось открыть меню. Открой приложение вручную или скопируй текст.';
+    shareNote.textContent='Не удалось открыть меню. Нажми Telegram или Discord ещё раз или скопируй текст.';
   } finally {
-    if(turn===shareRun)shareNative.disabled=false;
+    if(turn===shareRun) {
+      nativeSharePending=false;
+      shareNative.disabled=!nativeShareAvailable;
+    }
   }
-});
+}
+shareNative.addEventListener('click',openNativeShare);
 async function copyShare(platform) {
   const turn=shareRun, full=shareCopy.value, isVk=platform==='ВК';
   if(!shareDialog.open || !full)return;
@@ -257,7 +262,14 @@ async function copyShare(platform) {
 }
 $('share-copy-button').addEventListener('click',()=>copyShare());
 shareVk.addEventListener('click',()=>copyShare('ВК'));
-for(const link of manualAppLinks)link.addEventListener('click',()=>copyShare(link.dataset.sharePlatform));
+for(const link of appLinks)link.addEventListener('click',event=>{
+  if(!nativeShareAvailable || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+    copyShare(link.dataset.sharePlatform);
+    return;
+  }
+  event.preventDefault();
+  openNativeShare();
+});
 function portrait(hero) {
   const img = document.createElement('img');
   img.className='portrait'; img.alt=''; img.width=44; img.height=28;
