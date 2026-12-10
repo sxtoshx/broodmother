@@ -167,12 +167,17 @@ footer { color: var(--muted); font-size: .84rem; margin-top: 20px }
 .share-footer button { min-height: 44px }
 #share-note { min-height: 1.2em; color: var(--muted); font-size: .83rem }
 
-/* Решённое можно открыть снова, даже когда его вкладка больше не подсвечивается. */
+/* Несыгранные ещё зовут к себе, решённые остаются читаемыми и доступными. */
+html.bm-guess .modes a:not(#results-link):not([data-solved]):not([aria-current]) {
+  color: #e2effd; border-color: #709cb9; background: #1a3954;
+}
 html.bm-guess .modes a[data-solved],
 html.bm-guess .modes a[data-solved][aria-current="true"] {
-  color: #a7bccb; border-color: #40596c; background: #101e2e;
+  color: #818d9e; border-color: #354050; background: #131820;
 }
-html.bm-guess .modes a[data-solved]:hover { color: #c6d9e7; border-color: #6bacc6aa }
+@media (hover: hover) and (pointer: fine) {
+  html.bm-guess .modes a[data-solved]:hover { color: #a9b5c5; border-color: #536173 }
+}
 .modes #results-link { grid-column: 1 / -1 }
 .results-panel {
   background: radial-gradient(ellipse at 92% -12%, #51443775, transparent 63%), var(--panel);
