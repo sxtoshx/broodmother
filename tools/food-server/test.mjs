@@ -59,7 +59,9 @@ const serve = async (t, options = {}) => {
     return id;
   };
   const fix = (session, id, note = 'это курица, а не свинина') => call('/api/food/fix', { body: { id, note }, session });
-  return { url, call, login, upload, publish, post, fix, dir, clock, port: server.address().port };
+  const like = (session, id, liked = true) => call('/api/food/like', { body: { id, liked }, session });
+  const feed = async (session) => (await (await call('/api/food/feed', { session })).json()).meals;
+  return { url, call, login, upload, publish, post, fix, like, feed, dir, clock, port: server.address().port };
 };
 
 test('only real JPEG, PNG or WebP bytes pass, whatever the data URL claims', () => {
@@ -415,4 +417,56 @@ test('a fix that finds no food leaves the meal as it was', async (t) => {
   const { meals } = await (await app.call('/api/food/feed', { session: ann })).json();
   assert.deepEqual([meals[0].items, meals[0].kcal_min, meals[0].kcal_max], [['Борщ'], 150, 250]);
   assert.deepEqual((await (await app.call('/api/food/top', { session: ann })).json()).week, [{ name: 'Аня', kcal: 200, photos: 1, me: true }]);
+});
+
+const social = ({ id, likes, liked, likers }) => ({ id, likes, liked, likers });
+
+test('a like is counted once, can be taken back, and is shown with the last names', async (t) => {
+  const app = await serve(t, { members: new Set([101, 202, 303]) });
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob'), eve = await app.login('token-eve');
+  const id = await app.post(ann);
+  assert.deepEqual(await (await app.like(bob, id)).json(), { id, likes: 1, liked: true, likers: ['Боб'] });
+  assert.deepEqual(await (await app.like(bob, id)).json(), { id, likes: 1, liked: true, likers: ['Боб'] });
+  app.clock.now += 60_000;
+  assert.equal((await app.like(eve, id)).status, 200);
+  assert.deepEqual(social((await app.feed(ann))[0]), { id, likes: 2, liked: false, likers: ['Ева', 'Боб'] });
+  assert.deepEqual(await (await app.like(bob, id, false)).json(), { id, likes: 1, liked: false, likers: ['Ева'] });
+  assert.deepEqual(await (await app.like(bob, id, false)).json(), { id, likes: 1, liked: false, likers: ['Ева'] });
+  assert.deepEqual(social((await app.feed(eve))[0]), { id, likes: 1, liked: true, likers: ['Ева'] });
+});
+
+test('nobody likes their own plate, a draft, a missing post or without a subscription', async (t) => {
+  const app = await serve(t);
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob'), eve = await app.login('token-eve');
+  const id = await app.post(ann);
+  const draft = (await (await app.upload(ann, jpeg(2))).json()).id;
+  assert.equal((await app.like(ann, id)).status, 409);
+  assert.equal((await app.like(bob, draft)).status, 404);
+  assert.equal((await app.like(bob, id + 100)).status, 404);
+  assert.equal((await app.like(eve, id)).status, 403);
+  assert.equal((await app.like(null, id)).status, 401);
+  assert.deepEqual(social((await app.feed(bob))[0]), { id, likes: 0, liked: false, likers: [] });
+});
+
+test('publishing moves the post to the moment it entered the feed', async (t) => {
+  const clock = { now: Date.parse('2026-12-13T23:50:00+05:00') };
+  const app = await serve(t, { clock });
+  const ann = await app.login('token-ann');
+  const { id } = await (await app.upload(ann)).json();
+  clock.now = Date.parse('2026-12-14T00:10:00+05:00');
+  assert.equal((await app.publish(ann, id)).status, 200);
+  assert.equal((await app.feed(ann))[0].at, clock.now);
+  assert.deepEqual((await (await app.call('/api/food/top', { session: ann })).json()).week, [{ name: 'Аня', kcal: 200, photos: 1, me: true }]);
+});
+
+test('a deleted post takes its likes with it', async (t) => {
+  const app = await serve(t);
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  const id = await app.post(ann);
+  await app.like(bob, id);
+  assert.equal((await app.call('/api/food/delete', { body: { id }, session: ann })).status, 200);
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(join(app.dir, 'food.db'));
+  assert.equal(db.prepare('SELECT count(*) AS n FROM likes').get().n, 0);
+  db.close();
 });

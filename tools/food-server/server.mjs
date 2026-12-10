@@ -147,6 +147,8 @@ export function createApp({
     );
     CREATE INDEX IF NOT EXISTS meals_at ON meals (at);
     CREATE INDEX IF NOT EXISTS meals_user_hash ON meals (user, hash);
+    CREATE TABLE IF NOT EXISTS likes (id INTEGER PRIMARY KEY AUTOINCREMENT, meal INTEGER NOT NULL, user INTEGER NOT NULL, at INTEGER NOT NULL, until INTEGER);
+    CREATE UNIQUE INDEX IF NOT EXISTS likes_active ON likes (meal, user) WHERE until IS NULL;
   `);
   if (!db.prepare('PRAGMA table_info(meals)').all().some((c) => c.name === 'published')) {
     db.exec('ALTER TABLE meals ADD COLUMN published INTEGER NOT NULL DEFAULT 1');
@@ -162,7 +164,13 @@ export function createApp({
     seenPhoto: db.prepare('SELECT id FROM meals WHERE user = ? AND hash = ? AND at >= ? AND published = 1 AND id != ? LIMIT 1'),
     saveMeal: db.prepare('INSERT INTO meals (user, at, kcal, kcal_min, kcal_max, protein, fat, carbs, confidence, items, hash, media, published) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)'),
     fixMeal: db.prepare('UPDATE meals SET kcal = ?, kcal_min = ?, kcal_max = ?, protein = ?, fat = ?, carbs = ?, confidence = ?, items = ? WHERE id = ? AND photo = 1'),
-    publish: db.prepare('UPDATE meals SET published = 1 WHERE id = ?'),
+    publish: db.prepare('UPDATE meals SET published = 1, at = ? WHERE id = ?'),
+    like: db.prepare('INSERT OR IGNORE INTO likes (meal, user, at) VALUES (?, ?, ?)'),
+    unlike: db.prepare('UPDATE likes SET until = ? WHERE meal = ? AND user = ? AND until IS NULL'),
+    likeCount: db.prepare('SELECT count(*) AS n FROM likes WHERE meal = ? AND until IS NULL'),
+    liked: db.prepare('SELECT 1 AS yes FROM likes WHERE meal = ? AND user = ? AND until IS NULL'),
+    likers: db.prepare('SELECT u.name FROM likes l JOIN users u ON u.id = l.user WHERE l.meal = ? AND l.until IS NULL ORDER BY l.at DESC, l.id DESC LIMIT 2'),
+    forgetLikes: db.prepare('DELETE FROM likes WHERE meal = ?'),
     meal: db.prepare('SELECT * FROM meals WHERE id = ?'),
     dropMeal: db.prepare('DELETE FROM meals WHERE id = ?'),
     feed: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.items, u.name FROM meals m JOIN users u ON u.id = m.user
@@ -381,12 +389,18 @@ export function createApp({
     return { name: q.userName.get(user)?.name || '', eligible: await eligibility(user), left: left(user) };
   };
 
+  const social = (meal, user) => ({
+    likes: q.likeCount.get(meal).n,
+    liked: !!q.liked.get(meal, user),
+    likers: q.likers.all(meal).map((r) => r.name),
+  });
+
   const feed = async (req, url) => {
     const user = await member(req);
     const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
     const meals = q.feed.all(before).map((m) => ({
       id: m.id, name: m.name, at: m.at, kcal_min: m.kcal_min, kcal_max: m.kcal_max,
-      items: JSON.parse(m.items).map((item) => item.name), photo: photoUrl(m.id), mine: m.user === user,
+      items: JSON.parse(m.items).map((item) => item.name), photo: photoUrl(m.id), mine: m.user === user, ...social(m.id, user),
     }));
     return { meals, more: meals.length === FEED_PAGE };
   };
@@ -403,9 +417,21 @@ export function createApp({
     if (!meal || meal.user !== user || !meal.photo) throw new Fail(404, 'Нет такого фото.');
     if (!meal.published) {
       if (q.seenPhoto.get(user, meal.hash, now() - PHOTO_DAYS * DAY, meal.id)) throw new Fail(409, 'Это фото уже было в ленте.');
-      q.publish.run(meal.id);
+      q.publish.run(now(), meal.id);
     }
     return { ok: true, id: meal.id };
+  };
+
+  const like = async (req) => {
+    const user = await member(req);
+    const body = await readBody(req);
+    if (typeof body?.liked !== 'boolean') throw new Fail(400, 'Кривой запрос.');
+    const meal = q.meal.get(Number(body.id) || 0);
+    if (!meal || !meal.published || !meal.photo) throw new Fail(404, 'Нет такого фото.');
+    if (meal.user === user) throw new Fail(409, 'Свою тарелку лайкать нельзя.');
+    if (body.liked) q.like.run(meal.id, user, now());
+    else q.unlike.run(now(), meal.id, user);
+    return { id: meal.id, ...social(meal.id, user) };
   };
 
   const remove = async (req) => {
@@ -413,6 +439,7 @@ export function createApp({
     const meal = q.meal.get(Number((await readBody(req))?.id) || 0);
     if (!meal || meal.user !== user) throw new Fail(404, 'Нет такого фото.');
     q.dropMeal.run(meal.id);
+    q.forgetLikes.run(meal.id);
     rmSync(photoPath(meal.id, meal.media), { force: true });
     return { ok: true };
   };
@@ -433,6 +460,7 @@ export function createApp({
     'GET /api/food/top': top,
     'POST /api/food/publish': publish,
     'POST /api/food/fix': fix,
+    'POST /api/food/like': like,
     'POST /api/food/delete': remove,
   };
 
