@@ -12,8 +12,9 @@
     return { button: button, id: id, hash: '#' + id.replace(/View$/, ''), panel: document.getElementById(id) };
   });
   function web() { return root.classList.contains('web'); }
-  var strand = null;
+  var strand = null, strandTimer = 0;
   function cutThread() {
+    clearTimeout(strandTimer);
     if (strand) strand.remove();
     strand = null;
   }
@@ -31,11 +32,12 @@
       path.setAttribute('pathLength', '1');
       svg.appendChild(path);
     });
+    var pulse = svg.firstChild.cloneNode(false);
+    pulse.setAttribute('class', 'head');
+    svg.appendChild(pulse);
     document.body.appendChild(svg);
     strand = svg;
-    svg.addEventListener('animationend', function (e) {
-      if (e.target === svg.lastChild && strand === svg) cutThread();
-    });
+    strandTimer = setTimeout(cutThread, 560);
   }
   addEventListener('bm:fx-change', cutThread);
 
@@ -77,7 +79,10 @@
     if (video) video.play().catch(function () {});
     dispatchEvent(new CustomEvent('view:open', { detail: active.id }));
     focusBack();
-    if (origin && web() && !root.matches('.fx-muted,.serious')) traceThread(origin, title.getBoundingClientRect());
+    if (origin && web() && !root.matches('.fx-muted,.serious')) {
+      traceThread(origin, title.getBoundingClientRect());
+      return true;
+    }
   }
   function sync() {
     var hash = location.hash;
@@ -102,7 +107,7 @@
         if (active) history.replaceState(history.state, '', section.hash);
         else history.pushState({ bmSection: true }, '', section.hash);
       }
-      show(section, event.detail && web() ? section.button.getBoundingClientRect() : null);
+      if (show(section, web() ? section.button.getBoundingClientRect() : null)) event.bmSectionMotion = true;
     });
   });
   back.addEventListener('click', close);

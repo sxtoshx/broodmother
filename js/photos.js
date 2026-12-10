@@ -118,7 +118,7 @@
       var open = document.createElement('button'); open.type = 'button'; open.className = 'open'; open.setAttribute('aria-label', 'Открыть фото');
       var img = document.createElement('img'); img.src = url; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
       open.appendChild(img);
-      open.addEventListener('click', function () { openLightbox(url); });
+      open.addEventListener('click', function () { openLightbox(url, img); });
       var cap = document.createElement('figcaption');
       var d = document.createElement('span');
       d.textContent = new Date(p.created_at).toLocaleDateString('ru-RU');
@@ -227,11 +227,38 @@
   });
 
   /* ---------- просмотр ---------- */
-  function openLightbox(url) { lbImg.src = url; lb.hidden = false; }
-  lb.addEventListener('click', function () { lb.hidden = true; lbImg.removeAttribute('src'); });
+  var photoRun = 0;
+  function openLightbox(url, source) {
+    var from = source.getBoundingClientRect();
+    var run = ++photoRun;
+    lb.classList.remove('bm-photo-in');
+    lbImg.onload = null;
+    lbImg.src = url;
+    lb.hidden = false;
+    if (document.documentElement.matches('.fx-muted,.serious')) return;
+    function enter() {
+      if (run !== photoRun || lb.hidden || !lbImg.naturalWidth) return;
+      var to = lbImg.getBoundingClientRect();
+      if (!from.width || !from.height || !to.width || !to.height) return;
+      lbImg.style.setProperty('--photo-x', (from.left + from.width / 2 - to.left - to.width / 2) + 'px');
+      lbImg.style.setProperty('--photo-y', (from.top + from.height / 2 - to.top - to.height / 2) + 'px');
+      lbImg.style.setProperty('--photo-scale', Math.min(1, Math.max(.12, Math.min(from.width / to.width, from.height / to.height))));
+      lb.classList.add('bm-photo-in');
+    }
+    if (lbImg.complete) enter();
+    else lbImg.onload = enter;
+  }
+  function closeLightbox() {
+    photoRun++;
+    lb.hidden = true;
+    lb.classList.remove('bm-photo-in');
+    lbImg.onload = null;
+    lbImg.removeAttribute('src');
+  }
+  lb.addEventListener('click', closeLightbox);
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
-    if (!lb.hidden) { lb.hidden = true; lbImg.removeAttribute('src'); }
+    if (!lb.hidden) closeLightbox();
     else if (!wrap.hidden) closeLogin();
   });
 

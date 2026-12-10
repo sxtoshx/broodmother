@@ -1,0 +1,111 @@
+/* Живая паутина. Декор выключают FX и 1С, а не настройки ОС. */
+html {
+  --bm-out: cubic-bezier(.16, 1, .3, 1);
+  --bm-silk: cubic-bezier(.22, .64, .32, 1);
+}
+
+html.web-in:not(.fx-muted):not(.serious) .web-layer { animation: none }
+html.web-in:not(.fx-muted):not(.serious) .web-layer line,
+html.web-in:not(.fx-muted):not(.serious) .web-layer path {
+  stroke-dasharray: 1;
+  animation: bm-weave .59s var(--bm-silk) both;
+  animation-delay: var(--weave-delay, 0ms);
+}
+@keyframes bm-weave {
+  from { stroke-dashoffset: 1; opacity: 0 }
+  24% { opacity: 1 }
+  to { stroke-dashoffset: 0 }
+}
+html.web-in:not(.fx-muted):not(.serious) #menu .menu-btn {
+  animation: bm-node-in .42s var(--bm-out) both;
+  animation-delay: calc(var(--i, 0) * 55ms + 230ms);
+}
+@keyframes bm-node-in {
+  from { opacity: .15; scale: .86 }
+  66% { scale: 1.035 }
+}
+html:not(.fx-muted):not(.serious) .section-thread path.head {
+  stroke: var(--glow);
+  stroke-width: 3;
+  stroke-dasharray: .13 1;
+  animation: bm-silk-head .51s var(--bm-silk) both;
+}
+@keyframes bm-silk-head {
+  from { opacity: 0; stroke-dashoffset: .13 }
+  22% { opacity: 1 }
+  78% { opacity: .83 }
+  to { opacity: 0; stroke-dashoffset: -.98 }
+}
+html:not(.fx-muted):not(.serious) .sheet-bar .sheet-back:active,
+html:not(.fx-muted):not(.serious) .view .menu-btn:active { scale: .97 }
+html.web:not(.serious).fx-muted #heroesView:not([hidden]),
+html.web:not(.serious).fx-muted .view:not([hidden]),
+html.web-in.fx-muted #menu .menu-btn,
+html.web-in.fx-muted .web-layer { animation: none }
+
+html:not(.fx-muted):not(.serious) #lightbox.bm-photo-in img {
+  animation: bm-photo-open .36s var(--bm-out) both;
+}
+@keyframes bm-photo-open {
+  from { transform: translate(var(--photo-x), var(--photo-y)) scale(var(--photo-scale)); opacity: .78 }
+}
+#trackList li {
+  transition: background-color .24s ease, box-shadow .24s ease, color .24s ease;
+}
+#trackList li[aria-current="true"] {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  box-shadow: -2px 0 currentColor;
+  color: var(--glow);
+}
+html.serious #trackList li[aria-current="true"] { color: inherit }
+html:not(.fx-muted):not(.serious) #trackList li[aria-current="true"] { animation: bm-track .46s var(--bm-out) }
+html.fx-muted #trackList li, html.serious #trackList li { transition: none }
+@keyframes bm-track {
+  from { background-color: color-mix(in srgb, currentColor 21%, transparent) }
+}
+@keyframes bm-panel-in {
+  from { opacity: .58; translate: 0 9px }
+}
+html:not(.fx-muted):not(.serious) #gamesView:not([hidden]) .menu-btn,
+html:not(.fx-muted):not(.serious) #voteView:not([hidden]) > h2,
+html:not(.fx-muted):not(.serious) #foodView:not([hidden]) > h2,
+html:not(.fx-muted):not(.serious) #gta .g-screen:not([hidden]) :is(.g-kicker,.g-title,.g-dead,.g-recap,.g-btns),
+html:not(.fx-muted):not(.serious) #game > .g-head,
+html:not(.fx-muted):not(.serious) #app .join > .logo,
+html:not(.fx-muted):not(.serious) #app #view.bm-tab-in,
+html:not(.fx-muted):not(.serious) .modal > .sheet,
+html:not(.fx-muted):not(.serious) #roshan.bm-roshan-loot img {
+  animation: bm-panel-in .32s var(--bm-out) both;
+}
+html:not(.fx-muted):not(.serious) #gamesView .menu-btn:nth-child(2),
+html:not(.fx-muted):not(.serious) #gta .g-screen .g-recap { animation-delay: 45ms }
+html:not(.fx-muted):not(.serious) #gamesView .menu-btn:nth-child(3),
+html:not(.fx-muted):not(.serious) #gta .g-screen .g-btns { animation-delay: 90ms }
+html:not(.fx-muted):not(.serious) #gamesView .menu-btn:nth-child(4) { animation-delay: 135ms }
+
+html:not(.fx-muted):not(.serious) .game tr.bm-guess-in > td {
+  animation: bm-clue-in .25s var(--bm-out) both;
+  animation-delay: calc(var(--bm-clue, 0) * 44ms);
+}
+@keyframes bm-clue-in {
+  from { opacity: .21; scale: .95 .88 }
+}
+#daily-result:not([hidden]) > p:first-child::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 19px;
+  height: 19px;
+  margin-inline-end: 10px;
+  border: 2px solid #ffcc78;
+  border-radius: 6px 6px 6px 2px;
+  background: radial-gradient(circle at 35% 25%, #fff1b7, #e29633 40%, #9b471f 76%);
+  rotate: 45deg;
+}
+html:not(.fx-muted):not(.serious) #daily-result.bm-seal-in > p:first-child::before {
+  animation: bm-amber-stamp .48s .12s var(--bm-out) both;
+}
+@keyframes bm-amber-stamp {
+  from { opacity: 0; scale: 1.8; rotate: 21deg }
+  58% { opacity: 1; scale: .92 }
+}

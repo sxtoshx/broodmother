@@ -75,7 +75,8 @@
       }
       if (shouldPlay()) next(true, true);
     });
-    audio.addEventListener('playing', function () { S.errors = 0; });
+    audio.addEventListener('playing', function () { S.errors = 0; emitSiteTrack(); });
+    ['pause', 'emptied', 'ended', 'error'].forEach(function (name) { audio.addEventListener(name, emitSiteTrack); });
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
       ctx = new AC();
@@ -99,6 +100,7 @@
     if (p && p.catch) p.catch(function () {});
     if (!silent) announce(TRACKS[S.idx].title);
     ui();
+    emitSiteTrack();
   }
   function trackIndex(src) {
     return TRACKS.findIndex(function (t) { return t.src === src; });
@@ -129,6 +131,11 @@
     if (from) pushTrack(S.forward, from.src);
     playIndex(index);
   }
+  function siteTrack() {
+    return S.mode === 'site' && S.site > 0 && audio && !audio.paused && !audio.ended &&
+      audio.readyState >= 2 && TRACKS[S.idx] && audio.currentSrc === audio.src ? TRACKS[S.idx].src : null;
+  }
+  function emitSiteTrack() { dispatchEvent(new Event('bmusic:site-track')); }
   function enabledForNavigation() { return S.mode === 'site' && S.site > 0 && S.started; }
 
   function setUploadedTracks(uploaded) {
@@ -170,6 +177,7 @@
       }
     }
     ui();
+    emitSiteTrack();
     fxKick();
   }
 
@@ -320,6 +328,7 @@
       apply();
     },
     setUploadedTracks: setUploadedTracks,
+    get playingSrc() { return siteTrack(); },
     get tracks() { return TRACKS.map(function (t) { return { src: t.src, title: t.title, uploaded: !!t.uploaded }; }); },
     get volume() { return eff(); }
   };

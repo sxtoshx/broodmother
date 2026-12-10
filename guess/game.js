@@ -405,7 +405,15 @@ function guess(hero) {
   if(won()) return;
   if(!hero) {setStatus('Выбери героя из списка или введи его полное имя.');return;}
   if(guesses.includes(hero.id)){setStatus('Этот герой уже был. Попробуй другого.');return;}
-  guesses.push(hero.id); save(); closeOptions(); input.value=''; render();
+  guesses.push(hero.id); save(); closeOptions(); input.value='';
+  const dailyResult=$('daily-result');
+  const wasComplete=!dailyResult.hidden;
+  dailyResult.classList.remove('bm-seal-in');
+  render();
+  const newest=rows.firstElementChild;
+  newest?.querySelectorAll('td').forEach((cell, index)=>cell.style.setProperty('--bm-clue',index));
+  newest?.classList.add('bm-guess-in');
+  if(!wasComplete && !dailyResult.hidden) dailyResult.classList.add('bm-seal-in');
   if(!won()) input.focus();
 }
 form.addEventListener('submit',event=>{

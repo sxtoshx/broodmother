@@ -17,6 +17,15 @@
 
   function note(message) { status.textContent = message; }
   function canManage() { return media.role === 'admin' || media.role === 'bepis'; }
+  var trackRows = new Map(), currentRow = null;
+  function markTrack() {
+    var next = trackRows.get(player.playingSrc);
+    if (next === currentRow) return;
+    if (currentRow) currentRow.removeAttribute('aria-current');
+    if (next) next.setAttribute('aria-current', 'true');
+    currentRow = next;
+  }
+  addEventListener('bmusic:site-track', markTrack);
   function render() {
     var admin = canManage();
     form.hidden = !(admin && catalogReady);
@@ -24,8 +33,10 @@
     logout.hidden = !admin;
     var uploadedBySrc = new Map(uploaded.map(function (t) { return [t.src, t]; }));
     var rows = document.createDocumentFragment();
+    trackRows.clear();
     player.tracks.forEach(function (t) {
       var row = document.createElement('li');
+      trackRows.set(t.src, row);
       var title = document.createElement('span');
       title.textContent = t.title;
       row.appendChild(title);
@@ -41,6 +52,7 @@
       rows.appendChild(row);
     });
     list.replaceChildren(rows);
+    markTrack();
   }
 
   function refresh(force) {
