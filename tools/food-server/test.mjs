@@ -36,7 +36,7 @@ const reply = (body, { status = 200, stop = 'end_turn' } = {}) => async () => ({
   json: async () => ({ stop_reason: stop, content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify(body) }], usage: { cost: 0.009 } }),
 });
 
-const PEOPLE = { 'token-ann': { id: 101, name: 'Аня' }, 'token-bob': { id: 202, name: 'Боб' }, 'token-eve': { id: 303, name: 'Ева' } };
+const PEOPLE = { 'token-ann': { id: 101, name: 'Аня', picture: 'https://cdn4.telesco.pe/file/ann.jpg' }, 'token-bob': { id: 202, name: 'Боб', picture: 'javascript:alert(1)' }, 'token-eve': { id: 303, name: 'Ева' } };
 
 const serve = async (t, options = {}) => {
   const dir = options.dir || mkdtempSync(join(tmpdir(), 'food-'));
@@ -629,4 +629,13 @@ test('a PNG, a broken JPEG, a picture over 2048 px or over 1 MB is refused befor
   assert.equal((await app.upload(ann, dataUrl(padded))).status, 413);
   assert.equal(paid, 0);
   assert.equal((await app.upload(ann, jpeg(4, { side: 2048 }))).status, 200);
+});
+
+test('the Telegram photo comes along as the avatar, and only a real https link', async (t) => {
+  const app = await serve(t, { members: new Set([101, 202, 303]) });
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob'), eve = await app.login('token-eve');
+  await app.post(ann, jpeg(1));
+  await app.post(bob, jpeg(2));
+  await app.post(eve, jpeg(3));
+  assert.deepEqual((await app.feed(ann)).map((m) => m.avatar), ['', '', 'https://cdn4.telesco.pe/file/ann.jpg']);
 });

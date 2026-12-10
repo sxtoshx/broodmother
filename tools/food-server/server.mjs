@@ -211,8 +211,11 @@ export function createApp({
   if (!db.prepare('PRAGMA table_info(meals)').all().some((c) => c.name === 'published')) {
     db.exec('ALTER TABLE meals ADD COLUMN published INTEGER NOT NULL DEFAULT 1');
   }
+  if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'picture')) {
+    db.exec("ALTER TABLE users ADD COLUMN picture TEXT NOT NULL DEFAULT ''");
+  }
   const q = {
-    saveUser: db.prepare('INSERT INTO users (id, name, seen) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, seen = excluded.seen'),
+    saveUser: db.prepare('INSERT INTO users (id, name, seen, picture) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, seen = excluded.seen, picture = excluded.picture'),
     userName: db.prepare('SELECT name FROM users WHERE id = ?'),
     attempt: db.prepare('INSERT INTO attempts (user, at) VALUES (?, ?)'),
     unattempt: db.prepare('DELETE FROM attempts WHERE id = ?'),
@@ -231,13 +234,13 @@ export function createApp({
     forgetLikes: db.prepare('DELETE FROM likes WHERE meal = ?'),
     meal: db.prepare('SELECT * FROM meals WHERE id = ?'),
     dropMeal: db.prepare('DELETE FROM meals WHERE id = ?'),
-    feed: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.items, u.name FROM meals m JOIN users u ON u.id = m.user
+    feed: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.items, u.name, u.picture FROM meals m JOIN users u ON u.id = m.user
       WHERE m.photo = 1 AND m.published = 1 AND m.id < ? ORDER BY m.id DESC LIMIT ${FEED_PAGE}`),
     top: db.prepare(`SELECT m.user, u.name, sum(m.kcal) AS kcal, count(*) AS photos FROM meals m JOIN users u ON u.id = m.user
       WHERE m.published = 1 AND m.at >= ? GROUP BY m.user ORDER BY kcal DESC, photos DESC LIMIT ${TOP_ROWS}`),
     stalePhotos: db.prepare('SELECT id, media, at FROM meals WHERE photo = 1 AND at < ?'),
     wins: db.prepare(WINS),
-    post: db.prepare('SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.items, u.name FROM meals m JOIN users u ON u.id = m.user WHERE m.id = ?'),
+    post: db.prepare('SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.items, u.name, u.picture FROM meals m JOIN users u ON u.id = m.user WHERE m.id = ?'),
     retirePhoto: db.prepare('UPDATE meals SET photo = 0 WHERE id = ?'),
     staleDrafts: db.prepare('SELECT id, media FROM meals WHERE published = 0 AND at < ?'),
   };
@@ -451,7 +454,8 @@ export function createApp({
     if (claims === 'down') throw new Fail(503, 'Telegram не ответил. Попробуй через минуту.');
     if (!claims) throw new Fail(401, 'Telegram не подтвердил вход. Попробуй ещё раз.');
     const name = String(claims.name || claims.preferred_username || `Безымянный ${claims.id}`).trim().slice(0, 40);
-    q.saveUser.run(claims.id, name, now());
+    const picture = /^https:\/\/[^\s"'<>]{1,500}$/.test(claims.picture) ? claims.picture : '';
+    q.saveUser.run(claims.id, name, now(), picture);
     return { session: issueSession(claims.id), name, eligible: await eligibility(claims.id), left: left(claims.id) };
   };
 
@@ -467,7 +471,7 @@ export function createApp({
   });
 
   const present = (m, user, wins) => ({
-    id: m.id, name: m.name, at: m.at, kcal_min: m.kcal_min, kcal_max: m.kcal_max,
+    id: m.id, name: m.name, avatar: m.picture, at: m.at, kcal_min: m.kcal_min, kcal_max: m.kcal_max,
     items: JSON.parse(m.items).map((item) => item.name), photo: photoUrl(m.id), mine: m.user === user,
     ...social(m.id, user), wins: wins.get(m.id) || [],
   });
