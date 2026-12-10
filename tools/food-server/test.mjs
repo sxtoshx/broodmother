@@ -6,7 +6,7 @@ import { createHmac } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createApp, monthEnd, monthStart, readJpeg, sniffImage, tidy, weekStart } from './server.mjs';
+import { createApp, monthEnd, monthStart, readJpeg, scale, sniffImage, tidy, weekStart } from './server.mjs';
 
 const segment = (marker, payload) => Buffer.concat([Buffer.from([0xff, marker, (payload.length + 2) >> 8, (payload.length + 2) & 255]), Buffer.from(payload)]);
 const latin = (text) => Buffer.from(text, 'latin1');
@@ -25,6 +25,7 @@ const dataUrl = (bytes) => `data:image/jpeg;base64,${bytes.toString('base64')}`;
 const jpeg = (seed = 7, options) => dataUrl(shot(seed, options));
 const PNG = `data:image/png;base64,${Buffer.concat([Buffer.from([0x89]), Buffer.from('PNG'), Buffer.alloc(40, 1)]).toString('base64')}`;
 const FAKE = `data:image/jpeg;base64,${Buffer.from('<svg onload=alert(1)>'.repeat(3)).toString('base64')}`;
+const plain = (rows) => rows.map(({ name, kcal, photos, me }) => ({ name, kcal, photos, me }));
 const ESTIMATE = { items: [{ name: 'Борщ', grams: 300, kcal: 180 }], kcal_min: 150, kcal_max: 250, protein: 8, fat: 9, carbs: 15, confidence: 'средняя' };
 const CHICKEN = { items: [{ name: 'Курица жареная', grams: 130, kcal: 250 }], kcal_min: 400, kcal_max: 600, protein: 40, fat: 10, carbs: 0, confidence: 'высокая' };
 const NOT_FOOD = { items: [], kcal_min: 0, kcal_max: 0, protein: 0, fat: 0, carbs: 0, confidence: 'низкая' };
@@ -131,9 +132,10 @@ test('an estimated photo is stored, shown in the feed through a signed link, and
   const app = await serve(t, { fetcher: async (url, init) => { calls.push({ url, init, body: JSON.parse(init.body) }); return reply(ESTIMATE)(); } });
   const ann = await app.login('token-ann');
   const res = await app.upload(ann, jpeg());
-  const result = await res.json();
+  const { post, ...result } = await res.json();
   assert.equal(res.status, 200);
-  assert.deepEqual({ ...result, id: undefined }, { ...ESTIMATE, id: undefined, published: false, left: 9 });
+  assert.deepEqual({ ...result, id: undefined }, { ...ESTIMATE, id: undefined, published: true, left: 9 });
+  assert.deepEqual([post.id, post.mine, post.author, post.kcal_min], [result.id, true, 101, 150]);
   assert.equal(calls[0].url, 'https://opencode.ai/inference/anthropic/v1/messages');
   assert.equal(calls[0].init.headers.authorization, 'Bearer test-key');
   assert.equal(calls[0].body.model, 'claude-opus-5-5');
@@ -141,13 +143,11 @@ test('an estimated photo is stored, shown in the feed through a signed link, and
   assert.equal(calls[0].body.messages[0].content[0].source.media_type, 'image/jpeg');
 
   const bob = await app.login('token-bob');
-  assert.equal((await (await app.call('/api/food/feed', { session: bob })).json()).meals.length, 0);
-  assert.deepEqual((await (await app.call('/api/food/top', { session: bob })).json()).week, []);
   assert.equal((await app.publish(bob, result.id)).status, 404);
   assert.equal((await app.publish(ann, result.id)).status, 200);
   const { meals } = await (await app.call('/api/food/feed', { session: bob })).json();
   assert.equal(meals.length, 1);
-  assert.deepEqual({ name: meals[0].name, items: meals[0].items, kcal: [meals[0].kcal_min, meals[0].kcal_max], mine: meals[0].mine }, { name: 'Аня', items: ['Борщ'], kcal: [150, 250], mine: false });
+  assert.deepEqual({ name: meals[0].name, author: meals[0].author, items: meals[0].items, kcal: [meals[0].kcal_min, meals[0].kcal_max], mine: meals[0].mine, detail: meals[0].detail }, { name: 'Аня', author: 101, items: ['Борщ'], kcal: [150, 250], mine: false, detail: undefined });
   const picture = await fetch(`${app.url}${meals[0].photo}`);
   assert.equal(picture.status, 200);
   assert.equal(picture.headers.get('content-type'), 'image/jpeg');
@@ -159,7 +159,7 @@ test('an estimated photo is stored, shown in the feed through a signed link, and
   assert.equal((await fetch(`${app.url}${meals[0].photo}`)).status, 404);
 
   const top = await (await app.call('/api/food/top', { session: bob })).json();
-  assert.deepEqual(top.week, [{ name: 'Аня', kcal: 200, photos: 1, me: false }]);
+  assert.deepEqual(plain(top.week), [{ name: 'Аня', kcal: 200, photos: 1, me: false }]);
   assert.deepEqual(top.all, top.week);
 });
 
@@ -193,42 +193,23 @@ test('a timed-out model call still counts, because it may have been paid for', a
   assert.equal((await app.upload(ann, jpeg(2))).status, 429);
 });
 
-test('two drafts of one photo can be estimated, but only one gets into the feed', async (t) => {
+test('one photo sent twice at once gets into the feed only once', async (t) => {
   const app = await serve(t, { fetcher: async () => { await new Promise((done) => setTimeout(done, 30)); return reply(ESTIMATE)(); } });
   const ann = await app.login('token-ann');
-  const ids = await Promise.all([app.upload(ann, jpeg(9)), app.upload(ann, jpeg(9))].map(async (r) => (await (await r).json()).id));
-  const statuses = (await Promise.all(ids.map((id) => app.publish(ann, id)))).map((r) => r.status).sort();
+  const statuses = (await Promise.all([app.upload(ann, jpeg(9)), app.upload(ann, jpeg(9))])).map((r) => r.status).sort();
   assert.deepEqual(statuses, [200, 409]);
-  assert.equal((await (await app.call('/api/food/feed', { session: ann })).json()).meals.length, 1);
+  assert.equal((await app.feed(ann)).length, 1);
 });
 
-test('declining a draft deletes it with its file, and an abandoned draft is gone after a day while the attempt still counts', async (t) => {
+test('undoing a fresh post deletes it with its file, and the estimate still counts', async (t) => {
   const app = await serve(t, { userLimit: 3 });
   const ann = await app.login('token-ann');
-  const declined = (await (await app.upload(ann, jpeg(1))).json()).id;
-  assert.ok(existsSync(join(app.dir, 'photos', `${declined}.jpg`)));
-  assert.equal((await app.call('/api/food/delete', { body: { id: declined }, session: ann })).status, 200);
-  assert.equal(existsSync(join(app.dir, 'photos', `${declined}.jpg`)), false);
-  const abandoned = (await (await app.upload(ann, jpeg(2))).json()).id;
-  app.clock.now += 25 * 3600_000;
-  const later = await serve(t, { dir: app.dir, clock: app.clock, userLimit: 3 });
-  const session = await later.login('token-ann');
-  assert.equal(existsSync(join(app.dir, 'photos', `${abandoned}.jpg`)), false);
-  assert.equal((await later.publish(session, abandoned)).status, 404);
-  app.clock.now = MONDAY + 2 * 3600_000;
-  const sameDay = await serve(t, { dir: app.dir, clock: app.clock, userLimit: 3 });
-  assert.equal((await (await sameDay.call('/api/food/me', { session: await sameDay.login('token-ann') })).json()).left, 1);
-});
-
-test('a draft photo cannot be opened even with a correctly signed link', async (t) => {
-  const app = await serve(t);
-  const ann = await app.login('token-ann');
-  const { id } = await (await app.upload(ann)).json();
-  const exp = app.clock.now + 3600_000;
-  const sig = createHmac('sha256', '9137358066:test-secret').update(`food:photo:${id}.${exp}`).digest('base64url');
-  assert.equal((await fetch(`${app.url}/api/food/photo/${id}?exp=${exp}&sig=${sig}`)).status, 404);
-  await app.publish(ann, id);
-  assert.equal((await fetch(`${app.url}/api/food/photo/${id}?exp=${exp}&sig=${sig}`)).status, 200);
+  const { id } = await (await app.upload(ann, jpeg(1))).json();
+  assert.ok(existsSync(join(app.dir, 'photos', `${id}.jpg`)));
+  assert.equal((await app.call('/api/food/delete', { body: { id }, session: ann })).status, 200);
+  assert.equal(existsSync(join(app.dir, 'photos', `${id}.jpg`)), false);
+  assert.equal((await app.feed(ann)).length, 0);
+  assert.equal((await (await app.call('/api/food/me', { session: ann })).json()).left, 2);
 });
 
 test('not food is answered but not stored, and the same photo cannot be posted twice', async (t) => {
@@ -283,8 +264,8 @@ test('the week resets on Monday while the all-time table keeps counting', async 
   app.clock.now = Date.parse('2026-12-14T09:00:00+05:00');
   await app.post(bob, jpeg(3));
   const top = await (await app.call('/api/food/top', { session: ann })).json();
-  assert.deepEqual(top.week, [{ name: 'Боб', kcal: 200, photos: 1, me: false }]);
-  assert.deepEqual(top.all, [{ name: 'Аня', kcal: 400, photos: 2, me: true }, { name: 'Боб', kcal: 200, photos: 1, me: false }]);
+  assert.deepEqual(plain(top.week), [{ name: 'Боб', kcal: 200, photos: 1, me: false }]);
+  assert.deepEqual(plain(top.all), [{ name: 'Аня', kcal: 400, photos: 2, me: true }, { name: 'Боб', kcal: 200, photos: 1, me: false }]);
 });
 
 test('only the owner can delete a photo, and it leaves the feed, the tables and the disk', async (t) => {
@@ -294,7 +275,7 @@ test('only the owner can delete a photo, and it leaves the feed, the tables and 
   assert.equal((await app.call('/api/food/delete', { body: { id }, session: bob })).status, 404);
   assert.equal((await app.call('/api/food/delete', { body: { id }, session: ann })).status, 200);
   assert.equal((await (await app.call('/api/food/feed', { session: bob })).json()).meals.length, 0);
-  assert.deepEqual((await (await app.call('/api/food/top', { session: bob })).json()).all, []);
+  assert.deepEqual(plain((await (await app.call('/api/food/top', { session: bob })).json()).all), []);
   assert.deepEqual(readdirSync(join(app.dir, 'photos')), []);
 });
 
@@ -308,7 +289,7 @@ test('photos older than 30 days are deleted but their calories stay in the all-t
   const session = await later.login('token-ann');
   assert.equal(existsSync(join(app.dir, 'photos', `${id}.jpg`)), false);
   assert.equal((await (await later.call('/api/food/feed', { session })).json()).meals.length, 0);
-  assert.deepEqual((await (await later.call('/api/food/top', { session })).json()).all, [{ name: 'Аня', kcal: 200, photos: 1, me: true }]);
+  assert.deepEqual(plain((await (await later.call('/api/food/top', { session })).json()).all), [{ name: 'Аня', kcal: 200, photos: 1, me: true }]);
 });
 
 test('bad input is refused before any paid call', async (t) => {
@@ -365,27 +346,16 @@ test('a fix recounts the stored photo with the note and the previous items, and 
   answer = CHICKEN;
   const res = await app.fix(ann, id);
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { ...CHICKEN, id, published: true, left: 8 });
+  const { post, ...body } = await res.json();
+  assert.deepEqual(body, { ...CHICKEN, id, published: true, left: 8 });
+  assert.deepEqual([post.id, post.kcal_min, post.detail.base], [id, 400, CHICKEN.items]);
   const [picture, prompt] = sent[1].messages[0].content;
   assert.deepEqual([picture.source.media_type, picture.source.data], ['image/jpeg', shot(6, { meta: false }).toString('base64')]);
   assert.match(prompt.text, /Борщ, 300 г, 180 ккал/);
   assert.match(prompt.text, /«это курица, а не свинина»/);
   const { meals } = await (await app.call('/api/food/feed', { session: bob })).json();
   assert.deepEqual([meals[0].id, meals[0].items, meals[0].kcal_min, meals[0].kcal_max], [id, ['Курица жареная'], 400, 600]);
-  assert.deepEqual((await (await app.call('/api/food/top', { session: bob })).json()).week, [{ name: 'Аня', kcal: 500, photos: 1, me: false }]);
-});
-
-test('a fixed draft stays a draft until it is published', async (t) => {
-  let answer = ESTIMATE;
-  const app = await serve(t, { fetcher: async () => reply(answer)() });
-  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
-  const { id } = await (await app.upload(ann)).json();
-  answer = CHICKEN;
-  assert.equal((await (await app.fix(ann, id)).json()).published, false);
-  assert.equal((await (await app.call('/api/food/feed', { session: bob })).json()).meals.length, 0);
-  assert.deepEqual((await (await app.call('/api/food/top', { session: bob })).json()).week, []);
-  await app.publish(ann, id);
-  assert.deepEqual((await (await app.call('/api/food/top', { session: bob })).json()).week, [{ name: 'Аня', kcal: 500, photos: 1, me: false }]);
+  assert.deepEqual(plain((await (await app.call('/api/food/top', { session: bob })).json()).week), [{ name: 'Аня', kcal: 500, photos: 1, me: false }]);
 });
 
 test('a fix counts toward the daily limit, a gateway error gives it back, and at the limit nothing is paid for', async (t) => {
@@ -431,7 +401,7 @@ test('a fix that finds no food leaves the meal as it was', async (t) => {
   assert.equal((await app.fix(ann, id)).status, 422);
   const { meals } = await (await app.call('/api/food/feed', { session: ann })).json();
   assert.deepEqual([meals[0].items, meals[0].kcal_min, meals[0].kcal_max], [['Борщ'], 150, 250]);
-  assert.deepEqual((await (await app.call('/api/food/top', { session: ann })).json()).week, [{ name: 'Аня', kcal: 200, photos: 1, me: true }]);
+  assert.deepEqual(plain((await (await app.call('/api/food/top', { session: ann })).json()).week), [{ name: 'Аня', kcal: 200, photos: 1, me: true }]);
 });
 
 const social = ({ id, likes, liked, likers }) => ({ id, likes, liked, likers });
@@ -450,28 +420,15 @@ test('a like is counted once, can be taken back, and is shown with the last name
   assert.deepEqual(social((await app.feed(eve))[0]), { id, likes: 1, liked: true, likers: ['Ева'] });
 });
 
-test('nobody likes their own plate, a draft, a missing post or without a subscription', async (t) => {
+test('nobody likes their own plate, a missing post or without a subscription', async (t) => {
   const app = await serve(t);
   const ann = await app.login('token-ann'), bob = await app.login('token-bob'), eve = await app.login('token-eve');
   const id = await app.post(ann);
-  const draft = (await (await app.upload(ann, jpeg(2))).json()).id;
   assert.equal((await app.like(ann, id)).status, 409);
-  assert.equal((await app.like(bob, draft)).status, 404);
   assert.equal((await app.like(bob, id + 100)).status, 404);
   assert.equal((await app.like(eve, id)).status, 403);
   assert.equal((await app.like(null, id)).status, 401);
   assert.deepEqual(social((await app.feed(bob))[0]), { id, likes: 0, liked: false, likers: [] });
-});
-
-test('publishing moves the post to the moment it entered the feed', async (t) => {
-  const clock = { now: Date.parse('2026-12-13T23:50:00+05:00') };
-  const app = await serve(t, { clock });
-  const ann = await app.login('token-ann');
-  const { id } = await (await app.upload(ann)).json();
-  clock.now = Date.parse('2026-12-14T00:10:00+05:00');
-  assert.equal((await app.publish(ann, id)).status, 200);
-  assert.equal((await app.feed(ann))[0].at, clock.now);
-  assert.deepEqual((await (await app.call('/api/food/top', { session: ann })).json()).week, [{ name: 'Аня', kcal: 200, photos: 1, me: true }]);
 });
 
 test('a deleted post takes its likes with it', async (t) => {
@@ -638,4 +595,135 @@ test('the Telegram photo comes along as the avatar, and only a real https link',
   await app.post(bob, jpeg(2));
   await app.post(eve, jpeg(3));
   assert.deepEqual((await app.feed(ann)).map((m) => m.avatar), ['', '', 'https://cdn4.telesco.pe/file/ann.jpg']);
+});
+
+const TWO = { items: [{ name: 'Паста', grams: 300, kcal: 520 }, { name: 'Сыр', grams: 30, kcal: 110 }], kcal_min: 600, kcal_max: 760, protein: 38, fat: 24, carbs: 70, confidence: 'средняя' };
+const BIG = { items: [{ name: 'Плов', grams: 500, kcal: 400 }], kcal_min: 300, kcal_max: 500, protein: 20, fat: 20, carbs: 40, confidence: 'средняя' };
+const edit = (app, session, id, parts) => app.call('/api/food/edit', { body: { id, parts }, session });
+const numbers = ({ kcal_min, kcal_max, protein, fat, carbs }) => [kcal_min, kcal_max, protein, fat, carbs];
+
+test('a portion scales every dish and the totals from the first estimate', () => {
+  assert.deepEqual(scale(TWO, [{ base: 0, grams: 150 }, { base: 1, grams: 15 }]), {
+    items: [{ name: 'Паста', grams: 150, kcal: 260, base: 0 }, { name: 'Сыр', grams: 15, kcal: 55, base: 1 }],
+    kcal_min: 300, kcal_max: 380, protein: 19, fat: 12, carbs: 35,
+  });
+  assert.deepEqual(numbers(scale(TWO, [{ base: 0, grams: 300 }])), [495, 627, 31, 20, 58]);
+  assert.deepEqual(scale(TWO, [{ base: 1, grams: 60 }, { base: 0, grams: 600 }]).items.map((i) => [i.base, i.kcal]), [[0, 1040], [1, 220]]);
+  assert.deepEqual(scale(TWO, [{ base: 0, grams: 99999, kcal: 99999 }]).items[0], { name: 'Паста', grams: 3000, kcal: 5200, base: 0 });
+  assert.equal(scale(TWO, [{ base: 0, grams: 0 }]).items[0].grams, 1);
+  for (const parts of [[], [{ base: 5, grams: 10 }], [{ base: 0, grams: 10 }, { base: 0, grams: 20 }], [{ base: '0', grams: 10 }], 'всё', null]) assert.equal(scale(TWO, parts), null, JSON.stringify(parts));
+});
+
+test('the author edits grams without the model, and the feed and the tables follow at once', async (t) => {
+  let paid = 0;
+  const app = await serve(t, { fetcher: async () => { paid += 1; return reply(TWO)(); } });
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  const { post } = await (await app.upload(ann)).json();
+  assert.deepEqual(post.detail.base, TWO.items);
+  assert.deepEqual(post.detail.items, TWO.items.map((item, base) => ({ ...item, base })));
+  assert.equal(post.detail.until, MONDAY + 24 * 3600_000);
+  assert.deepEqual([post.detail.protein, post.detail.fat, post.detail.carbs, post.detail.confidence], [38, 24, 70, 'средняя']);
+  const res = await edit(app, ann, post.id, [{ base: 0, grams: 150 }, { base: 1, grams: 15 }]);
+  assert.equal(res.status, 200);
+  const edited = (await res.json()).post;
+  assert.deepEqual([edited.kcal_min, edited.kcal_max, edited.items], [300, 380, ['Паста', 'Сыр']]);
+  assert.deepEqual(edited.detail.items.map((i) => [i.grams, i.kcal]), [[150, 260], [15, 55]]);
+  assert.deepEqual(edited.detail.base, TWO.items);
+  assert.deepEqual([(await app.feed(bob))[0].kcal_min, (await app.feed(bob))[0].detail], [300, undefined]);
+  assert.deepEqual(plain((await (await app.call('/api/food/top', { session: bob })).json()).week), [{ name: 'Аня', kcal: 340, photos: 1, me: false }]);
+  assert.deepEqual(numbers((await (await edit(app, ann, post.id, [{ base: 0, grams: 300 }])).json()).post), [495, 627, undefined, undefined, undefined]);
+  assert.equal((await edit(app, bob, post.id, [{ base: 0, grams: 10 }])).status, 404);
+  assert.equal((await edit(app, ann, post.id, [])).status, 400);
+  assert.equal((await edit(app, ann, post.id + 100, [{ base: 0, grams: 10 }])).status, 404);
+  assert.equal(paid, 1);
+});
+
+test('a recount by the model becomes the new base for later edits', async (t) => {
+  let answer = ESTIMATE;
+  const app = await serve(t, { fetcher: async () => reply(answer)() });
+  const ann = await app.login('token-ann');
+  const id = await app.post(ann);
+  answer = CHICKEN;
+  const fixed = await (await app.fix(ann, id)).json();
+  assert.deepEqual(fixed.post.detail.base, CHICKEN.items);
+  const { post } = await (await edit(app, ann, id, [{ base: 0, grams: 65 }])).json();
+  assert.deepEqual([post.kcal_min, post.kcal_max, post.detail.items[0].kcal], [200, 300, 125]);
+});
+
+test('edits and recounts are open for a day after posting, deleting always', async (t) => {
+  let paid = 0;
+  const app = await serve(t, { fetcher: async () => { paid += 1; return reply(ESTIMATE)(); } });
+  const ann = await app.login('token-ann');
+  const id = await app.post(ann);
+  app.clock.now += 23 * 3600_000;
+  assert.equal((await edit(app, ann, id, [{ base: 0, grams: 150 }])).status, 200);
+  app.clock.now += 2 * 3600_000;
+  const late = await edit(app, ann, id, [{ base: 0, grams: 100 }]);
+  assert.equal(late.status, 409);
+  assert.match((await late.json()).error, /сутки/);
+  assert.equal((await app.fix(ann, id)).status, 409);
+  assert.equal(paid, 1);
+  assert.equal((await app.call('/api/food/delete', { body: { id }, session: ann })).status, 200);
+});
+
+test('the feed tells how many plates, people and calories each day had, and who ate today', async (t) => {
+  const { app, at } = await scene(t, '2026-12-07T10:00:00');
+  await app.post(await at('2026-12-07T10:00:00', 'token-ann'), jpeg(1));
+  await app.post(await at('2026-12-07T12:00:00', 'token-bob'), jpeg(2));
+  await app.post(await at('2026-12-08T09:00:00', 'token-ann'), jpeg(3));
+  await app.post(await at('2026-12-08T11:00:00', 'token-bob'), jpeg(4));
+  await app.post(await at('2026-12-08T12:00:00', 'token-ann'), jpeg(5));
+  const page = await (await app.call('/api/food/feed', { session: await at('2026-12-08T13:00:00', 'token-eve') })).json();
+  assert.deepEqual(page.days, [
+    { start: perm('2026-12-08T00:00:00'), meals: 3, people: 2, kcal: 600 },
+    { start: perm('2026-12-07T00:00:00'), meals: 2, people: 2, kcal: 400 },
+  ]);
+  assert.deepEqual(page.today, [
+    { id: 101, name: 'Аня', avatar: 'https://cdn4.telesco.pe/file/ann.jpg', at: perm('2026-12-08T12:00:00') },
+    { id: 202, name: 'Боб', avatar: '', at: perm('2026-12-08T11:00:00') },
+  ]);
+  const next = await (await app.call(`/api/food/feed?before=${page.meals.at(-1).id}`, { session: await at('2026-12-08T13:00:00', 'token-eve') })).json();
+  assert.deepEqual([next.meals.length, next.today], [0, undefined]);
+});
+
+test('the mayor is last week\'s biggest eater, and a tie goes to more plates', async (t) => {
+  let answer = ESTIMATE;
+  const { app, at } = await scene(t, '2026-12-07T10:00:00', { fetcher: async () => reply(answer)() });
+  await app.post(await at('2026-12-07T10:00:00', 'token-ann'), jpeg(1));
+  await app.post(await at('2026-12-08T10:00:00', 'token-ann'), jpeg(2));
+  await app.post(await at('2026-12-09T10:00:00', 'token-bob'), jpeg(3));
+  let eve = await at('2026-12-13T23:00:00', 'token-eve');
+  assert.equal((await (await app.call('/api/food/feed', { session: eve })).json()).mayor, null);
+  eve = await at('2026-12-14T10:00:00', 'token-eve');
+  const mayor = { id: 101, name: 'Аня', avatar: 'https://cdn4.telesco.pe/file/ann.jpg', kcal: 400, photos: 2, start: perm('2026-12-07T00:00:00') };
+  assert.deepEqual((await (await app.call('/api/food/feed', { session: eve })).json()).mayor, mayor);
+  assert.deepEqual((await (await app.call('/api/food/top', { session: eve })).json()).mayor, mayor);
+  answer = BIG;
+  await app.post(await at('2026-12-15T10:00:00', 'token-ann'), jpeg(4));
+  answer = ESTIMATE;
+  await app.post(await at('2026-12-16T10:00:00', 'token-bob'), jpeg(5));
+  await app.post(await at('2026-12-17T10:00:00', 'token-bob'), jpeg(6));
+  const next = (await (await app.call('/api/food/top', { session: await at('2026-12-21T10:00:00', 'token-eve') })).json()).mayor;
+  assert.deepEqual([next.id, next.kcal, next.photos], [202, 400, 2]);
+});
+
+test('a person page shows their plates, their week and whether they are the mayor', async (t) => {
+  const { app, at } = await scene(t, '2026-12-07T10:00:00');
+  await app.post(await at('2026-12-07T10:00:00', 'token-ann'), jpeg(1));
+  await app.post(await at('2026-12-08T10:00:00', 'token-ann'), jpeg(2));
+  const b1 = await app.post(await at('2026-12-09T10:00:00', 'token-bob'), jpeg(3));
+  const b2 = await app.post(await at('2026-12-15T10:00:00', 'token-bob'), jpeg(4));
+  const eve = await at('2026-12-15T12:00:00', 'token-eve');
+  const person = async (id, session = eve) => app.call(`/api/food/person?id=${id}`, { session });
+  const bob = await (await person(202)).json();
+  assert.deepEqual({ ...bob, meals: bob.meals.map((m) => [m.id, m.author, m.mine]) }, {
+    id: 202, name: 'Боб', avatar: '', mayor: false, me: false, week: { kcal: 200, place: 1 }, total: 2, last: perm('2026-12-15T10:00:00'),
+    meals: [[b2, 202, false], [b1, 202, false]],
+  });
+  const ann = await (await person(101, await at('2026-12-15T12:00:00', 'token-ann'))).json();
+  assert.deepEqual([ann.mayor, ann.me, ann.week, ann.total, !!ann.meals[0].detail], [true, true, { kcal: 0, place: null }, 2, true]);
+  assert.equal((await person(999)).status, 404);
+  assert.equal((await person(202, await at('2026-12-15T12:00:00', 'token-eve').then(() => app.login('token-eve')))).status, 200);
+  const outsider = await serve(t, { dir: app.dir, clock: app.clock, members: new Set([101]) });
+  assert.equal((await outsider.call('/api/food/person?id=202', { session: await outsider.login('token-bob') })).status, 403);
 });

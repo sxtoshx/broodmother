@@ -87,11 +87,29 @@ export const sniffImage = (dataUrl) => {
 };
 
 const clamp = (value, max) => Math.round(Math.min(max, Math.max(0, Number(value) || 0)));
+const MAX_GRAMS = 3000;
+
+export const scale = (base, parts) => {
+  if (!Array.isArray(parts) || !parts.length || parts.length > base.items.length) return null;
+  const items = [];
+  for (const part of parts) {
+    const index = part?.base;
+    if (!Number.isInteger(index) || index < 0 || index >= base.items.length || items.some((item) => item.base === index)) return null;
+    const from = base.items[index];
+    const grams = Math.max(1, clamp(part.grams, MAX_GRAMS));
+    items.push({ name: from.name, grams, kcal: from.grams > 0 ? Math.round(from.kcal * grams / from.grams) : from.kcal, base: index });
+  }
+  items.sort((a, b) => a.base - b.base);
+  const total = (list) => list.reduce((sum, item) => sum + item.kcal, 0);
+  const ratio = total(base.items) ? total(items) / total(base.items) : 1;
+  const scaled = (n) => Math.round(n * ratio);
+  return { items, kcal_min: scaled(base.kcal_min), kcal_max: scaled(base.kcal_max), protein: scaled(base.protein), fat: scaled(base.fat), carbs: scaled(base.carbs) };
+};
 
 export const tidy = (raw) => {
   const items = (Array.isArray(raw?.items) ? raw.items : []).slice(0, MAX_ITEMS).map((item) => ({
     name: String(item?.name ?? '').trim().slice(0, 60) || 'что-то',
-    grams: clamp(item?.grams, 3000),
+    grams: clamp(item?.grams, MAX_GRAMS),
     kcal: clamp(item?.kcal, 6000),
   }));
   const low = clamp(raw?.kcal_min, 20000), high = clamp(raw?.kcal_max, 20000);
@@ -115,6 +133,9 @@ class Fail extends Error {
 
 const DAY = 24 * 3600_000;
 const PHOTO_DAYS = 30;
+const EDIT_MS = 24 * 3600_000;
+const PERSON_PAGE = 90;
+const LATE = 'Править можно только сутки после публикации. Удалить можно всегда.';
 const SESSION_DAYS = 30;
 const MEMBER_TTL = 10 * 60_000;
 const PHOTO_URL_TTL = 6 * 3600_000;
@@ -211,6 +232,9 @@ export function createApp({
   if (!db.prepare('PRAGMA table_info(meals)').all().some((c) => c.name === 'published')) {
     db.exec('ALTER TABLE meals ADD COLUMN published INTEGER NOT NULL DEFAULT 1');
   }
+  if (!db.prepare('PRAGMA table_info(meals)').all().some((c) => c.name === 'base')) {
+    db.exec("ALTER TABLE meals ADD COLUMN base TEXT NOT NULL DEFAULT ''");
+  }
   if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'picture')) {
     db.exec("ALTER TABLE users ADD COLUMN picture TEXT NOT NULL DEFAULT ''");
   }
@@ -223,8 +247,9 @@ export function createApp({
     allAttempts: db.prepare('SELECT count(*) AS n FROM attempts WHERE at >= ?'),
     forgetAttempts: db.prepare('DELETE FROM attempts WHERE at < ?'),
     seenPhoto: db.prepare('SELECT id FROM meals WHERE user = ? AND hash = ? AND at >= ? AND published = 1 AND id != ? LIMIT 1'),
-    saveMeal: db.prepare('INSERT INTO meals (user, at, kcal, kcal_min, kcal_max, protein, fat, carbs, confidence, items, hash, media, published) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)'),
-    fixMeal: db.prepare('UPDATE meals SET kcal = ?, kcal_min = ?, kcal_max = ?, protein = ?, fat = ?, carbs = ?, confidence = ?, items = ? WHERE id = ? AND photo = 1'),
+    saveMeal: db.prepare('INSERT INTO meals (user, at, kcal, kcal_min, kcal_max, protein, fat, carbs, confidence, items, hash, media, base, published) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)'),
+    fixMeal: db.prepare('UPDATE meals SET kcal = ?, kcal_min = ?, kcal_max = ?, protein = ?, fat = ?, carbs = ?, confidence = ?, items = ?, base = ? WHERE id = ? AND photo = 1'),
+    editMeal: db.prepare('UPDATE meals SET kcal = ?, kcal_min = ?, kcal_max = ?, protein = ?, fat = ?, carbs = ?, items = ? WHERE id = ?'),
     publish: db.prepare('UPDATE meals SET published = 1, at = ? WHERE id = ?'),
     like: db.prepare('INSERT OR IGNORE INTO likes (meal, user, at) VALUES (?, ?, ?)'),
     unlike: db.prepare('UPDATE likes SET until = ? WHERE meal = ? AND user = ? AND until IS NULL'),
@@ -234,13 +259,21 @@ export function createApp({
     forgetLikes: db.prepare('DELETE FROM likes WHERE meal = ?'),
     meal: db.prepare('SELECT * FROM meals WHERE id = ?'),
     dropMeal: db.prepare('DELETE FROM meals WHERE id = ?'),
-    feed: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.items, u.name, u.picture FROM meals m JOIN users u ON u.id = m.user
+    feed: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, u.name, u.picture FROM meals m JOIN users u ON u.id = m.user
       WHERE m.photo = 1 AND m.published = 1 AND m.id < ? ORDER BY m.id DESC LIMIT ${FEED_PAGE}`),
-    top: db.prepare(`SELECT m.user, u.name, sum(m.kcal) AS kcal, count(*) AS photos FROM meals m JOIN users u ON u.id = m.user
-      WHERE m.published = 1 AND m.at >= ? GROUP BY m.user ORDER BY kcal DESC, photos DESC LIMIT ${TOP_ROWS}`),
+    top: db.prepare(`SELECT m.user, u.name, u.picture, sum(m.kcal) AS kcal, count(*) AS photos FROM meals m JOIN users u ON u.id = m.user
+      WHERE m.published = 1 AND m.at >= ? AND m.at < ? GROUP BY m.user ORDER BY kcal DESC, photos DESC, m.user LIMIT ?`),
+    dayStats: db.prepare(`SELECT period_start('day', at) AS start, count(*) AS meals, count(DISTINCT user) AS people, sum(kcal) AS kcal
+      FROM meals WHERE published = 1 AND at >= ? AND at < ? GROUP BY start ORDER BY start DESC`),
+    eatenToday: db.prepare(`SELECT u.id, u.name, u.picture, max(m.at) AS last FROM meals m JOIN users u ON u.id = m.user
+      WHERE m.published = 1 AND m.at >= ? GROUP BY m.user ORDER BY last DESC`),
+    resident: db.prepare('SELECT id, name, picture FROM users WHERE id = ?'),
+    residentTotals: db.prepare('SELECT count(*) AS total, max(at) AS last FROM meals WHERE user = ? AND published = 1'),
+    residentMeals: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, u.name, u.picture FROM meals m JOIN users u ON u.id = m.user
+      WHERE m.user = ? AND m.photo = 1 AND m.published = 1 ORDER BY m.id DESC LIMIT ${PERSON_PAGE}`),
     stalePhotos: db.prepare('SELECT id, media, at FROM meals WHERE photo = 1 AND at < ?'),
     wins: db.prepare(WINS),
-    post: db.prepare('SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.items, u.name, u.picture FROM meals m JOIN users u ON u.id = m.user WHERE m.id = ?'),
+    post: db.prepare('SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, u.name, u.picture FROM meals m JOIN users u ON u.id = m.user WHERE m.id = ?'),
     retirePhoto: db.prepare('UPDATE meals SET photo = 0 WHERE id = ?'),
     staleDrafts: db.prepare('SELECT id, media FROM meals WHERE published = 0 AND at < ?'),
   };
@@ -398,6 +431,11 @@ export function createApp({
     }
   };
   const midpoint = (result) => Math.round((result.kcal_min + result.kcal_max) / 2);
+  const baseJson = (r) => JSON.stringify({ items: r.items, kcal_min: r.kcal_min, kcal_max: r.kcal_max, protein: r.protein, fat: r.fat, carbs: r.carbs });
+  const baseOf = (m) => (m.base ? JSON.parse(m.base) : {
+    items: JSON.parse(m.items).map(({ name, grams, kcal }) => ({ name, grams, kcal })),
+    kcal_min: m.kcal_min, kcal_max: m.kcal_max, protein: m.protein, fat: m.fat, carbs: m.carbs,
+  });
 
   const estimate = async (req) => {
     if (!key) throw new Fail(503, 'Оценка калорий пока не подключена.');
@@ -413,8 +451,9 @@ export function createApp({
       const { estimate: result, cost } = await ask(image);
       let id = null;
       if (result.items.length) {
+        if (q.seenPhoto.get(user, hash, now() - PHOTO_DAYS * DAY, 0)) throw new Fail(409, 'Это фото уже было. Сфоткай новую тарелку.');
         id = Number(q.saveMeal.run(user, now(), midpoint(result), result.kcal_min, result.kcal_max, result.protein, result.fat, result.carbs,
-          result.confidence, JSON.stringify(result.items), hash, image.media).lastInsertRowid);
+          result.confidence, JSON.stringify(result.items), hash, image.media, baseJson(result)).lastInsertRowid);
         try {
           writeFileSync(photoPath(id, image.media), bytes);
         } catch (err) {
@@ -423,7 +462,7 @@ export function createApp({
         }
       }
       logger(`food user ${user} ${result.items.length} items ${result.kcal_min}-${result.kcal_max} kcal ${now() - started}ms cost ${cost ?? '?'}`);
-      return { ...result, id, published: false, left: left(user) };
+      return { ...result, id, published: !!id, left: left(user), post: id ? present(q.post.get(id), user, new Map()) : null };
     });
   };
 
@@ -435,16 +474,17 @@ export function createApp({
     if (!note) throw new Fail(400, 'Напиши, что не так: например, «это курица, а не свинина».');
     const meal = q.meal.get(Number(body?.id) || 0);
     if (!meal || meal.user !== user || !meal.photo) throw new Fail(404, 'Нет такого фото.');
+    if (now() - meal.at > EDIT_MS) throw new Fail(409, LATE);
     const image = { media: meal.media, data: readFileSync(photoPath(meal.id, meal.media)).toString('base64') };
     return spend(user, async () => {
       const started = now();
       const { estimate: result, cost } = await ask(image, correction(meal, note));
       if (!result.items.length) throw new Fail(422, 'После поправки нейросеть не нашла еды. Опиши по-другому.');
       const saved = q.fixMeal.run(midpoint(result), result.kcal_min, result.kcal_max, result.protein, result.fat, result.carbs,
-        result.confidence, JSON.stringify(result.items), meal.id);
+        result.confidence, JSON.stringify(result.items), baseJson(result), meal.id);
       if (!saved.changes) throw new Fail(404, 'Нет такого фото.');
       logger(`food fix user ${user} meal ${meal.id} ${result.items.length} items ${result.kcal_min}-${result.kcal_max} kcal ${now() - started}ms cost ${cost ?? '?'}`);
-      return { ...result, id: meal.id, published: !!q.meal.get(meal.id)?.published, left: left(user) };
+      return { ...result, id: meal.id, published: !!q.meal.get(meal.id)?.published, left: left(user), post: present(q.post.get(meal.id), user, winsById()) };
     });
   };
 
@@ -470,18 +510,67 @@ export function createApp({
     likers: q.likers.all(meal).map((r) => r.name),
   });
 
+  const detail = (m) => ({
+    items: JSON.parse(m.items).map((item, i) => ({ name: item.name, grams: item.grams, kcal: item.kcal, base: item.base ?? i })),
+    base: baseOf(m).items,
+    until: m.at + EDIT_MS,
+    protein: m.protein, fat: m.fat, carbs: m.carbs, confidence: m.confidence,
+  });
+
   const present = (m, user, wins) => ({
-    id: m.id, name: m.name, avatar: m.picture, at: m.at, kcal_min: m.kcal_min, kcal_max: m.kcal_max,
+    id: m.id, author: m.user, name: m.name, avatar: m.picture, at: m.at, kcal_min: m.kcal_min, kcal_max: m.kcal_max,
     items: JSON.parse(m.items).map((item) => item.name), photo: photoUrl(m.id), mine: m.user === user,
     ...social(m.id, user), wins: wins.get(m.id) || [],
+    ...(m.user === user ? { detail: detail(m) } : {}),
   });
+
+  const board = (since, until = Number.MAX_SAFE_INTEGER, limit = TOP_ROWS) => q.top.all(since, until, limit);
+  const mayor = () => {
+    const until = weekStart(now()), start = weekStart(until - 1);
+    const row = board(start, until, 1)[0];
+    return row ? { id: row.user, name: row.name, avatar: row.picture, kcal: row.kcal, photos: row.photos, start } : null;
+  };
 
   const feed = async (req, url) => {
     const user = await member(req);
-    const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
+    const cursor = Number(url.searchParams.get('before'));
     const wins = winsById();
-    const meals = q.feed.all(before).map((m) => present(m, user, wins));
-    return { meals, more: meals.length === FEED_PAGE };
+    const meals = q.feed.all(cursor || Number.MAX_SAFE_INTEGER).map((m) => present(m, user, wins));
+    const days = meals.length
+      ? q.dayStats.all(dayStart(meals.at(-1).at), dayStart(meals[0].at) + DAY).map((d) => ({ start: d.start, meals: d.meals, people: d.people, kcal: d.kcal }))
+      : [];
+    const first = cursor ? {} : {
+      today: q.eatenToday.all(dayStart(now())).map((r) => ({ id: r.id, name: r.name, avatar: r.picture, at: r.last })),
+      mayor: mayor(),
+    };
+    return { meals, more: meals.length === FEED_PAGE, days, ...first };
+  };
+
+  const resident = async (req, url) => {
+    const user = await member(req);
+    const who = q.resident.get(Number(url.searchParams.get('id')) || 0);
+    if (!who) throw new Fail(404, 'Нет такого жителя.');
+    const week = board(weekStart(now()), Number.MAX_SAFE_INTEGER, -1);
+    const place = week.findIndex((r) => r.user === who.id);
+    const { total, last } = q.residentTotals.get(who.id);
+    const wins = winsById();
+    return {
+      id: who.id, name: who.name, avatar: who.picture, mayor: mayor()?.id === who.id, me: who.id === user,
+      week: { kcal: place < 0 ? 0 : week[place].kcal, place: place < 0 ? null : place + 1 },
+      total, last, meals: q.residentMeals.all(who.id).map((m) => present(m, user, wins)),
+    };
+  };
+
+  const editPost = async (req) => {
+    const user = await member(req);
+    const body = await readBody(req);
+    const meal = q.meal.get(Number(body?.id) || 0);
+    if (!meal || meal.user !== user || !meal.photo || !meal.published) throw new Fail(404, 'Нет такого фото.');
+    if (now() - meal.at > EDIT_MS) throw new Fail(409, LATE);
+    const result = scale(baseOf(meal), body?.parts);
+    if (!result) throw new Fail(400, 'Кривая правка: оставь хотя бы одно блюдо.');
+    q.editMeal.run(midpoint(result), result.kcal_min, result.kcal_max, result.protein, result.fat, result.carbs, JSON.stringify(result.items), meal.id);
+    return { post: present(q.post.get(meal.id), user, winsById()) };
   };
 
   const stories = async (req) => {
@@ -496,8 +585,8 @@ export function createApp({
 
   const top = async (req) => {
     const user = await member(req);
-    const rows = (since) => q.top.all(since).map((r) => ({ name: r.name, kcal: r.kcal, photos: r.photos, me: r.user === user }));
-    return { week: rows(weekStart(now())), all: rows(0) };
+    const rows = (since) => board(since).map((r) => ({ id: r.user, name: r.name, avatar: r.picture, kcal: r.kcal, photos: r.photos, me: r.user === user }));
+    return { week: rows(weekStart(now())), all: rows(0), mayor: mayor() };
   };
 
   const publish = async (req) => {
@@ -551,6 +640,8 @@ export function createApp({
     'POST /api/food/publish': publish,
     'POST /api/food/fix': fix,
     'POST /api/food/like': like,
+    'POST /api/food/edit': editPost,
+    'GET /api/food/person': resident,
     'POST /api/food/delete': remove,
   };
 
