@@ -219,11 +219,11 @@ html:not(.fx-muted) .adhd h1,html:not(.fx-muted) .adhd .name{animation:boing .6s
 .food-note{margin-top:22px;font-size:.85rem}
 .food-pick{padding:14px 22px;font-size:1.05rem}
 .food-pick:disabled{opacity:.6;cursor:progress}
-.food-shot{margin:18px 0 0}
-.food-shot img{display:block;max-width:min(100%,420px);max-height:320px;border:2px solid rgba(241,227,200,.3);border-radius:14px;object-fit:cover}
+.food-shot{margin:0}
+.food-shot img{display:block;width:100%;aspect-ratio:1/1;object-fit:cover;background:#1a1222}
 .food-status{min-height:1.5em;margin:14px 0 0;color:var(--ember2);font-weight:700}
 .food-status:empty{min-height:0;margin:0}
-.food-result{max-width:560px;margin-top:16px;padding:16px 18px;border:1px solid rgba(241,227,200,.18);border-radius:14px;background:rgba(0,0,0,.35);color:var(--bone)}
+.food-result{padding:12px 12px 14px;color:var(--bone)}
 .food-total{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
 .food-total b{font:700 2rem Georgia,serif}
 .food-total span,.food-left{color:var(--muted);font-size:.9rem}
@@ -236,12 +236,11 @@ html:not(.fx-muted) .adhd h1,html:not(.fx-muted) .adhd .name{animation:boing .6s
 .food-joke{margin-top:10px;color:var(--glow)}
 .food-left{margin-top:10px}
 .food-gate{max-width:560px;padding:16px 18px;border:1px solid rgba(241,227,200,.18);border-radius:14px;background:rgba(0,0,0,.35);color:var(--bone)}
-.food-gate p:first-child{margin-bottom:12px}
+.food-gate>p:not(.food-status){margin:0 0 12px}
 .food-gate .ui-btn+.ui-btn{margin-left:8px}
 .food-gate-out{margin-left:12px}
 .food-who{margin-bottom:12px;color:var(--muted)}
 .food-link{padding:0;border:0;background:none;color:var(--ember2);font:inherit;text-decoration:underline;cursor:pointer}
-.food-h{margin:28px 0 10px;font:700 1.4rem Georgia,serif;color:var(--bone)}
 .food-tabs{display:flex;gap:6px;margin-bottom:10px}
 .food-tabs button{min-height:40px;padding:6px 14px;border:1px solid rgba(241,227,200,.25);border-radius:999px;background:rgba(255,255,255,.06);color:var(--bone);font:inherit;cursor:pointer}
 .food-tabs button[aria-selected=true]{border-color:var(--ember2);background:var(--ember2);color:#1a0d05;font-weight:700}
@@ -253,20 +252,72 @@ html:not(.fx-muted) .adhd h1,html:not(.fx-muted) .adhd .name{animation:boing .6s
 .food-sum{font-weight:700;font-variant-numeric:tabular-nums}
 .food-top small{min-width:3.8em;color:var(--muted);text-align:right}
 .food-empty{padding:8px 4px;color:var(--muted)}
-.food-feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
-.food-card{margin:0;overflow:hidden;border:1px solid rgba(241,227,200,.15);border-radius:14px;background:rgba(0,0,0,.35);color:var(--bone)}
-.food-card img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#1a1222}
-.food-card figcaption{padding:10px 12px 12px}
-.food-card-head{display:flex;justify-content:space-between;gap:8px}
-.food-card-head span{color:var(--muted);font-size:.85rem;white-space:nowrap}
-.food-card-kcal{margin-top:4px;font:700 1.2rem Georgia,serif}
-.food-card-items{margin-top:2px;color:var(--muted);font-size:.9rem}
+.food-app,.food-note{max-width:520px}
+.food-stories{display:flex;gap:12px;overflow-x:auto;margin:0 0 4px;padding:2px 2px 10px;scrollbar-width:none}
+.food-story-btn{flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;width:78px;padding:0;border:0;background:none;color:var(--bone);font:inherit;text-align:center;cursor:pointer}
+.food-story-btn b{font-size:.78rem;line-height:1.15}
+.food-story-btn small{color:var(--muted);font-size:.7rem}
+.food-ring{display:grid;place-items:center;width:66px;height:66px;margin-bottom:4px;padding:3px;border:3px solid var(--ember2);border-radius:50%;color:var(--muted)}
+.food-ring.seen{border-color:rgba(241,227,200,.25)}
+.food-ring.none{border:2px dashed rgba(241,227,200,.35)}
+.food-ring img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.food-sections{margin-top:18px}
+.food-feed{display:flex;flex-direction:column;gap:16px}
+.food-post{position:relative;margin:0;border:1px solid rgba(241,227,200,.15);border-radius:14px;background:rgba(0,0,0,.35);color:var(--bone)}
+.food-draft{margin-top:14px;scroll-margin-top:calc(72px + env(safe-area-inset-top,0px))}
+.food-post-head{display:flex;align-items:center;gap:8px;min-height:52px;padding:8px 6px 8px 12px}
+.food-ava{position:relative;display:grid;flex:none;place-items:center;width:32px;height:32px;overflow:hidden;border:1px solid rgba(241,227,200,.25);border-radius:50%;background:rgba(255,255,255,.08);font-size:.85rem;font-weight:700}
+.food-ava img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.food-post-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.food-post-time,.food-tag{color:var(--muted);font-size:.8rem;white-space:nowrap}
+.food-tag{padding:1px 6px;border:1px solid rgba(241,227,200,.25);border-radius:6px}
+.food-more-menu{position:relative;margin-left:auto}
+.food-menu-btn{min-width:44px;min-height:44px;border:0;background:none;color:var(--bone);font-size:1.3rem;cursor:pointer}
+.food-menu{position:absolute;top:100%;right:0;z-index:3;display:flex;flex-direction:column;min-width:170px;overflow:hidden;border:1px solid rgba(241,227,200,.25);border-radius:10px;background:#1a1222}
+.food-menu[hidden]{display:none}
+.food-menu-item{min-height:44px;padding:10px 14px;border:0;border-bottom:1px solid rgba(241,227,200,.1);background:none;color:var(--bone);font:inherit;text-align:left;cursor:pointer}
+.food-menu-item:last-child{border-bottom:0}
+.food-menu-danger{color:#ff8a7a}
+.food-photo{aspect-ratio:1/1;background:#1a1222;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.food-photo img{display:block;width:100%;height:100%;object-fit:cover}
+.food-post-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:4px 12px 0}
+.food-like{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-left:-8px;padding:4px 8px;border:0;background:none;color:var(--bone);font:inherit;font-weight:700;cursor:pointer}
+.food-heart{font-size:1.5rem;line-height:1}
+.food-like[aria-pressed=true] .food-heart{color:#ff5a6e}
+.food-like:disabled{opacity:.55;cursor:default}
+.food-badges{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.food-badges:empty{display:none}
+.food-badge{padding:2px 8px;border:1px solid var(--ember2);border-radius:999px;color:var(--ember2);font-size:.75rem;white-space:nowrap}
+.food-likers{padding:0 12px;color:var(--muted);font-size:.85rem}
+.food-card-kcal{padding:4px 12px 0;font:700 1.2rem Georgia,serif}
+.food-card-items{padding:2px 12px 12px;color:var(--muted);font-size:.9rem}
+.food-post>.food-fix{margin:0;padding:0 12px 12px}
+.food-rubrics-h{margin:0 0 6px;font-weight:700}
+.food-rubrics{margin:0 0 12px;padding-left:1.4em}
+.food-rubrics li{margin:4px 0}
+.food-rubric-photo{display:block;max-width:100%;margin:6px 0}
+.food-story{width:100%;max-width:none;height:100%;max-height:none;margin:0;padding:calc(10px + env(safe-area-inset-top,0px)) 14px calc(14px + env(safe-area-inset-bottom,0px));border:0;background:#000;color:#f4ecdf;overscroll-behavior:contain}
+.food-story[open]{display:flex;flex-direction:column}
+.food-story::backdrop{background:#000}
+@media (min-width:700px){.food-story{width:min(460px,100%);height:min(860px,100%);margin:auto;border-radius:16px}.food-story::backdrop{background:rgba(0,0,0,.88)}}
+.food-story-segs{display:flex;gap:4px}
+.food-story-segs span{flex:1;height:3px;overflow:hidden;border-radius:2px;background:rgba(255,255,255,.3)}
+.food-story-segs i{display:block;height:100%;background:#fff;transform:scaleX(0);transform-origin:left}
+.food-story-head{display:flex;align-items:center;gap:8px;padding:8px 0}
+.food-story-date{color:rgba(244,236,223,.7);font-size:.85rem}
+.food-story-close{min-width:44px;min-height:44px;margin-left:auto;border:0;background:none;color:inherit;font-size:1.3rem;cursor:pointer}
+.food-story-stage{display:grid;flex:1;place-items:center;min-height:0;touch-action:none;user-select:none;-webkit-user-select:none}
+.food-story-photo{max-width:100%;max-height:100%;border-radius:10px;object-fit:contain;pointer-events:none}
+.food-story-empty{max-width:26ch;font-size:1.15rem;text-align:center}
+.food-story-foot{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;min-height:44px;padding-top:10px}
+.food-story-who{display:flex;align-items:center;gap:8px;min-width:0}
+.food-story-foot .food-like{margin-left:auto;color:inherit}
+.food-story-kcal{flex-basis:100%;color:rgba(244,236,223,.8);font-size:.9rem}
 .food-del{margin-top:8px;padding:8px 14px;font-size:.9rem}
 .food-choice{margin-top:14px;padding-top:12px;border-top:1px solid rgba(241,227,200,.15)}
 .food-choice p{margin-bottom:10px}
 .food-actions{display:flex;flex-wrap:wrap;gap:8px}
 .food-actions .food-del{margin-top:0}
-.food-card .food-actions{margin-top:8px}
 .food-fix{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin-top:10px}
 .food-fix label{display:flex;flex:1 1 180px;flex-direction:column;gap:4px;min-width:0;color:var(--muted);font-size:.9rem}
 .food-fix input{width:100%;padding:10px 12px;border:1px solid rgba(241,227,200,.3);border-radius:10px;background:rgba(0,0,0,.4);color:var(--bone);font:inherit;font-size:16px}
@@ -275,8 +326,13 @@ html:not(.fx-muted) .adhd h1,html:not(.fx-muted) .adhd .name{animation:boing .6s
 .food-fix-note:empty{display:none}
 html.serious .food-fix input{border:1px solid #111;border-radius:0;background:#fff;color:#111}
 .food-more{margin-top:14px}
-html.serious .food-card img{display:none}
-html.serious .food-shot{display:none}
+html.serious .food-photo,html.serious .food-shot{display:none}
+html.serious .food-stories{display:block;overflow:visible}
+html.serious .food-post,html.serious .food-gate,html.serious .food-menu{border:1px solid #111;border-radius:0;background:#fff;color:#111}
+html.serious .food-tabs button{border:1px solid #111;border-radius:0;background:#fff;color:#111}
+html.serious .food-tabs button[aria-selected=true]{background:#111;color:#fff}
+html.serious .food-ava,html.serious .food-badge,html.serious .food-tag{border-color:#111;border-radius:0;background:none;color:#111}
+html.serious .food-like,html.serious .food-menu-btn,html.serious .food-menu-item{color:#111}
 .game-gta:disabled{opacity:.6;cursor:progress}
 .game-roshan small+small{color:var(--ember2);font-weight:700;font-variant-numeric:tabular-nums}
 .game-roshan.alive{animation:roshanAlive .7s ease-in-out infinite alternate}
@@ -2408,8 +2464,8 @@ html.serious .sheet-back{border-color:#777}
 <section class="view" id="voteView" aria-label="Голосование за название" hidden></section>
 <section class="view" id="foodView" aria-label="Калории" hidden>
   <h2 class="sec">Калории</h2>
-  <p class="food-lead">Сфоткай тарелку, и нейросеть прикинет калории на глаз. Масло и сахар на фото не видно, так что это оценка, а не приговор.</p>
   <div class="food-gate" id="foodGate">
+    <p class="food-lead">Сфоткай тарелку, и нейросеть прикинет калории на глаз. Масло и сахар на фото не видно, так что это оценка, а не приговор.</p>
     <p id="foodGateText">Калории, обжоры и чужие тарелки только для подписчиков канала «Добрянка RolePlay». Войди через Telegram, и мы проверим подписку.</p>
     <button type="button" class="ui-btn main" id="foodLogin">Войти через Telegram</button>
     <button type="button" class="ui-btn" id="foodRecheck" hidden>Проверить ещё раз</button>
@@ -2418,19 +2474,32 @@ html.serious .sheet-back{border-color:#777}
   </div>
   <div class="food-app" id="foodApp" hidden>
     <p class="food-who"><span id="foodWho"></span> <button type="button" class="food-link" id="foodLogout">Выйти</button></p>
+    <div class="food-stories" id="foodStories" aria-label="Рубрики"></div>
     <button type="button" class="ui-btn main food-pick" id="foodPick">Сфоткать еду</button>
     <input type="file" id="foodFile" accept="image/*" hidden>
     <p class="food-status" id="foodStatus" role="status"></p>
-    <figure class="food-shot" hidden><img id="foodPreview" alt="Твоя еда"></figure>
-    <div class="food-result" id="foodResult" hidden></div>
-    <h3 class="food-h">Обжоры</h3>
-    <div class="food-tabs" role="tablist" aria-label="Период"><button type="button" role="tab" aria-selected="true" data-period="week">Неделя</button><button type="button" role="tab" aria-selected="false" data-period="all">Всё время</button></div>
-    <ol class="food-top" id="foodTop"></ol>
-    <h3 class="food-h">Лента</h3>
-    <div class="food-feed" id="foodFeed"></div>
-    <button type="button" class="ui-btn food-more" id="foodMore" hidden>Показать ещё</button>
+    <article class="food-post food-draft" id="foodDraft" hidden>
+      <header class="food-post-head"><span class="food-ava">Я</span><b class="food-post-name">Ты</b><span class="food-tag">черновик, видишь только ты</span></header>
+      <figure class="food-shot"><img id="foodPreview" alt="Твоя еда"></figure>
+      <div class="food-result" id="foodResult" hidden></div>
+    </article>
+    <div class="food-tabs food-sections" role="tablist" aria-label="Раздел"><button type="button" role="tab" aria-selected="true" aria-controls="foodFeedPanel" data-panel="feed">Лента</button><button type="button" role="tab" aria-selected="false" aria-controls="foodTopPanel" data-panel="top">Обжоры</button></div>
+    <div id="foodFeedPanel" role="tabpanel" aria-label="Лента">
+      <div class="food-feed" id="foodFeed"></div>
+      <button type="button" class="ui-btn food-more" id="foodMore" hidden>Показать ещё</button>
+    </div>
+    <div id="foodTopPanel" role="tabpanel" aria-label="Обжоры" hidden>
+      <div class="food-tabs" role="tablist" aria-label="Период"><button type="button" role="tab" aria-selected="true" data-period="week">Неделя</button><button type="button" role="tab" aria-selected="false" data-period="all">Всё время</button></div>
+      <ol class="food-top" id="foodTop"></ol>
+    </div>
   </div>
-  <p class="food-note">В ленту попадает только то, что ты сам опубликуешь, и своё фото можно удалить в любой момент. Нейросеть перепутала блюдо или порцию? Нажми «Поправить» и напиши, что не так. Ленту и обжор видят только подписчики канала. Через 30 дней фото удаляется, калории остаются в таблице. Не больше 10 оценок в день, поправки тоже считаются.</p>
+  <p class="food-note">В ленту попадает только то, что ты сам опубликуешь, и своё фото можно удалить в любой момент. Нейросеть перепутала блюдо или порцию? Нажми «Поправить» и напиши, что не так. Лайкать можно только чужие тарелки. Блюдо дня, недели и месяца — пост с самым большим числом лайков за прошлый день, неделю и месяц. Ленту и обжор видят только подписчики канала. Через 30 дней фото удаляется, калории остаются в таблице, а фото победителей остаются навсегда. Не больше 10 оценок в день, поправки тоже считаются.</p>
+  <dialog class="food-story" id="foodStory" aria-label="Рубрики">
+    <div class="food-story-segs"></div>
+    <header class="food-story-head"><b class="food-story-title"></b><span class="food-story-date"></span><button type="button" class="food-story-close" aria-label="Закрыть">✕</button></header>
+    <div class="food-story-stage"></div>
+    <div class="food-story-foot"></div>
+  </dialog>
 </section>
 
 <section class="view" id="photosView" aria-label="Фото" hidden>
