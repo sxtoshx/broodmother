@@ -18,6 +18,10 @@ const resultsLink = $('results-link');
 const shareDialog = $('share-dialog');
 const shareCopy = $('share-copy');
 const shareNote = $('share-note');
+const shareHint = $('share-hint');
+const shareNative = $('share-native');
+const shareVk = $('share-vk');
+const manualAppLinks = [...shareDialog.querySelectorAll('[data-share-platform]')];
 let shareVariant=-1, shareRun=0;
 
 const attributes = ['Сила','Ловкость','Интеллект','Универсал'];
@@ -198,6 +202,8 @@ $('share-result').addEventListener('click',()=>{
   shareVariant=index;
   shareRun++;
   shareCopy.value=text;
+  shareNative.disabled=false;
+  setNativeShare(canShareText(text));
   shareNote.textContent='';
   shareDialog.showModal();
   window.BroodMotion?.enter(shareDialog,{y:8,scale:.985,duration:190});
@@ -205,23 +211,53 @@ $('share-result').addEventListener('click',()=>{
 shareDialog.addEventListener('click',event=>{
   if(event.target===shareDialog)shareDialog.close();
 });
+function canShareText(text) {
+  try {
+    return typeof navigator.share==='function' &&
+      (typeof navigator.canShare!=='function' || navigator.canShare({text}));
+  } catch { return false; }
+}
+function setNativeShare(available) {
+  shareNative.hidden=!available;
+  for(const link of manualAppLinks)link.hidden=available;
+  shareHint.textContent=available
+    ? 'В меню устройства выбери Telegram или Discord, если они доступны. ВК откроется в браузере.'
+    : 'ВК откроет окно отправки. Для Telegram и Discord открой приложение, выбери чат и вставь текст.';
+}
+shareNative.addEventListener('click',async ()=>{
+  if(!shareDialog.open || !shareCopy.value || shareNative.disabled)return;
+  const turn=shareRun;
+  shareNative.disabled=true;
+  shareNote.textContent='';
+  try {
+    // Одна строка данных: некоторые приложения переставляют отдельное поле URL.
+    await navigator.share({text:shareCopy.value});
+  } catch (error) {
+    if(turn!==shareRun || !shareDialog.open || error?.name==='AbortError')return;
+    setNativeShare(false);
+    shareNote.textContent='Не удалось открыть меню. Открой приложение вручную или скопируй текст.';
+  } finally {
+    if(turn===shareRun)shareNative.disabled=false;
+  }
+});
 async function copyShare(platform) {
-  const turn=shareRun, text=shareCopy.value;
-  if(!shareDialog.open || !text)return;
+  const turn=shareRun, full=shareCopy.value, isVk=platform==='ВК';
+  if(!shareDialog.open || !full)return;
+  const text=isVk ? full.split('\n',1)[0] : full;
   try {
     await navigator.clipboard.writeText(text);
     if(turn!==shareRun || !shareDialog.open)return;
-    shareNote.textContent=platform?'Скопировано. Вставь в чат в '+platform+'.':'Текст и ссылка скопированы.';
+    shareNote.textContent=isVk?'Фраза скопирована. Вставь её в ВК: ссылка уже добавлена.'
+      :platform?'Скопировано. Вставь в чат в '+platform+'.':'Текст и ссылка скопированы.';
   } catch {
     if(turn!==shareRun || !shareDialog.open)return;
-    shareCopy.focus(); shareCopy.select();
+    shareCopy.focus(); shareCopy.setSelectionRange(0,text.length);
     shareNote.textContent='Не удалось скопировать автоматически. Скопируй выделенный текст.';
   }
 }
 $('share-copy-button').addEventListener('click',()=>copyShare());
-shareDialog.querySelectorAll('[data-share-platform]').forEach(link=>{
-  link.addEventListener('click',()=>copyShare(link.dataset.sharePlatform));
-});
+shareVk.addEventListener('click',()=>copyShare('ВК'));
+for(const link of manualAppLinks)link.addEventListener('click',()=>copyShare(link.dataset.sharePlatform));
 function portrait(hero) {
   const img = document.createElement('img');
   img.className='portrait'; img.alt=''; img.width=44; img.height=28;

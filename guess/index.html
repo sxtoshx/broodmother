@@ -20,9 +20,9 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../avatar.webp">
   <script src="../js/motion-preferences.js?v=3"></script>
-  <link rel="stylesheet" href="./game.css?v=6">
+  <link rel="stylesheet" href="./game.css?v=7">
   <link rel="stylesheet" href="../css/motion.css?v=4">
-  <script type="module" src="./game.js?v=12"></script>
+  <script type="module" src="./game.js?v=13"></script>
 </head>
 <body>
   <main>
@@ -101,11 +101,12 @@
           <button type="submit" class="share-close bm-dismiss" aria-label="Закрыть" autofocus>×</button>
         </form>
       </header>
-      <p id="share-hint">Telegram и Discord откроются в приложении, ВК — в браузере. Вставь скопированный текст в нужный чат. Если приложение не открылось, запусти его вручную.</p>
+      <p id="share-hint">Выбери, куда отправить результат.</p>
       <div class="share-platforms" role="group" aria-label="Куда поделиться">
-        <a href="tg://" data-share-platform="Telegram">Telegram</a>
-        <a href="discord://-/channels/@me" data-share-platform="Discord">Discord</a>
-        <a href="https://vk.com/im" target="_blank" rel="noopener noreferrer" data-share-platform="ВК">ВК</a>
+        <button type="button" class="bm-action" id="share-native" hidden>Меню отправки</button>
+        <a href="tg://" data-share-platform="Telegram">Открыть Telegram</a>
+        <a href="discord://-/channels/@me" data-share-platform="Discord">Открыть Discord</a>
+        <a id="share-vk" href="https://vk.com/share.php?url=https%3A%2F%2Fbroodmother.ru%2Fguess%2F%3Fcard%3Dazalina" target="_blank" rel="noopener noreferrer">Поделиться в ВК</a>
       </div>
       <label class="sr" for="share-copy">Готовое сообщение без спойлеров</label>
       <textarea id="share-copy" rows="5" readonly spellcheck="false"></textarea>

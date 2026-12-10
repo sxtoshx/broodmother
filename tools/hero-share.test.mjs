@@ -28,7 +28,7 @@ test('opening the chooser again cannot immediately reuse the same variant', () =
   }
 });
 
-test('Telegram and Discord use app links, while VK keeps its web link', async () => {
+test('manual fallback opens apps, and VK goes to the web sharing form', async () => {
   const { readFile } = await import('node:fs/promises');
   const html = await readFile(new URL('../guess/index.html', import.meta.url), 'utf8');
   const targets = new Map(
@@ -38,7 +38,10 @@ test('Telegram and Discord use app links, while VK keeps its web link', async ()
   );
   assert.deepEqual([...targets], [
     ['Telegram', { href: 'tg://', target: undefined }],
-    ['Discord', { href: 'discord://-/channels/@me', target: undefined }],
-    ['ВК', { href: 'https://vk.com/im', target: '_blank' }]
+    ['Discord', { href: 'discord://-/channels/@me', target: undefined }]
   ]);
+  const vk=html.match(/<a id="share-vk" href="([^"]+)"/)?.[1];
+  assert.equal(new URL(vk).origin + new URL(vk).pathname,'https://vk.com/share.php');
+  assert.equal(new URL(vk).searchParams.get('url'),url);
+  assert.match(html, /id="share-native" hidden/);
 });
