@@ -12,6 +12,32 @@
     return { button: button, id: id, hash: '#' + id.replace(/View$/, ''), panel: document.getElementById(id) };
   });
   function web() { return root.classList.contains('web'); }
+  var strand = null;
+  function cutThread() {
+    if (strand) strand.remove();
+    strand = null;
+  }
+  function traceThread(from, to) {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'section-thread');
+    svg.setAttribute('aria-hidden', 'true');
+    var x = from.left + from.width / 2, y = from.top + from.height / 2;
+    var tx = to.left + to.width / 2, ty = to.bottom;
+    [1, -0.55].forEach(function (bend) {
+      var path = document.createElementNS(ns, 'path');
+      var cx = (x + tx) / 2 + bend * Math.min(64, Math.abs(y - ty) * .16);
+      path.setAttribute('d', 'M' + x + ' ' + y + ' Q' + cx + ' ' + (y + ty) / 2 + ' ' + tx + ' ' + ty);
+      path.setAttribute('pathLength', '1');
+      svg.appendChild(path);
+    });
+    document.body.appendChild(svg);
+    strand = svg;
+    svg.addEventListener('animationend', function (e) {
+      if (e.target === svg.lastChild && strand === svg) cutThread();
+    });
+  }
+  addEventListener('bm:fx-change', cutThread);
 
   function placeBar() {
     root.classList.toggle('section-open', !!active);
@@ -23,8 +49,9 @@
     back.focus({ preventScroll: true });
     if (!web()) bar.scrollIntoView({ block: 'start' });
   }
-  function show(next) {
+  function show(next, origin) {
     if (next === active) return;
+    cutThread();
     var previous = active;
     if (previous) {
       previous.panel.hidden = true;
@@ -50,6 +77,7 @@
     if (video) video.play().catch(function () {});
     dispatchEvent(new CustomEvent('view:open', { detail: active.id }));
     focusBack();
+    if (origin && web() && !root.matches('.fx-muted,.serious')) traceThread(origin, title.getBoundingClientRect());
   }
   function sync() {
     var hash = location.hash;
@@ -67,14 +95,14 @@
     }
   }
   sections.forEach(function (section) {
-    section.button.addEventListener('click', function () {
+    section.button.addEventListener('click', function (event) {
       if (section.button.hidden) return;
       if (active === section) return close();
       if (location.hash !== section.hash) {
         if (active) history.replaceState(history.state, '', section.hash);
         else history.pushState({ bmSection: true }, '', section.hash);
       }
-      show(section);
+      show(section, event.detail && web() ? section.button.getBoundingClientRect() : null);
     });
   });
   back.addEventListener('click', close);
