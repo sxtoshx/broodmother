@@ -101,6 +101,35 @@ export const dayStart = (t) => {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - DAY_OFFSET;
 };
 export const weekStart = (t) => dayStart(t) - ((new Date(t + DAY_OFFSET).getUTCDay() + 6) % 7) * DAY;
+export const monthStart = (t) => {
+  const d = new Date(t + DAY_OFFSET);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - DAY_OFFSET;
+};
+export const monthEnd = (t) => monthStart(monthStart(t) + 32 * DAY);
+
+const PERIODS = {
+  day: { start: dayStart, end: (t) => dayStart(t) + DAY },
+  week: { start: weekStart, end: (t) => weekStart(t) + 7 * DAY },
+  month: { start: monthStart, end: monthEnd },
+};
+const KINDS = Object.keys(PERIODS);
+
+const WINS = `
+  WITH kinds (kind) AS (VALUES ${KINDS.map((kind) => `('${kind}')`).join(', ')}),
+  entries AS (
+    SELECT k.kind, period_start(k.kind, m.at) AS starts, period_end(k.kind, m.at) AS ends, m.id, m.at
+    FROM meals m CROSS JOIN kinds k WHERE m.published = 1 AND m.photo = 1
+  ),
+  scored AS (
+    SELECT e.kind, e.starts, e.ends, e.id, e.at, count(*) AS likes
+    FROM entries e JOIN likes l ON l.meal = e.id AND l.at < e.ends AND (l.until IS NULL OR l.until >= e.ends)
+    WHERE e.ends <= ?
+    GROUP BY e.kind, e.id
+  ),
+  ranked AS (
+    SELECT *, row_number() OVER (PARTITION BY kind, starts ORDER BY likes DESC, at, id) AS place FROM scored
+  )
+  SELECT kind, starts, ends, id, likes FROM ranked WHERE place = 1`;
 
 const telegramApi = (botToken) => (method, body) => fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
   method: 'POST',
@@ -150,6 +179,8 @@ export function createApp({
     CREATE TABLE IF NOT EXISTS likes (id INTEGER PRIMARY KEY AUTOINCREMENT, meal INTEGER NOT NULL, user INTEGER NOT NULL, at INTEGER NOT NULL, until INTEGER);
     CREATE UNIQUE INDEX IF NOT EXISTS likes_active ON likes (meal, user) WHERE until IS NULL;
   `);
+  db.function('period_start', { deterministic: true }, (kind, t) => PERIODS[kind].start(t));
+  db.function('period_end', { deterministic: true }, (kind, t) => PERIODS[kind].end(t));
   if (!db.prepare('PRAGMA table_info(meals)').all().some((c) => c.name === 'published')) {
     db.exec('ALTER TABLE meals ADD COLUMN published INTEGER NOT NULL DEFAULT 1');
   }
@@ -177,7 +208,9 @@ export function createApp({
       WHERE m.photo = 1 AND m.published = 1 AND m.id < ? ORDER BY m.id DESC LIMIT ${FEED_PAGE}`),
     top: db.prepare(`SELECT m.user, u.name, sum(m.kcal) AS kcal, count(*) AS photos FROM meals m JOIN users u ON u.id = m.user
       WHERE m.published = 1 AND m.at >= ? GROUP BY m.user ORDER BY kcal DESC, photos DESC LIMIT ${TOP_ROWS}`),
-    stalePhotos: db.prepare('SELECT id, media FROM meals WHERE photo = 1 AND at < ?'),
+    stalePhotos: db.prepare('SELECT id, media, at FROM meals WHERE photo = 1 AND at < ?'),
+    wins: db.prepare(WINS),
+    post: db.prepare('SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.items, u.name FROM meals m JOIN users u ON u.id = m.user WHERE m.id = ?'),
     retirePhoto: db.prepare('UPDATE meals SET photo = 0 WHERE id = ?'),
     staleDrafts: db.prepare('SELECT id, media FROM meals WHERE published = 0 AND at < ?'),
   };
@@ -224,8 +257,18 @@ export function createApp({
   };
   const left = (user) => Math.max(0, userLimit - q.userAttempts.get(user, dayStart(now())).n);
 
+  const winsById = () => {
+    const byId = new Map();
+    for (const w of q.wins.all(now()).sort((x, y) => KINDS.indexOf(x.kind) - KINDS.indexOf(y.kind) || x.starts - y.starts)) {
+      byId.set(w.id, [...(byId.get(w.id) || []), { kind: w.kind, start: w.starts }]);
+    }
+    return byId;
+  };
+
   const prune = () => {
-    for (const { id, media } of q.stalePhotos.all(now() - PHOTO_DAYS * DAY)) {
+    const winners = winsById();
+    for (const { id, media, at } of q.stalePhotos.all(now() - PHOTO_DAYS * DAY)) {
+      if (winners.has(id) || monthEnd(at) > now()) continue;
       rmSync(photoPath(id, media), { force: true });
       q.retirePhoto.run(id);
     }
@@ -395,14 +438,28 @@ export function createApp({
     likers: q.likers.all(meal).map((r) => r.name),
   });
 
+  const present = (m, user, wins) => ({
+    id: m.id, name: m.name, at: m.at, kcal_min: m.kcal_min, kcal_max: m.kcal_max,
+    items: JSON.parse(m.items).map((item) => item.name), photo: photoUrl(m.id), mine: m.user === user,
+    ...social(m.id, user), wins: wins.get(m.id) || [],
+  });
+
   const feed = async (req, url) => {
     const user = await member(req);
     const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
-    const meals = q.feed.all(before).map((m) => ({
-      id: m.id, name: m.name, at: m.at, kcal_min: m.kcal_min, kcal_max: m.kcal_max,
-      items: JSON.parse(m.items).map((item) => item.name), photo: photoUrl(m.id), mine: m.user === user, ...social(m.id, user),
-    }));
+    const wins = winsById();
+    const meals = q.feed.all(before).map((m) => present(m, user, wins));
     return { meals, more: meals.length === FEED_PAGE };
+  };
+
+  const stories = async (req) => {
+    const user = await member(req);
+    const wins = winsById();
+    return Object.fromEntries(KINDS.map((kind) => {
+      const end = PERIODS[kind].start(now()), start = PERIODS[kind].start(end - 1);
+      const id = [...wins].find(([, list]) => list.some((w) => w.kind === kind && w.start === start))?.[0];
+      return [kind, { start, end, meal: id ? present(q.post.get(id), user, wins) : null }];
+    }));
   };
 
   const top = async (req) => {
@@ -458,6 +515,7 @@ export function createApp({
     'POST /api/food/estimate': estimate,
     'GET /api/food/feed': feed,
     'GET /api/food/top': top,
+    'GET /api/food/stories': stories,
     'POST /api/food/publish': publish,
     'POST /api/food/fix': fix,
     'POST /api/food/like': like,

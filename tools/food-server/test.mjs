@@ -6,7 +6,7 @@ import { createHmac } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createApp, sniffImage, tidy, weekStart } from './server.mjs';
+import { createApp, monthEnd, monthStart, sniffImage, tidy, weekStart } from './server.mjs';
 
 const jpeg = (seed = 7) => `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, ...Array(40).fill(seed)]).toString('base64')}`;
 const PNG = `data:image/png;base64,${Buffer.concat([Buffer.from([0x89]), Buffer.from('PNG'), Buffer.alloc(40, 1)]).toString('base64')}`;
@@ -469,4 +469,114 @@ test('a deleted post takes its likes with it', async (t) => {
   const db = new DatabaseSync(join(app.dir, 'food.db'));
   assert.equal(db.prepare('SELECT count(*) AS n FROM likes').get().n, 0);
   db.close();
+});
+
+const perm = (s) => Date.parse(`${s}+05:00`);
+const stories = async (app, session) => (await app.call('/api/food/stories', { session })).json();
+const winner = (story) => story.meal && story.meal.id;
+const scene = async (t, start, options = {}) => {
+  const clock = { now: perm(start) };
+  const app = await serve(t, { clock, members: new Set([101, 202, 303]), ...options });
+  const at = (time, token) => { clock.now = perm(time); return app.login(token); };
+  return { app, clock, at };
+};
+
+test('the month starts on the first at midnight in Perm', () => {
+  assert.equal(monthStart(perm('2026-12-31T23:59:00')), perm('2026-12-01T00:00:00'));
+  assert.equal(monthStart(perm('2027-01-01T00:00:00')), perm('2027-01-01T00:00:00'));
+  assert.equal(monthStart(Date.parse('2026-11-30T19:30:00Z')), perm('2026-12-01T00:00:00'));
+  assert.equal(monthEnd(perm('2026-12-15T12:00:00')), perm('2027-01-01T00:00:00'));
+});
+
+test('stories show yesterday\'s, last week\'s and last month\'s most liked plates', async (t) => {
+  const { app, at } = await scene(t, '2026-11-10T12:00:00');
+  const a1 = await app.post(await at('2026-11-10T12:00:00', 'token-ann'), jpeg(1));
+  await app.like(await at('2026-11-10T13:00:00', 'token-bob'), a1);
+  const b1 = await app.post(await at('2026-11-20T12:00:00', 'token-bob'), jpeg(2));
+  await app.like(await at('2026-11-20T13:00:00', 'token-ann'), b1);
+  await app.like(await at('2026-11-20T14:00:00', 'token-eve'), b1);
+  const a2 = await app.post(await at('2026-12-08T10:00:00', 'token-ann'), jpeg(3));
+  const b2 = await app.post(await at('2026-12-08T11:00:00', 'token-bob'), jpeg(4));
+  await app.like(await at('2026-12-08T12:00:00', 'token-eve'), b2);
+  await app.like(await at('2026-12-08T12:30:00', 'token-eve'), a2);
+  await app.like(await at('2026-12-09T01:00:00', 'token-ann'), b2);
+
+  let story = await stories(app, await at('2026-12-09T12:00:00', 'token-eve'));
+  assert.deepEqual([winner(story.day), story.week.meal, winner(story.month)], [a2, null, b1]);
+  assert.deepEqual([story.day.start, story.day.end], [perm('2026-12-08T00:00:00'), perm('2026-12-09T00:00:00')]);
+  assert.deepEqual([story.month.start, story.month.end], [perm('2026-11-01T00:00:00'), perm('2026-12-01T00:00:00')]);
+  assert.deepEqual([story.day.meal.name, story.day.meal.likes, story.day.meal.liked, story.day.meal.items], ['Аня', 1, true, ['Борщ']]);
+  assert.match(story.day.meal.photo, /^\/api\/food\/photo\/\d+\?exp=/);
+
+  const eve = await at('2026-12-14T12:00:00', 'token-eve');
+  story = await stories(app, eve);
+  assert.deepEqual([story.day.meal, winner(story.week)], [null, b2]);
+  assert.deepEqual([story.week.start, story.week.end], [perm('2026-12-07T00:00:00'), perm('2026-12-14T00:00:00')]);
+  const feed = await app.feed(eve);
+  assert.deepEqual(Object.fromEntries(feed.map((m) => [m.id, m.wins.map((w) => w.kind)])), { [b2]: ['week'], [a2]: ['day'], [b1]: ['day', 'week', 'month'], [a1]: ['day', 'week'] });
+  assert.deepEqual(feed.find((m) => m.id === a2).wins, [{ kind: 'day', start: perm('2026-12-08T00:00:00') }]);
+});
+
+test('a closed result stays put when a like is taken back or given again', async (t) => {
+  const { app, at } = await scene(t, '2026-12-08T10:00:00');
+  const a = await app.post(await at('2026-12-08T10:00:00', 'token-ann'), jpeg(1));
+  const b = await app.post(await at('2026-12-08T11:00:00', 'token-bob'), jpeg(2));
+  await app.like(await at('2026-12-08T12:00:00', 'token-eve'), a);
+  await app.like(await at('2026-12-08T12:05:00', 'token-bob'), a);
+  await app.like(await at('2026-12-08T12:10:00', 'token-ann'), b);
+  const eve = await at('2026-12-09T10:00:00', 'token-eve');
+  assert.equal(winner((await stories(app, eve)).day), a);
+  await app.like(eve, a, false);
+  await app.like(await at('2026-12-09T10:05:00', 'token-bob'), a, false);
+  assert.equal(winner((await stories(app, eve)).day), a);
+  await app.like(await at('2026-12-09T11:00:00', 'token-eve'), a);
+  await app.like(await at('2026-12-09T11:05:00', 'token-ann'), b, false);
+  await app.like(await at('2026-12-09T11:10:00', 'token-ann'), b);
+  const story = await stories(app, await at('2026-12-09T12:00:00', 'token-eve'));
+  assert.deepEqual([winner(story.day), story.day.meal.likes], [a, 1]);
+});
+
+test('a deleted winner gives way to the runner-up', async (t) => {
+  const { app, at } = await scene(t, '2026-12-08T10:00:00');
+  const a = await app.post(await at('2026-12-08T10:00:00', 'token-ann'), jpeg(1));
+  const b = await app.post(await at('2026-12-08T11:00:00', 'token-bob'), jpeg(2));
+  await app.like(await at('2026-12-08T12:00:00', 'token-eve'), a);
+  await app.like(await at('2026-12-08T12:05:00', 'token-bob'), a);
+  await app.like(await at('2026-12-08T12:10:00', 'token-ann'), b);
+  const ann = await at('2026-12-09T10:00:00', 'token-ann');
+  assert.equal(winner((await stories(app, ann)).day), a);
+  assert.equal((await app.call('/api/food/delete', { body: { id: a }, session: ann })).status, 200);
+  assert.equal(winner((await stories(app, ann)).day), b);
+});
+
+test('a post whose photo is gone cannot win, even when the winner is deleted', async (t) => {
+  const { app, clock, at } = await scene(t, '2026-11-02T10:00:00');
+  const a = await app.post(await at('2026-11-02T10:00:00', 'token-ann'), jpeg(1));
+  const b = await app.post(await at('2026-11-02T11:00:00', 'token-bob'), jpeg(2));
+  await app.like(await at('2026-11-02T12:00:00', 'token-bob'), a);
+  await app.like(await at('2026-11-02T12:05:00', 'token-eve'), a);
+  await app.like(await at('2026-11-02T12:10:00', 'token-ann'), b);
+  clock.now = perm('2026-12-04T12:00:00');
+  const later = await serve(t, { dir: app.dir, clock, members: new Set([101, 202, 303]) });
+  const ann = await later.login('token-ann');
+  assert.deepEqual([a, b].map((id) => existsSync(join(app.dir, 'photos', `${id}.jpg`))), [true, false]);
+  assert.equal(winner((await stories(later, ann)).month), a);
+  assert.equal((await later.call('/api/food/delete', { body: { id: a }, session: ann })).status, 200);
+  assert.equal((await stories(later, ann)).month.meal, null);
+});
+
+test('winners keep their photo for good, others go once their month is over and 30 days have passed', async (t) => {
+  const { app, clock, at } = await scene(t, '2026-12-01T10:00:00');
+  const a = await app.post(await at('2026-12-01T10:00:00', 'token-ann'), jpeg(1));
+  const b = await app.post(await at('2026-12-01T11:00:00', 'token-bob'), jpeg(2));
+  await app.like(await at('2026-12-01T12:00:00', 'token-bob'), a);
+  const l = await app.post(await at('2027-01-01T10:00:00', 'token-ann'), jpeg(3));
+  const kept = () => [a, b, l].map((id) => existsSync(join(app.dir, 'photos', `${id}.jpg`)));
+  const reopen = async (time) => { clock.now = perm(time); await serve(t, { dir: app.dir, clock, members: new Set([101, 202, 303]) }); };
+  await reopen('2027-01-31T12:00:00');
+  assert.deepEqual(kept(), [true, false, true]);
+  await reopen('2027-02-01T01:00:00');
+  assert.deepEqual(kept(), [true, false, false]);
+  await reopen('2027-06-01T12:00:00');
+  assert.deepEqual(kept(), [true, false, false]);
 });
