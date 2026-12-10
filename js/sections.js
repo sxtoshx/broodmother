@@ -12,16 +12,15 @@
     return { button: button, id: id, hash: '#' + id.replace(/View$/, ''), panel: document.getElementById(id) };
   });
   function web() { return root.classList.contains('web'); }
-  var portal = null, mist = null, backPending = 0;
-  var silk = "cubic-bezier(.22,.64,.32,1)";
+  var portal = null, backPending = 0;
+  var silk = "cubic-bezier(.22,.8,.24,1)";
   var ns = 'http://www.w3.org/2000/svg';
   var home = [].slice.call(document.querySelectorAll('.hero,#menu,footer'));
   var backdrop = document.getElementById('bgBeast');
   function effects() {
     return !root.matches('.fx-muted,.serious') && typeof bar.animate === 'function';
   }
-  function stopPortal(finish, keepMist) {
-    if (!keepMist && mist) { mist.remove(); mist = null; }
+  function stopPortal(finish) {
     if (!portal) return;
     var run = portal;
     portal = null;
@@ -49,18 +48,13 @@
     var x = clamp(rect.left + rect.width * pos.x, 0, w);
     var y = clamp(rect.top + rect.height * pos.y, 0, h);
     var radius = Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) * 1.24 + 20;
-    return { x: x, y: y, radius: radius, w: w, h: h };
+    var left = clamp(rect.left, 0, w), top = clamp(rect.top, 0, h);
+    return { x: x, y: y, radius: radius, w: w, h: h,
+      clip: 'inset(' + top + 'px ' + Math.max(0, w - rect.right) + 'px ' +
+        Math.max(0, h - rect.bottom) + 'px ' + left + 'px round 14px)' };
   }
   function point(g, a, r) {
     return (g.x + Math.cos(a) * r).toFixed(1) + ' ' + (g.y + Math.sin(a) * r).toFixed(1);
-  }
-  function ragged(g, radius) {
-    var points = [];
-    for (var i = 0; i < 16; i++) {
-      var angle = i * Math.PI / 8;
-      points.push(point(g, angle, radius * (i % 2 ? .82 : 1)).replace(' ', 'px ') + 'px');
-    }
-    return 'polygon(' + points.join(',') + ')';
   }
   function drawPortal(g, closing, duration, startScale) {
     var svg = document.createElementNS(ns, 'svg');
@@ -97,20 +91,9 @@
     document.body.appendChild(svg);
     return svg;
   }
-  function openMist(g) {
-    var haze = mist = document.createElement('i');
-    haze.className = 'bm-portal-mist';
-    haze.setAttribute('aria-hidden', 'true');
-    haze.style.setProperty('--bm-mist-x', g.x + 'px');
-    haze.style.setProperty('--bm-mist-y', g.y + 'px');
-    document.body.appendChild(haze);
-    var remove = function () { haze.remove(); if (mist === haze) mist = null; };
-    haze.addEventListener('animationend', remove, { once: true });
-    setTimeout(remove, 550);
-  }
   function startPortal(section, g, closing, done, from) {
     var panel = section.panel, fixed = web();
-    var duration = fixed ? (closing ? 245 : 365) : (closing ? 165 : 235);
+    var duration = fixed ? (closing ? 260 : 420) : (closing ? 165 : 235);
     var run = portal = {
       panel: panel, wasInert: panel.inert, inert: [], done: done,
       animations: [], svg: drawPortal(g, closing, duration, from && from.scale)
@@ -121,10 +104,10 @@
       root.classList.add('bm-portal-stage');
       if (backdrop) panel.style.setProperty('--bm-section-bg', getComputedStyle(backdrop).backgroundImage);
       panel.classList.add('bm-portal-panel');
-      var small = ragged(g, 14), big = ragged(g, g.radius);
+      var small = g.clip, big = 'inset(0px 0px 0px 0px round 0px)';
       var frames = closing
         ? [{ clipPath: from && from.clip !== 'none' ? from.clip : big }, { clipPath: small }]
-        : [{ clipPath: small, opacity: .8 }, { clipPath: big, opacity: 1 }];
+        : [{ clipPath: small }, { clipPath: big }];
       run.animations.push(panel.animate(frames, {
         duration: duration, easing: silk, fill: 'both'
       }));
@@ -135,14 +118,24 @@
         duration: duration, easing: silk, fill: 'both'
       }));
     }
+    // Контент появляется внутри раскрывающейся карточки одной группой.
+    if (!closing) {
+      [].slice.call(panel.children).filter(function (node) {
+        return !node.hidden && getComputedStyle(node).display !== 'none';
+      }).forEach(function (node) {
+        run.animations.push(node.animate([
+          { opacity: .3, transform: 'translateY(12px)' },
+          { opacity: 1, transform: 'translateY(0)' }
+        ], { duration: 280, delay: fixed ? 60 : 0, easing: silk, fill: 'both' }));
+      });
+    }
     run.animations.push(bar.animate(closing
       ? [{ opacity: from ? from.bar : 1 }, { opacity: .12 }]
-      : [{ opacity: .35 }, { opacity: 1 }], {
+      : [{ opacity: 0, transform: 'translateY(-5px)' }, { opacity: 1, transform: 'translateY(0)' }], {
       duration: duration, fill: 'both', easing: silk
     }));
-    if (!closing) openMist(g);
     if (closing) panel.inert = true;
-    function finish() { if (portal === run) stopPortal(true, true); }
+    function finish() { if (portal === run) stopPortal(true); }
     run.animations[0].addEventListener('finish', finish, { once: true });
     run.timer = setTimeout(finish, duration + 80);
   }

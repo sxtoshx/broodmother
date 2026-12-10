@@ -305,41 +305,26 @@ html.bm-guess:not(.serious):not(.fx-muted) .share-dialog[open] .share-inner {
 @keyframes bm-route-out { to { opacity: 0 } }
 @keyframes bm-route-in { from { opacity: .55; transform: translateY(4px) } }
 
-.bm-portal-web { color: #a9d8f1; }
+.bm-portal-web { color: #a9d8f1; opacity: .48 }
 .bm-portal-web > g { animation: bm-silk-open var(--bm-portal-ms, 365ms) var(--bm-out) both; }
 .bm-portal-web.bm-portal-close > g { animation: bm-silk-close var(--bm-portal-ms, 245ms) var(--bm-silk) both; }
-.bm-portal-web .bm-silk-rings { stroke-width: 1; opacity: .77 }
-.bm-portal-web .bm-silk-edge { stroke: #f6ba65; stroke-width: 2; opacity: .72 }
+.bm-portal-web .bm-silk-rings { stroke-width: .8; opacity: .55 }
+.bm-portal-web .bm-silk-edge { stroke: #f6ba65; stroke-width: 1.4; opacity: .65 }
 .bm-portal-web .bm-silk-halo { stroke: #ffc575 }
 .bm-portal-web .bm-silk-anchor { fill: #ffcd80; stroke: #fff0c8 }
 @keyframes bm-silk-open {
-  0% { opacity: .25; scale: .065 }
-  24% { opacity: 1 }
-  70% { opacity: .55 }
+  0% { opacity: 0; scale: .12 }
+  24% { opacity: .65 }
+  70% { opacity: .2 }
   100% { opacity: 0; scale: 1.015 }
 }
 @keyframes bm-silk-close {
   0% { opacity: .08; scale: var(--bm-start-scale, 1) }
-  49% { opacity: .83 }
-  85% { opacity: .65 }
+  49% { opacity: .5 }
+  85% { opacity: .3 }
   100% { opacity: 0; scale: .065 }
 }
-.bm-portal-mist {
-  position: fixed; z-index: 43; pointer-events: none;
-  width: min(390px, 78vw); aspect-ratio: 1.2;
-  left: var(--bm-mist-x); top: var(--bm-mist-y);
-  translate: -50% -50%;
-  background: radial-gradient(ellipse at 42% 52%, #addef46b 0%, #82c2e637 25%, transparent 62%),
-              radial-gradient(ellipse at 63% 46%, #ffcc8249, transparent 56%),
-              radial-gradient(ellipse at 61% 72%, #739bd04d 5%, transparent 59%);
-  animation: bm-mist-bloom 465ms var(--bm-silk) both;
-}
-@keyframes bm-mist-bloom {
-  0% { opacity: 0; transform: translateY(13px) scale(.52) rotate(-8deg) }
-  26% { opacity: .78 }
-  100% { opacity: 0; transform: translateY(-30px) scale(1.37) rotate(7deg) }
-}
-html.fx-muted :is(.bm-portal-web,.bm-portal-mist), html.serious :is(.bm-portal-web,.bm-portal-mist) { display:none }
+html.fx-muted .bm-portal-web, html.serious .bm-portal-web { display:none }
 
 /* Состояния угадайки важнее общего ховера. */
 html.bm-guess:not(.serious) .modes a[data-solved] {
