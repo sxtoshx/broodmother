@@ -20,9 +20,9 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../avatar.webp">
   <script src="../js/motion-preferences.js?v=2"></script>
-  <link rel="stylesheet" href="./game.css?v=4">
+  <link rel="stylesheet" href="./game.css?v=5">
   <link rel="stylesheet" href="../css/motion.css?v=3">
-  <script type="module" src="./game.js?v=10"></script>
+  <script type="module" src="./game.js?v=11"></script>
 </head>
 <body>
   <main>
@@ -41,8 +41,9 @@
     <nav class="modes" aria-label="Режимы игры">
       <a href="#classic" aria-current="true">Классика</a><a href="#quote">Цитата</a>
       <a href="#ability">Способность</a><a href="#screen">Загрузочный экран</a>
+      <a href="#results" id="results-link" hidden>Результаты</a>
     </nav>
-    <section class="game" aria-label="Игра">
+    <section class="game" id="play-view" aria-label="Игра">
       <div class="meta"><span id="puzzle-date"></span><span id="next-puzzle">Новый герой в полночь · UTC+5</span></div>
       <section id="challenge" class="challenge" aria-labelledby="challenge-title" hidden>
         <h2 id="challenge-title"></h2>
@@ -62,10 +63,6 @@
       <div id="winner" class="winner" hidden>
         <span id="win-text"></span>
       </div>
-      <section id="daily-result" class="winner" aria-label="Итог дня" hidden>
-        <p>Все четыре режима пройдены.</p>
-        <div class="clue-actions"><button type="button" id="share-result" aria-haspopup="dialog" aria-controls="share-dialog">Поделиться</button></div>
-      </section>
       <details class="puzzle-stats"><summary>Статистика режима</summary><p id="puzzle-stats">Загружаю статистику…</p></details>
       <section id="classic-hints" class="classic-hints" aria-label="Подсказки классики"></section>
       <ul id="legend" class="legend" aria-label="Значения подсказок">
@@ -81,6 +78,18 @@
           <tbody id="guess-rows"></tbody>
         </table>
       </div>
+    </section>
+    <section class="game results-panel" id="daily-result" aria-labelledby="results-title" hidden>
+      <p class="results-kicker"><span>Все четыре режима пройдены</span></p>
+      <h2 id="results-title" tabindex="-1">Результаты</h2>
+      <p id="results-date"></p>
+      <table class="results-table">
+        <caption class="sr">Попытки и время по четырём режимам</caption>
+        <thead><tr><th scope="col">Режим</th><th scope="col">Попытки</th><th scope="col">Время</th></tr></thead>
+        <tbody id="results-rows"></tbody>
+      </table>
+      <p class="results-note" id="results-note" hidden>В старых победах время не записывалось.</p>
+      <button type="button" id="share-result" aria-haspopup="dialog" aria-controls="share-dialog">Поделиться</button>
     </section>
     <footer>Фан-игра Broodmother · Механика вдохновлена <a href="https://dotadle.net/">Dotadle</a> · Данные героев: <a href="https://www.dota2.com/heroes">Valve</a> · Звук и иллюстрации: <a href="https://huggingface.co/datasets/Sqls1/dota2-data">архив ассетов Dota 2</a> · Даты выхода в Dota 2: <a href="https://liquipedia.net/dota2/Heroes_by_release">Liquipedia</a></footer>
   </main>

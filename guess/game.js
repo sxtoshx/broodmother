@@ -1,4 +1,5 @@
 import { makeShareMessage } from './share.mjs?v=1';
+import { createModeClock, elapsedValue, formatElapsed } from './results.mjs?v=1';
 import { DAY, MODES, CLASSIC_HINTS, EXTRA_HINT_AT, dayAt, nextDayAt, dailyPuzzles, classicHint,
   matchRank, normalize, classicCompare, screenScale, restore, readMode, winStats, abilitySettings } from './core.mjs?v=5';
 
@@ -11,6 +12,9 @@ const status = $('game-status');
 const rows = $('guess-rows');
 const board = $('board');
 const winner = $('winner');
+const playView = $('play-view');
+const resultsView = $('daily-result');
+const resultsLink = $('results-link');
 const shareDialog = $('share-dialog');
 const shareCopy = $('share-copy');
 const shareNote = $('share-note');
@@ -66,6 +70,24 @@ const challengeContent = $('challenge-content');
 const hints = $('classic-hints');
 let mode=readMode(location.hash), roster, catalog, byId, activeDay, puzzles, answer, guesses=[], choices=[], highlighted=-1;
 let renderedPuzzle=null, challengeView=null, hintCache='';
+let resultsOpen=false, finishedElapsed=null;
+const clockKey = name=>classicKey+':clock:'+name;
+const modeClock=createModeClock({
+  now:()=>performance.now(),
+  read(name,day) {
+    try {
+      const value=JSON.parse(localStorage.getItem(clockKey(name)));
+      return value?.day===day ? value.elapsedMs : null;
+    } catch { return null; }
+  },
+  write(name,day,elapsedMs) {
+    try {
+      const value=JSON.parse(localStorage.getItem(clockKey(name)));
+      if(value?.day>day || (value?.day===day && elapsedValue(value.elapsedMs)>elapsedMs))return;
+      localStorage.setItem(clockKey(name),JSON.stringify({day,elapsedMs}));
+    } catch {}
+  }
+});
 let savedChallenge = {};
 const challengeSettings = () => abilitySettings(guesses.length, savedChallenge);
 function inChallenge() {
@@ -73,7 +95,10 @@ function inChallenge() {
   return gray.on || rotate.on;
 }
 
-const won = () => guesses.at(-1) === answer?.id;
+const won = () => Boolean(answer) && guesses.at(-1) === answer.id;
+function startClock() {
+  if(answer && !resultsOpen && !won() && !document.hidden)modeClock.start(mode,activeDay);
+}
 
 function setStatus(text) { status.textContent = text; }
 function make(tag, text, cls) {
@@ -84,6 +109,7 @@ function make(tag, text, cls) {
 }
 function save() {
   const progress = {day:activeDay,ids:guesses};
+  if(won() && finishedElapsed!==null)progress.elapsedMs=finishedElapsed;
   if(mode==='ability') {
     const {gray,rotate}=challengeSettings();
     progress.challenge={gray:gray.on,rotate:rotate.on};
@@ -97,22 +123,52 @@ function todayProgress(name) {
   } catch {}
   return null;
 }
-function allModesWon() {
-  return Boolean(puzzles) && MODES.every(name => {
-    const id=puzzles[name].id;
-    const ids=name===mode ? guesses : restore(todayProgress(name)?.ids,roster,id);
-    return ids.at(-1)===id;
+function modeResults() {
+  if(!puzzles)return [];
+  return MODES.map(name=>{
+    const goal=puzzles[name].id;
+    const data=name===mode ? {ids:guesses,elapsedMs:finishedElapsed} : todayProgress(name);
+    const ids=name===mode ? guesses : restore(data?.ids,roster,goal);
+    return {name,won:ids.at(-1)===goal,attempts:ids.length,elapsedMs:elapsedValue(data?.elapsedMs)};
   });
 }
+function allModesWon(results=modeResults()) {
+  return results.length===MODES.length && results.every(result=>result.won);
+}
 function renderDailyResult() {
-  const available=allModesWon();
-  $('daily-result').hidden=!available;
-  if(!available) resetShare();
+  const results=modeResults(), available=allModesWon(results);
+  resultsLink.hidden=!available;
+  for(const result of results) {
+    const link=modeLinks.find(a=>a.hash==='#'+result.name);
+    link.toggleAttribute('data-solved',result.won);
+  }
+  if(resultsOpen && !available) {
+    resultsOpen=false;
+    if(location.hash==='#results') history.replaceState(history.state,'','#'+mode);
+    showMode();
+    startClock();
+  }
+  resultsView.hidden=!resultsOpen;
+  playView.hidden=resultsOpen;
+  if(!resultsOpen) {
+    if(shareDialog.open)resetShare();
+    return;
+  }
+  $('results-date').textContent=stamp.format(activeDay*DAY);
+  $('results-note').hidden=results.every(result=>result.elapsedMs!==null);
+  $('results-rows').replaceChildren(...results.map(result=>{
+    const tr=make('tr');
+    const label=make('th',modeLinks.find(a=>a.hash==='#'+result.name).textContent);
+    label.scope='row';
+    tr.append(label,make('td',String(result.attempts)),make('td',formatElapsed(result.elapsedMs)));
+    return tr;
+  }));
 }
 function restoreMode() {
   const data=todayProgress(mode);
   guesses=restore(data?.ids,roster,puzzles[mode].id);
   savedChallenge=data?.challenge ?? {};
+  finishedElapsed=elapsedValue(data?.elapsedMs);
 }
 function renderStats(solved) {
   let history={};
@@ -136,7 +192,7 @@ function resetShare() {
   shareNote.textContent='';
 }
 $('share-result').addEventListener('click',()=>{
-  if(shareDialog.open || refreshDay() || !allModesWon())return;
+  if(shareDialog.open || refreshDay() || !resultsOpen || !allModesWon())return;
   const url=document.querySelector('meta[property="og:url"]').content;
   const {index,text}=makeShareMessage(url,shareVariant);
   shareVariant=index;
@@ -189,12 +245,12 @@ function cell(row, value, result, release) {
   td.append(mark);
 }
 function showMode() {
-  for(const name of MODES) {
-    const link=modeLinks.find(a=>a.hash==='#'+name);
-    if(name===mode) link.setAttribute('aria-current','true');
+  const current='#'+(resultsOpen?'results':mode);
+  for(const link of modeLinks) {
+    if(link.hash===current)link.setAttribute('aria-current','true');
     else link.removeAttribute('aria-current');
   }
-  $('mode-intro').textContent=modeText[mode];
+  $('mode-intro').textContent=resultsOpen?'Время и попытки за сегодняшний день.':modeText[mode];
 }
 
 function mediaImage(url,label,cls='') {
@@ -401,25 +457,36 @@ function showOptions() {
   options.hidden=false; input.setAttribute('aria-expanded','true');
 }
 function refreshDay(now=Date.now(), force=false) {
-  const day=dayAt(now);
-  if(roster && (force || activeDay!==day)) {
-    if(activeDay!==day) {
-      activeDay=day; puzzles=dailyPuzzles(roster,catalog,day);
-    }
-    answer=byId.get(puzzles[mode].id); restoreMode();
-    $('puzzle-date').textContent=stamp.format(day*DAY);
-    input.value=''; closeOptions(); render();
-    return true;
+  const day=dayAt(now), newDay=activeDay!==day;
+  if(!roster || (!force && !newDay))return false;
+  modeClock.stop();
+  if(newDay) {
+    activeDay=day; puzzles=dailyPuzzles(roster,catalog,day);
+    resultsView.classList.remove('bm-seal-in');
   }
-  return false;
+  const hash=location.hash, wantsResults=hash==='#results';
+  const wasResults=resultsOpen;
+  if(!wantsResults || newDay)mode=readMode(hash);
+  answer=byId.get(puzzles[mode].id); restoreMode();
+  resultsOpen=allModesWon() && (wantsResults || !hash);
+  if(wantsResults && !resultsOpen)history.replaceState(history.state,'','#'+mode);
+  else if(resultsOpen && !hash)history.replaceState(history.state,'','#results');
+  $('puzzle-date').textContent=stamp.format(day*DAY);
+  input.value=''; closeOptions(); showMode(); render(); startClock();
+  if(resultsOpen && !wasResults && !document.hidden) {
+    const title=$('results-title');
+    title.focus({preventScroll:true});
+    title.scrollIntoView({block:'nearest',behavior:'instant'});
+  }
+  return true;
 }
 window.addEventListener('hashchange',()=>{
-  const selected=readMode(location.hash);
-  if(selected===mode)return;
-  const direction=MODES.indexOf(selected)>MODES.indexOf(mode)?1:-1;
-  mode=selected; showMode();
-  if (refreshDay(Date.now(),true)) {
-    window.BroodMotion?.enter(document.querySelector('.game'),{x:direction*8,y:0,duration:185});
+  const tabs=[...MODES,'results'];
+  const previous=tabs.indexOf(resultsOpen?'results':mode);
+  if(!refreshDay(Date.now(),true))return;
+  const current=tabs.indexOf(resultsOpen?'results':mode);
+  if(previous!==current){
+    window.BroodMotion?.enter(resultsOpen?resultsView:playView,{x:(current>previous?1:-1)*8,y:0,duration:185});
   }
 });
 function guess(hero) {
@@ -427,15 +494,22 @@ function guess(hero) {
   if(won()) return;
   if(!hero) {setStatus('Выбери героя из списка или введи его полное имя.');return;}
   if(guesses.includes(hero.id)){setStatus('Этот герой уже был. Попробуй другого.');return;}
-  guesses.push(hero.id); save(); closeOptions(); input.value='';
-  const dailyResult=$('daily-result');
-  const wasComplete=!dailyResult.hidden;
-  dailyResult.classList.remove('bm-seal-in');
+  guesses.push(hero.id);
+  if(won())finishedElapsed=modeClock.stop();
+  save(); closeOptions(); input.value='';
+  if(won() && allModesWon()){
+    resultsOpen=true;
+    history.pushState(history.state,'','#results');
+    resultsView.classList.add('bm-seal-in');
+    showMode(); render();
+    $('results-title').focus();
+    window.BroodMotion?.enter(resultsView,{x:8,y:0,duration:185});
+    return;
+  }
   render();
   const newest=rows.firstElementChild;
   newest?.querySelectorAll('td').forEach((cell, index)=>cell.style.setProperty('--bm-clue',index));
   newest?.classList.add('bm-guess-in');
-  if(!wasComplete && !dailyResult.hidden) dailyResult.classList.add('bm-seal-in');
   if(!won()) input.focus();
 }
 form.addEventListener('submit',event=>{
@@ -456,19 +530,29 @@ input.addEventListener('keydown',event=>{
   highlight(event.key==='ArrowDown'?highlighted+1:highlighted<0?choices.length-1:highlighted-1);
 });
 function tick() {
-  const now=Date.now(); refreshDay(now);
+  const now=Date.now(); refreshDay(now); modeClock.checkpoint();
   let min=Math.ceil((nextDayAt(now)-now)/60_000);
   const hours=Math.floor(min/60); min%=60;
   $('next-puzzle').textContent='До нового: '+(hours?hours+' ч ':'')+min+' мин · UTC+5';
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)modeClock.stop();
+  else { tick(); startClock(); }
+});
+window.addEventListener('pagehide',()=>modeClock.stop());
+window.addEventListener('pageshow',event=>{if(event.persisted){refreshDay(Date.now(),true);tick();}});
 window.addEventListener('storage',event=>{
   if(!roster)return;
   if(event.key===statsKey(mode)){renderStats(won());return;}
   if(event.key!==null && !MODES.some(name=>event.key===keyFor(name)))return;
+  if(event.key===null)modeClock.forget();
   if(refreshDay())return;
-  if(event.key===null || event.key===keyFor(mode)){restoreMode(); closeOptions(); render();}
-  else renderDailyResult();
+  if(event.key===null || event.key===keyFor(mode)){
+    restoreMode(); closeOptions();
+    if(won())modeClock.stop();
+    else startClock();
+    render();
+  } else renderDailyResult();
 });
 async function init() {
   try {

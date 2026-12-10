@@ -166,3 +166,42 @@ footer { color: var(--muted); font-size: .84rem; margin-top: 20px }
 .share-footer { display: grid; gap: 4px; justify-items: start; align-items: center }
 .share-footer button { min-height: 44px }
 #share-note { min-height: 1.2em; color: var(--muted); font-size: .83rem }
+
+/* Решённое можно открыть снова, даже когда его вкладка больше не подсвечивается. */
+html.bm-guess .modes a[data-solved],
+html.bm-guess .modes a[data-solved][aria-current="true"] {
+  color: #a7bccb; border-color: #40596c; background: #101e2e;
+}
+html.bm-guess .modes a[data-solved]:hover { color: #c6d9e7; border-color: #6bacc6aa }
+.modes #results-link { grid-column: 1 / -1 }
+.results-panel {
+  background: radial-gradient(ellipse at 92% -12%, #51443775, transparent 63%), var(--panel);
+}
+.results-kicker { margin: 0 0 .58rem; color: var(--gold); font-size: .86rem; font-weight: 700 }
+.results-panel h2 {
+  margin: 0; color: #edfaff;
+  font: 700 clamp(1.95rem, 7vw, 3.15rem)/1.04 Georgia,serif;
+}
+.results-panel h2:focus { outline: none }
+#results-date { margin: .35rem 0 1.15rem; color: var(--muted); font-size: .88rem }
+.results-table {
+  width: 100%; min-width: 0; margin: 0 0 1rem; border-collapse: collapse; table-layout: fixed;
+  text-align: left; font-variant-numeric: tabular-nums;
+}
+.results-table th,.results-table td {
+  border: 0; border-bottom: 1px solid var(--line); background: transparent;
+  padding: .68rem clamp(3px,1.8vw,15px) .68rem 0;
+  white-space: normal; vertical-align: middle; text-align: left;
+}
+.results-table th:first-child { position: static; width: 45%; min-width: 0; max-width: none; background: transparent }
+.results-table thead th:nth-child(2) { width: 23% }
+.results-table thead th { color: var(--muted); font-size: .78rem; font-weight: 650 }
+.results-table tbody th { color: var(--glow); font-weight: 650 }
+.results-table :is(th,td):nth-child(2) { text-align: center }
+.results-table :is(th,td):last-child { padding-right: 0; text-align: right }
+.results-table td { color: var(--bone); font-size: .9rem }
+.results-note { margin: -.25rem 0 .85rem; color: var(--muted); font-size: .8rem }
+.results-panel #share-result { display: block; width: 100%; min-height: 52px; font-size: 1.1rem }
+@media (max-width: 370px) {
+  .results-table tbody th,.results-table td { font-size: .81rem }
+}
