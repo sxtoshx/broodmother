@@ -250,6 +250,15 @@ body{overflow-x:clip}
 .food-choice{margin-top:14px;padding-top:12px;border-top:1px solid rgba(241,227,200,.15)}
 .food-choice p{margin-bottom:10px}
 .food-actions{display:flex;flex-wrap:wrap;gap:8px}
+.food-actions .food-del{margin-top:0}
+.food-card .food-actions{margin-top:8px}
+.food-fix{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin-top:10px}
+.food-fix label{display:flex;flex:1 1 180px;flex-direction:column;gap:4px;min-width:0;color:var(--muted);font-size:.9rem}
+.food-fix input{width:100%;padding:10px 12px;border:1px solid rgba(241,227,200,.3);border-radius:10px;background:rgba(0,0,0,.4);color:var(--bone);font:inherit;font-size:16px}
+.food-fix input:focus-visible{outline:3px solid var(--ember2);outline-offset:2px}
+.food-fix-note{flex-basis:100%;color:var(--ember2);font-size:.9rem}
+.food-fix-note:empty{display:none}
+html.serious .food-fix input{border:1px solid #111;border-radius:0;background:#fff;color:#111}
 .food-more{margin-top:14px}
 html.serious .food-card img{display:none}
 html.serious .food-shot{display:none}
@@ -2358,7 +2367,7 @@ html.serious .sheet-back{border-color:#777}
     <div class="food-feed" id="foodFeed"></div>
     <button type="button" class="ui-btn food-more" id="foodMore" hidden>Показать ещё</button>
   </div>
-  <p class="food-note">В ленту попадает только то, что ты сам опубликуешь, и своё фото можно удалить в любой момент. Ленту и обжор видят только подписчики канала. Через 30 дней фото удаляется, калории остаются в таблице. Не больше 10 фото в день.</p>
+  <p class="food-note">В ленту попадает только то, что ты сам опубликуешь, и своё фото можно удалить в любой момент. Нейросеть перепутала блюдо или порцию? Нажми «Поправить» и напиши, что не так. Ленту и обжор видят только подписчики канала. Через 30 дней фото удаляется, калории остаются в таблице. Не больше 10 оценок в день, поправки тоже считаются.</p>
 </section>
 
 <section class="view" id="photosView" aria-label="Фото" hidden>
@@ -2775,7 +2784,7 @@ html.serious .sheet-back{border-color:#777}
   }
   var typed='',cheats={gg:gg,ez:ez,brood:invasion};
   addEventListener('keydown',function(e){
-    if(serious||!/^Key/.test(e.code)||e.ctrlKey||e.metaKey||e.altKey)return;
+    if(serious||!/^Key/.test(e.code)||e.ctrlKey||e.metaKey||e.altKey||e.target.closest&&e.target.closest('input,textarea,[contenteditable]'))return;
     typed=(typed+e.code.slice(3).toLowerCase()).slice(-5);
     for(var word in cheats)if(typed.slice(-word.length)===word){typed='';cheats[word]()}
   });
@@ -3007,7 +3016,7 @@ html.serious .sheet-back{border-color:#777}
 <script src="js/vote.js?v=9" defer></script>
 <script src="js/music.js?v=6" defer></script>
 <script src="js/music-library.js?v=3" defer></script>
-<script src="js/food.js?v=4" defer></script>
+<script src="js/food.js?v=5" defer></script>
 <script src="js/web.js?v=2" defer></script>
 <script src="js/warp.js?v=2" defer></script>
 <script src="js/sections.js?v=1" defer></script>

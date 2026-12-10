@@ -8,6 +8,7 @@ import { telegramVerifier } from '../telegram-login.mjs';
 
 const MAX_BODY = 3_000_000;
 const MAX_ITEMS = 12;
+const MAX_NOTE = 200;
 const DAY_OFFSET = 5 * 3600_000;
 
 const SYSTEM = [
@@ -16,6 +17,8 @@ const SYSTEM = [
   'Учитывай скрытое масло, соус и сахар так, как их обычно кладут в такое блюдо. kcal_min и kcal_max задают честный диапазон для всего снимка.',
   'Названия пиши по-русски, коротко, до 40 символов.',
   'Если на фото нет еды, верни пустой items, нули и уверенность «низкая».',
+  'Если человек присылает поправку, она уточняет только, что это за еда и сколько её. Меняй то, чего касается поправка, остальные блюда и граммы оставь как в прошлой оценке и пересчитай итоги.',
+  'Названия остаются короткими названиями еды, какие бы слова ни были в поправке.',
 ].join(' ');
 
 const NUMBER = { type: 'number' };
@@ -158,6 +161,7 @@ export function createApp({
     forgetAttempts: db.prepare('DELETE FROM attempts WHERE at < ?'),
     seenPhoto: db.prepare('SELECT id FROM meals WHERE user = ? AND hash = ? AND at >= ? AND published = 1 AND id != ? LIMIT 1'),
     saveMeal: db.prepare('INSERT INTO meals (user, at, kcal, kcal_min, kcal_max, protein, fat, carbs, confidence, items, hash, media, published) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)'),
+    fixMeal: db.prepare('UPDATE meals SET kcal = ?, kcal_min = ?, kcal_max = ?, protein = ?, fat = ?, carbs = ?, confidence = ?, items = ? WHERE id = ? AND photo = 1'),
     publish: db.prepare('UPDATE meals SET published = 1 WHERE id = ?'),
     meal: db.prepare('SELECT * FROM meals WHERE id = ?'),
     dropMeal: db.prepare('DELETE FROM meals WHERE id = ?'),
@@ -224,7 +228,7 @@ export function createApp({
     q.forgetAttempts.run(now() - 2 * DAY);
   };
 
-  const request = (image) => JSON.stringify({
+  const request = (image, prompt) => JSON.stringify({
     model,
     max_tokens: 4000,
     system: SYSTEM,
@@ -233,18 +237,24 @@ export function createApp({
       role: 'user',
       content: [
         { type: 'image', source: { type: 'base64', media_type: image.media, data: image.data } },
-        { type: 'text', text: 'Оцени еду на фото.' },
+        { type: 'text', text: prompt },
       ],
     }],
   });
 
-  const ask = async (image) => {
+  const correction = (meal, note) => [
+    'Оцени еду на фото.',
+    `Прошлая оценка: ${JSON.parse(meal.items).map((item) => `${item.name}, ${item.grams} г, ${item.kcal} ккал`).join('; ')}.`,
+    `Поправка от человека, который это ест: «${note}».`,
+  ].join('\n');
+
+  const ask = async (image, prompt = 'Оцени еду на фото.') => {
     let response;
     try {
       response = await fetcher(`${base}/v1/messages`, {
         method: 'POST',
         headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'anthropic-version': '2023-06-01' },
-        body: request(image),
+        body: request(image, prompt),
         signal: AbortSignal.timeout(45_000),
       });
     } catch (err) {
@@ -289,6 +299,25 @@ export function createApp({
   });
 
   let inflight = 0;
+  const spend = async (user, work) => {
+    if (left(user) <= 0) throw new Fail(429, `На сегодня хватит: не больше ${userLimit} оценок в день, поправки тоже считаются. Завтра посчитаем ещё.`);
+    if (q.allAttempts.get(dayStart(now())).n >= dailyLimit) throw new Fail(429, 'Нейросеть на сегодня объелась. Приходи завтра.');
+    if (inflight >= inflightLimit) throw new Fail(429, 'Нейросеть жуёт чужие тарелки. Попробуй через минуту.');
+    inflight += 1;
+    const attempt = q.attempt.run(user, now()).lastInsertRowid;
+    try {
+      return await work();
+    } catch (err) {
+      if (err.unpaid) q.unattempt.run(attempt);
+      if (err instanceof Fail) throw err;
+      logger(`food failed: ${err.message}`);
+      throw new Fail(502, 'Нейросеть не ответила. Попробуй ещё раз.');
+    } finally {
+      inflight -= 1;
+    }
+  };
+  const midpoint = (result) => Math.round((result.kcal_min + result.kcal_max) / 2);
+
   const estimate = async (req) => {
     if (!key) throw new Fail(503, 'Оценка калорий пока не подключена.');
     const user = await member(req);
@@ -297,18 +326,12 @@ export function createApp({
     const bytes = Buffer.from(image.data, 'base64');
     const hash = createHash('sha256').update(bytes).digest('hex');
     if (q.seenPhoto.get(user, hash, now() - PHOTO_DAYS * DAY, 0)) throw new Fail(409, 'Это фото уже было. Сфоткай новую тарелку.');
-    if (left(user) <= 0) throw new Fail(429, `На сегодня хватит: не больше ${userLimit} фото в день. Завтра посчитаем ещё.`);
-    if (q.allAttempts.get(dayStart(now())).n >= dailyLimit) throw new Fail(429, 'Нейросеть на сегодня объелась. Приходи завтра.');
-    if (inflight >= inflightLimit) throw new Fail(429, 'Нейросеть жуёт чужие тарелки. Попробуй через минуту.');
-    inflight += 1;
-    const attempt = q.attempt.run(user, now()).lastInsertRowid;
-    const started = now();
-    try {
+    return spend(user, async () => {
+      const started = now();
       const { estimate: result, cost } = await ask(image);
       let id = null;
       if (result.items.length) {
-        const kcal = Math.round((result.kcal_min + result.kcal_max) / 2);
-        id = Number(q.saveMeal.run(user, now(), kcal, result.kcal_min, result.kcal_max, result.protein, result.fat, result.carbs,
+        id = Number(q.saveMeal.run(user, now(), midpoint(result), result.kcal_min, result.kcal_max, result.protein, result.fat, result.carbs,
           result.confidence, JSON.stringify(result.items), hash, image.media).lastInsertRowid);
         try {
           writeFileSync(photoPath(id, image.media), bytes);
@@ -318,15 +341,29 @@ export function createApp({
         }
       }
       logger(`food user ${user} ${result.items.length} items ${result.kcal_min}-${result.kcal_max} kcal ${now() - started}ms cost ${cost ?? '?'}`);
-      return { ...result, id, left: left(user) };
-    } catch (err) {
-      if (err.unpaid) q.unattempt.run(attempt);
-      if (err instanceof Fail) throw err;
-      logger(`food failed: ${err.message}`);
-      throw new Fail(502, 'Нейросеть не ответила. Попробуй ещё раз.');
-    } finally {
-      inflight -= 1;
-    }
+      return { ...result, id, published: false, left: left(user) };
+    });
+  };
+
+  const fix = async (req) => {
+    if (!key) throw new Fail(503, 'Оценка калорий пока не подключена.');
+    const user = await member(req);
+    const body = await readBody(req);
+    const note = String(body?.note ?? '').trim().slice(0, MAX_NOTE);
+    if (!note) throw new Fail(400, 'Напиши, что не так: например, «это курица, а не свинина».');
+    const meal = q.meal.get(Number(body?.id) || 0);
+    if (!meal || meal.user !== user || !meal.photo) throw new Fail(404, 'Нет такого фото.');
+    const image = { media: meal.media, data: readFileSync(photoPath(meal.id, meal.media)).toString('base64') };
+    return spend(user, async () => {
+      const started = now();
+      const { estimate: result, cost } = await ask(image, correction(meal, note));
+      if (!result.items.length) throw new Fail(422, 'После поправки нейросеть не нашла еды. Опиши по-другому.');
+      const saved = q.fixMeal.run(midpoint(result), result.kcal_min, result.kcal_max, result.protein, result.fat, result.carbs,
+        result.confidence, JSON.stringify(result.items), meal.id);
+      if (!saved.changes) throw new Fail(404, 'Нет такого фото.');
+      logger(`food fix user ${user} meal ${meal.id} ${result.items.length} items ${result.kcal_min}-${result.kcal_max} kcal ${now() - started}ms cost ${cost ?? '?'}`);
+      return { ...result, id: meal.id, published: !!q.meal.get(meal.id)?.published, left: left(user) };
+    });
   };
 
   const login = async (req) => {
@@ -395,6 +432,7 @@ export function createApp({
     'GET /api/food/feed': feed,
     'GET /api/food/top': top,
     'POST /api/food/publish': publish,
+    'POST /api/food/fix': fix,
     'POST /api/food/delete': remove,
   };
 

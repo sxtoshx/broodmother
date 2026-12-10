@@ -148,28 +148,34 @@
     api('/top').then(function (data) { board = data; drawBoard(); }, lostAccess);
   }
 
+  function describe(item, kcalMin, kcalMax, names) {
+    item.querySelector('img').alt = names.join(', ');
+    item.querySelector('.food-card-kcal').textContent = kcalMin + '–' + kcalMax + ' ккал';
+    item.querySelector('.food-card-items').textContent = names.join(', ');
+  }
   function card(meal) {
     var item = node('figure', 'food-card');
+    item.dataset.meal = meal.id;
     var img = node('img');
     img.loading = 'lazy';
     img.decoding = 'async';
-    img.alt = meal.items.join(', ');
     img.src = ORIGIN + meal.photo;
     var caption = node('figcaption');
     var head = node('p', 'food-card-head');
     head.append(node('b', null, meal.name), node('span', null, when(meal.at)));
-    caption.append(head, node('p', 'food-card-kcal', meal.kcal_min + '–' + meal.kcal_max + ' ккал'), node('p', 'food-card-items', meal.items.join(', ')));
+    caption.append(head, node('p', 'food-card-kcal'), node('p', 'food-card-items'));
     if (meal.mine) {
-      var drop = node('button', 'ui-btn food-del', 'Удалить');
-      drop.type = 'button';
-      drop.addEventListener('click', function () {
+      var actions = node('div', 'food-actions');
+      var drop = button('Удалить', 'ui-btn food-del', function () {
         if (!confirm('Удалить это фото из ленты и обжор?')) return;
         drop.disabled = true;
         api('/delete', { id: meal.id }).then(function () { item.remove(); refreshBoard(); }, function (err) { drop.disabled = false; say(err.message); });
       });
-      caption.append(drop);
+      actions.append(fixer(meal.id, caption), drop);
+      caption.append(actions);
     }
     item.append(img, caption);
+    describe(item, meal.kcal_min, meal.kcal_max, meal.items);
     return item;
   }
   function refreshFeed(reset) {
@@ -208,8 +214,10 @@
   function isEstimate(r) {
     return !!r && Array.isArray(r.items) && ['kcal_min', 'kcal_max', 'protein', 'fat', 'carbs', 'left'].every(function (k) { return typeof r[k] === 'number'; });
   }
+  function leftText(n) { return 'Осталось оценок на сегодня: ' + n; }
   function render(r) {
     result.replaceChildren();
+    result.dataset.meal = r.id || '';
     if (!r.items.length) {
       result.append(node('p', 'food-none', 'Еды не нашёл. МВД Добрянки тоже ничего не нашло.'));
     } else {
@@ -229,9 +237,16 @@
         node('p', 'food-joke', 'Это ≈ ' + decimal(middle / SHAWARMA_KCAL) + ' шаурмы. Или ' + minutes + ' ' + plural(minutes, 'минута', 'минуты', 'минут') + ' убегать от МВД Добрянки.')
       );
     }
-    if (r.id) result.append(choice(r.id));
-    result.append(node('p', 'food-left', 'Осталось фото на сегодня: ' + r.left));
+    if (r.id) result.append(choice(r.id, r.published));
+    result.append(node('p', 'food-left', leftText(r.left)));
     result.hidden = false;
+  }
+  function fixed(r) {
+    if (!result.hidden && result.dataset.meal === String(r.id)) render(r);
+    else if (result.querySelector('.food-left')) result.querySelector('.food-left').textContent = leftText(r.left);
+    var shown = feedBox.querySelector('[data-meal="' + r.id + '"]');
+    if (shown) describe(shown, r.kcal_min, r.kcal_max, r.items.map(function (item) { return item.name; }));
+    if (r.published) refreshBoard();
   }
 
   function button(text, cls, onClick) {
@@ -240,40 +255,79 @@
     b.addEventListener('click', onClick);
     return b;
   }
-  function choice(id) {
+  function fixer(id, host) {
+    return button('Поправить', 'ui-btn', function () {
+      var open = host.querySelector('.food-fix');
+      if (open) return open.querySelector('input').focus();
+      var form = node('form', 'food-fix'), label = node('label', null, 'Что не так?'), input = node('input');
+      var go = node('button', 'ui-btn main', 'Пересчитать'), note = node('small', 'food-fix-note');
+      input.type = 'text';
+      input.maxLength = 200;
+      input.autocomplete = 'off';
+      input.enterKeyHint = 'send';
+      input.placeholder = 'это курица, а не свинина';
+      go.type = 'submit';
+      note.setAttribute('role', 'status');
+      label.append(input);
+      form.append(label, go, note);
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var text = input.value.trim();
+        if (!text) { note.textContent = 'Напиши, что нейросеть перепутала.'; input.focus(); return; }
+        input.disabled = go.disabled = true;
+        note.textContent = 'Нейросеть пересчитывает…';
+        api('/fix', { id: id, note: text }).then(function (r) {
+          if (!isEstimate(r)) throw new Error('Сервер ответил что-то странное. Попробуй ещё раз.');
+          form.remove();
+          fixed(r);
+        }).catch(function (err) {
+          input.disabled = go.disabled = false;
+          note.textContent = err.message;
+          lostAccess(err);
+        });
+      });
+      host.append(form);
+      input.focus();
+    });
+  }
+  function choice(id, published) {
     var box = node('div', 'food-choice');
-    var settle = function (text, extra) {
-      box.replaceChildren(node('p', null, text));
-      if (extra) box.append(extra);
+    var show = function (text, buttons) {
+      var actions = node('div', 'food-actions');
+      actions.append.apply(actions, buttons || []);
+      box.replaceChildren(node('p', null, text), actions);
     };
     var busy = function (on) { [].forEach.call(box.querySelectorAll('button'), function (b) { b.disabled = on; }); };
-    var removeButton = function () {
+    var drop = function () {
       return button('Удалить из ленты', 'ui-btn food-del', function () {
         if (!confirm('Удалить это фото из ленты и обжор?')) return;
         busy(true);
         api('/delete', { id: id }).then(function () {
-          settle('Удалено из ленты и обжор.');
+          show('Удалено из ленты и обжор.');
           refreshBoard();
           refreshFeed(true);
         }, function (err) { busy(false); say(err.message); });
       });
     };
-    var actions = node('div', 'food-actions');
-    box.append(node('p', null, 'Опубликовать? Фото и калории увидят подписчики канала, а калории пойдут в «Обжоры».'), actions);
-    actions.append(
-      button('Опубликовать в ленту', 'ui-btn main', function () {
-        busy(true);
-        api('/publish', { id: id }).then(function () {
-          settle('Опубликовано в ленту.', removeButton());
-          refreshBoard();
-          refreshFeed(true);
-        }, function (err) { busy(false); say(err.message); });
-      }),
-      button('Не публиковать', 'ui-btn', function () {
-        busy(true);
-        api('/delete', { id: id }).then(function () { settle('Не публикуем. Фото удалено с сервера.'); }, function (err) { busy(false); say(err.message); });
-      })
-    );
+    var posted = function () { show('Опубликовано в ленту.', [fixer(id, box), drop()]); };
+    var ask = function () {
+      show('Опубликовать? Фото и калории увидят подписчики канала, а калории пойдут в «Обжоры».', [
+        button('Опубликовать в ленту', 'ui-btn main', function () {
+          busy(true);
+          api('/publish', { id: id }).then(function () {
+            posted();
+            refreshBoard();
+            refreshFeed(true);
+          }, function (err) { busy(false); say(err.message); });
+        }),
+        button('Не публиковать', 'ui-btn', function () {
+          busy(true);
+          api('/delete', { id: id }).then(function () { show('Не публикуем. Фото удалено с сервера.'); }, function (err) { busy(false); say(err.message); });
+        }),
+        fixer(id, box),
+      ]);
+    };
+    (published ? posted : ask)();
     return box;
   }
 

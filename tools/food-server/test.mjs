@@ -12,6 +12,7 @@ const jpeg = (seed = 7) => `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0x
 const PNG = `data:image/png;base64,${Buffer.concat([Buffer.from([0x89]), Buffer.from('PNG'), Buffer.alloc(40, 1)]).toString('base64')}`;
 const FAKE = `data:image/jpeg;base64,${Buffer.from('<svg onload=alert(1)>'.repeat(3)).toString('base64')}`;
 const ESTIMATE = { items: [{ name: 'Борщ', grams: 300, kcal: 180 }], kcal_min: 150, kcal_max: 250, protein: 8, fat: 9, carbs: 15, confidence: 'средняя' };
+const CHICKEN = { items: [{ name: 'Курица жареная', grams: 130, kcal: 250 }], kcal_min: 400, kcal_max: 600, protein: 40, fat: 10, carbs: 0, confidence: 'высокая' };
 const NOT_FOOD = { items: [], kcal_min: 0, kcal_max: 0, protein: 0, fat: 0, carbs: 0, confidence: 'низкая' };
 const MONDAY = Date.parse('2026-12-07T10:00:00+05:00');
 
@@ -57,7 +58,8 @@ const serve = async (t, options = {}) => {
     assert.equal((await publish(session, id)).status, 200);
     return id;
   };
-  return { url, call, login, upload, publish, post, dir, clock, port: server.address().port };
+  const fix = (session, id, note = 'это курица, а не свинина') => call('/api/food/fix', { body: { id, note }, session });
+  return { url, call, login, upload, publish, post, fix, dir, clock, port: server.address().port };
 };
 
 test('only real JPEG, PNG or WebP bytes pass, whatever the data URL claims', () => {
@@ -114,7 +116,7 @@ test('an estimated photo is stored, shown in the feed through a signed link, and
   const res = await app.upload(ann, PNG.replace('image/png', 'image/jpeg'));
   const result = await res.json();
   assert.equal(res.status, 200);
-  assert.deepEqual({ ...result, id: undefined }, { ...ESTIMATE, id: undefined, left: 9 });
+  assert.deepEqual({ ...result, id: undefined }, { ...ESTIMATE, id: undefined, published: false, left: 9 });
   assert.equal(calls[0].url, 'https://opencode.ai/inference/anthropic/v1/messages');
   assert.equal(calls[0].init.headers.authorization, 'Bearer test-key');
   assert.equal(calls[0].body.model, 'claude-opus-5-5');
@@ -235,7 +237,7 @@ test('daily limits come from the database, so a restart does not reset them', as
   const second = await serve(t, { dir, clock, userLimit: 2, dailyLimit: 3 });
   const blocked = await second.upload(ann, jpeg(3));
   assert.equal(blocked.status, 429);
-  assert.match((await blocked.json()).error, /не больше 2 фото/);
+  assert.match((await blocked.json()).error, /не больше 2 оценок/);
   const bob = await second.login('token-bob');
   assert.equal((await second.upload(bob, jpeg(4))).status, 200);
   assert.equal((await second.upload(bob, jpeg(5))).status, 429);
@@ -335,4 +337,82 @@ test('a malformed request line gets a 400 and the server keeps serving', async (
 test('without a model key the upload says it is not connected', async (t) => {
   const app = await serve(t, { key: '' });
   assert.equal((await app.upload(await app.login('token-ann'))).status, 503);
+});
+
+test('a fix recounts the stored photo with the note and the previous items, and the feed and the tables follow', async (t) => {
+  const sent = [];
+  let answer = ESTIMATE;
+  const app = await serve(t, { fetcher: async (url, init) => { sent.push(JSON.parse(init.body)); return reply(answer)(); } });
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  const id = await app.post(ann, PNG);
+  answer = CHICKEN;
+  const res = await app.fix(ann, id);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ...CHICKEN, id, published: true, left: 8 });
+  const [picture, prompt] = sent[1].messages[0].content;
+  assert.deepEqual([picture.source.media_type, picture.source.data], ['image/png', PNG.split(',')[1]]);
+  assert.match(prompt.text, /Борщ, 300 г, 180 ккал/);
+  assert.match(prompt.text, /«это курица, а не свинина»/);
+  const { meals } = await (await app.call('/api/food/feed', { session: bob })).json();
+  assert.deepEqual([meals[0].id, meals[0].items, meals[0].kcal_min, meals[0].kcal_max], [id, ['Курица жареная'], 400, 600]);
+  assert.deepEqual((await (await app.call('/api/food/top', { session: bob })).json()).week, [{ name: 'Аня', kcal: 500, photos: 1, me: false }]);
+});
+
+test('a fixed draft stays a draft until it is published', async (t) => {
+  let answer = ESTIMATE;
+  const app = await serve(t, { fetcher: async () => reply(answer)() });
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  const { id } = await (await app.upload(ann)).json();
+  answer = CHICKEN;
+  assert.equal((await (await app.fix(ann, id)).json()).published, false);
+  assert.equal((await (await app.call('/api/food/feed', { session: bob })).json()).meals.length, 0);
+  assert.deepEqual((await (await app.call('/api/food/top', { session: bob })).json()).week, []);
+  await app.publish(ann, id);
+  assert.deepEqual((await (await app.call('/api/food/top', { session: bob })).json()).week, [{ name: 'Аня', kcal: 500, photos: 1, me: false }]);
+});
+
+test('a fix counts toward the daily limit, a gateway error gives it back, and at the limit nothing is paid for', async (t) => {
+  let mode = 'up', paid = 0;
+  const app = await serve(t, { userLimit: 3, fetcher: async () => { paid += 1; return mode === 'down' ? reply({}, { status: 529 })() : reply(ESTIMATE)(); } });
+  const ann = await app.login('token-ann');
+  const id = await app.post(ann);
+  mode = 'down';
+  assert.equal((await app.fix(ann, id)).status, 502);
+  mode = 'up';
+  assert.equal((await (await app.fix(ann, id)).json()).left, 1);
+  assert.equal((await (await app.fix(ann, id)).json()).left, 0);
+  paid = 0;
+  const blocked = await app.fix(ann, id);
+  assert.equal(blocked.status, 429);
+  assert.match((await blocked.json()).error, /поправки тоже считаются/);
+  assert.equal(paid, 0);
+});
+
+test('no paid call to fix someone else\'s photo, a retired photo, an empty note or without a subscription', async (t) => {
+  let paid = 0;
+  const app = await serve(t, { members: new Set([101, 202]), fetcher: async () => { paid += 1; return reply(ESTIMATE)(); } });
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob'), eve = await app.login('token-eve');
+  const id = await app.post(ann);
+  paid = 0;
+  assert.equal((await app.fix(bob, id)).status, 404);
+  assert.equal((await app.fix(ann, id, '   ')).status, 400);
+  assert.equal((await app.fix(ann, id + 1)).status, 404);
+  assert.equal((await app.fix(eve, id)).status, 403);
+  assert.equal((await app.fix(null, id)).status, 401);
+  app.clock.now += 31 * 24 * 3600_000;
+  const later = await serve(t, { dir: app.dir, clock: app.clock, fetcher: async () => { paid += 1; return reply(ESTIMATE)(); } });
+  assert.equal((await later.fix(await later.login('token-ann'), id)).status, 404);
+  assert.equal(paid, 0);
+});
+
+test('a fix that finds no food leaves the meal as it was', async (t) => {
+  let answer = ESTIMATE;
+  const app = await serve(t, { fetcher: async () => reply(answer)() });
+  const ann = await app.login('token-ann');
+  const id = await app.post(ann);
+  answer = NOT_FOOD;
+  assert.equal((await app.fix(ann, id)).status, 422);
+  const { meals } = await (await app.call('/api/food/feed', { session: ann })).json();
+  assert.deepEqual([meals[0].items, meals[0].kcal_min, meals[0].kcal_max], [['Борщ'], 150, 250]);
+  assert.deepEqual((await (await app.call('/api/food/top', { session: ann })).json()).week, [{ name: 'Аня', kcal: 200, photos: 1, me: true }]);
 });
