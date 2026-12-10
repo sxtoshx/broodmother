@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { telegramVerifier } from '../telegram-login.mjs';
 
 const MAX_BODY = 3_000_000;
+const MAX_PHOTO = 1_000_000;
+const MAX_SIDE = 2048;
 const MAX_ITEMS = 12;
 const MAX_NOTE = 200;
 const DAY_OFFSET = 5 * 3600_000;
@@ -45,18 +47,43 @@ const SCHEMA = {
   },
 };
 
-const SIGNATURES = [
-  ['image/jpeg', (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff],
-  ['image/png', (b) => b[0] === 0x89 && b.toString('latin1', 1, 4) === 'PNG'],
-  ['image/webp', (b) => b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP'],
-];
+const EOI = Buffer.from([0xff, 0xd9]);
+const isFrame = (marker) => marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker);
+const isMetadata = (marker, bytes, at) => (marker === 0xfe || (marker >= 0xe1 && marker <= 0xef))
+  && !(marker === 0xe2 && bytes.toString('latin1', at + 4, at + 16) === 'ICC_PROFILE\0');
+
+export const readJpeg = (bytes) => {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  const kept = [bytes.subarray(0, 2)];
+  let width = 0, height = 0;
+  for (let i = 2; i + 4 <= bytes.length;) {
+    const marker = bytes[i + 1];
+    if (bytes[i] !== 0xff) return null;
+    if (marker === 0xff) { i += 1; continue; }
+    const end = i + 2 + bytes.readUInt16BE(i + 2);
+    if (end < i + 4 || end > bytes.length) return null;
+    if (marker === 0xda) {
+      const last = bytes.indexOf(EOI, end);
+      if (last < 0 || !width || !height) return null;
+      return { bytes: Buffer.concat([...kept, bytes.subarray(i, last + 2)]), width, height };
+    }
+    if (isFrame(marker)) {
+      if (end - i < 9) return null;
+      height = bytes.readUInt16BE(i + 5);
+      width = bytes.readUInt16BE(i + 7);
+    }
+    if (!isMetadata(marker, bytes, i)) kept.push(bytes.subarray(i, end));
+    i = end;
+  }
+  return null;
+};
 
 export const sniffImage = (dataUrl) => {
   const match = /^data:image\/[a-z]+;base64,([A-Za-z0-9+/]+={0,2})$/.exec(typeof dataUrl === 'string' ? dataUrl : '');
   if (!match) return null;
-  const bytes = Buffer.from(match[1], 'base64');
-  const kind = SIGNATURES.find(([, test]) => bytes.length > 12 && test(bytes));
-  return kind ? { media: kind[0], data: match[1] } : null;
+  const raw = Buffer.from(match[1], 'base64');
+  const photo = readJpeg(raw);
+  return photo && { media: 'image/jpeg', data: photo.bytes.toString('base64'), bytes: photo.bytes, size: raw.length, side: Math.max(photo.width, photo.height) };
 };
 
 const clamp = (value, max) => Math.round(Math.min(max, Math.max(0, Number(value) || 0)));
@@ -373,8 +400,9 @@ export function createApp({
     if (!key) throw new Fail(503, 'Оценка калорий пока не подключена.');
     const user = await member(req);
     const image = sniffImage((await readBody(req))?.image);
-    if (!image) throw new Fail(400, 'Это не похоже на фото. Нужен JPEG, PNG или WebP.');
-    const bytes = Buffer.from(image.data, 'base64');
+    if (!image) throw new Fail(400, 'Это не похоже на фото. Нужен JPEG.');
+    if (image.size > MAX_PHOTO || image.side > MAX_SIDE) throw new Fail(413, 'Фото слишком большое.');
+    const { bytes } = image;
     const hash = createHash('sha256').update(bytes).digest('hex');
     if (q.seenPhoto.get(user, hash, now() - PHOTO_DAYS * DAY, 0)) throw new Fail(409, 'Это фото уже было. Сфоткай новую тарелку.');
     return spend(user, async () => {

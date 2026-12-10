@@ -3,12 +3,26 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import { createHmac } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createApp, monthEnd, monthStart, sniffImage, tidy, weekStart } from './server.mjs';
+import { createApp, monthEnd, monthStart, readJpeg, sniffImage, tidy, weekStart } from './server.mjs';
 
-const jpeg = (seed = 7) => `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, ...Array(40).fill(seed)]).toString('base64')}`;
+const segment = (marker, payload) => Buffer.concat([Buffer.from([0xff, marker, (payload.length + 2) >> 8, (payload.length + 2) & 255]), Buffer.from(payload)]);
+const latin = (text) => Buffer.from(text, 'latin1');
+const shot = (seed = 7, { side = 1024, meta = true } = {}) => Buffer.concat([
+  Buffer.from([0xff, 0xd8]),
+  segment(0xe0, latin('JFIF\0\x01\x01\0\0\x48\0\x48\0\0')),
+  ...(meta ? [segment(0xe1, latin('Exif\0\0MM\0*GPS 58.47N 56.41E iPhone')), segment(0xed, latin('Photoshop 3.0\x008BIM')), segment(0xfe, latin('shot in Dobryanka'))] : []),
+  segment(0xe2, latin('ICC_PROFILE\0\x01\x01sRGB')),
+  segment(0xc0, [8, side >> 8, side & 255, 3, 0, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]),
+  segment(0xda, [3, 1, 0, 2, 0x11, 3, 0x11, 0, 63, 0]),
+  Buffer.alloc(40, seed),
+  Buffer.from([0xff, 0xd9]),
+  ...(meta ? [latin('GPS trailer')] : []),
+]);
+const dataUrl = (bytes) => `data:image/jpeg;base64,${bytes.toString('base64')}`;
+const jpeg = (seed = 7, options) => dataUrl(shot(seed, options));
 const PNG = `data:image/png;base64,${Buffer.concat([Buffer.from([0x89]), Buffer.from('PNG'), Buffer.alloc(40, 1)]).toString('base64')}`;
 const FAKE = `data:image/jpeg;base64,${Buffer.from('<svg onload=alert(1)>'.repeat(3)).toString('base64')}`;
 const ESTIMATE = { items: [{ name: 'Борщ', grams: 300, kcal: 180 }], kcal_min: 150, kcal_max: 250, protein: 8, fat: 9, carbs: 15, confidence: 'средняя' };
@@ -64,9 +78,10 @@ const serve = async (t, options = {}) => {
   return { url, call, login, upload, publish, post, fix, like, feed, dir, clock, port: server.address().port };
 };
 
-test('only real JPEG, PNG or WebP bytes pass, whatever the data URL claims', () => {
+test('only real JPEG bytes pass, whatever the data URL claims', () => {
   assert.equal(sniffImage(jpeg()).media, 'image/jpeg');
-  assert.equal(sniffImage(PNG.replace('image/png', 'image/jpeg')).media, 'image/png');
+  assert.equal(sniffImage(PNG.replace('image/png', 'image/jpeg')), null);
+  assert.equal(sniffImage(PNG), null);
   assert.equal(sniffImage(FAKE), null);
   assert.equal(sniffImage('data:text/html;base64,PGI+'), null);
   assert.equal(sniffImage(42), null);
@@ -115,7 +130,7 @@ test('an estimated photo is stored, shown in the feed through a signed link, and
   const calls = [];
   const app = await serve(t, { fetcher: async (url, init) => { calls.push({ url, init, body: JSON.parse(init.body) }); return reply(ESTIMATE)(); } });
   const ann = await app.login('token-ann');
-  const res = await app.upload(ann, PNG.replace('image/png', 'image/jpeg'));
+  const res = await app.upload(ann, jpeg());
   const result = await res.json();
   assert.equal(res.status, 200);
   assert.deepEqual({ ...result, id: undefined }, { ...ESTIMATE, id: undefined, published: false, left: 9 });
@@ -123,7 +138,7 @@ test('an estimated photo is stored, shown in the feed through a signed link, and
   assert.equal(calls[0].init.headers.authorization, 'Bearer test-key');
   assert.equal(calls[0].body.model, 'claude-opus-5-5');
   assert.equal(calls[0].body.output_config.format.type, 'json_schema');
-  assert.equal(calls[0].body.messages[0].content[0].source.media_type, 'image/png');
+  assert.equal(calls[0].body.messages[0].content[0].source.media_type, 'image/jpeg');
 
   const bob = await app.login('token-bob');
   assert.equal((await (await app.call('/api/food/feed', { session: bob })).json()).meals.length, 0);
@@ -135,8 +150,8 @@ test('an estimated photo is stored, shown in the feed through a signed link, and
   assert.deepEqual({ name: meals[0].name, items: meals[0].items, kcal: [meals[0].kcal_min, meals[0].kcal_max], mine: meals[0].mine }, { name: 'Аня', items: ['Борщ'], kcal: [150, 250], mine: false });
   const picture = await fetch(`${app.url}${meals[0].photo}`);
   assert.equal(picture.status, 200);
-  assert.equal(picture.headers.get('content-type'), 'image/png');
-  assert.equal(Buffer.from(await picture.arrayBuffer())[0], 0x89);
+  assert.equal(picture.headers.get('content-type'), 'image/jpeg');
+  assert.deepEqual(Buffer.from(await picture.arrayBuffer()), shot(7, { meta: false }));
   const exp = Number(new URL(meals[0].photo, app.url).searchParams.get('exp'));
   assert.equal((await fetch(`${app.url}${meals[0].photo.replace(`exp=${exp}`, `exp=${exp + 1}`)}`)).status, 404);
   assert.equal((await fetch(`${app.url}${meals[0].photo.replace(`/photo/${meals[0].id}?`, `/photo/${meals[0].id + 1}?`)}`)).status, 404);
@@ -346,13 +361,13 @@ test('a fix recounts the stored photo with the note and the previous items, and 
   let answer = ESTIMATE;
   const app = await serve(t, { fetcher: async (url, init) => { sent.push(JSON.parse(init.body)); return reply(answer)(); } });
   const ann = await app.login('token-ann'), bob = await app.login('token-bob');
-  const id = await app.post(ann, PNG);
+  const id = await app.post(ann, jpeg(6));
   answer = CHICKEN;
   const res = await app.fix(ann, id);
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { ...CHICKEN, id, published: true, left: 8 });
   const [picture, prompt] = sent[1].messages[0].content;
-  assert.deepEqual([picture.source.media_type, picture.source.data], ['image/png', PNG.split(',')[1]]);
+  assert.deepEqual([picture.source.media_type, picture.source.data], ['image/jpeg', shot(6, { meta: false }).toString('base64')]);
   assert.match(prompt.text, /Борщ, 300 г, 180 ккал/);
   assert.match(prompt.text, /«это курица, а не свинина»/);
   const { meals } = await (await app.call('/api/food/feed', { session: bob })).json();
@@ -579,4 +594,39 @@ test('winners keep their photo for good, others go once their month is over and 
   assert.deepEqual(kept(), [true, false, false]);
   await reopen('2027-06-01T12:00:00');
   assert.deepEqual(kept(), [true, false, false]);
+});
+
+test('metadata is cut out and the picture and colour profile stay', async (t) => {
+  const sent = [];
+  const app = await serve(t, { fetcher: async (url, init) => { sent.push(JSON.parse(init.body)); return reply(ESTIMATE)(); } });
+  const ann = await app.login('token-ann');
+  const id = await app.post(ann, jpeg(5));
+  const stored = readFileSync(join(app.dir, 'photos', `${id}.jpg`));
+  assert.deepEqual(stored, shot(5, { meta: false }));
+  for (const word of ['Exif', 'GPS', 'Photoshop', 'Dobryanka']) assert.equal(stored.includes(word), false, word);
+  assert.ok(stored.includes('ICC_PROFILE'));
+  assert.equal(sent[0].messages[0].content[0].source.data, stored.toString('base64'));
+});
+
+test('a cut or endless JPEG is not read, a whole one tells its size', () => {
+  const whole = shot(3);
+  assert.equal(readJpeg(whole.subarray(0, 30)), null);
+  assert.equal(readJpeg(whole.subarray(0, whole.length - 13)), null);
+  assert.equal(readJpeg(latin('not a jpeg at all')), null);
+  assert.deepEqual([readJpeg(whole).width, readJpeg(whole).height], [768, 1024]);
+});
+
+test('a PNG, a broken JPEG, a picture over 2048 px or over 1 MB is refused before any paid call', async (t) => {
+  let paid = 0;
+  const app = await serve(t, { fetcher: async () => { paid += 1; return reply(ESTIMATE)(); } });
+  const ann = await app.login('token-ann');
+  const whole = shot(3);
+  const padded = Buffer.concat([whole.subarray(0, 2), ...Array(16).fill(segment(0xe1, Buffer.alloc(65000, 0x41))), whole.subarray(2)]);
+  assert.equal((await app.upload(ann, PNG)).status, 400);
+  assert.equal((await app.upload(ann, PNG.replace('image/png', 'image/jpeg'))).status, 400);
+  assert.equal((await app.upload(ann, dataUrl(whole.subarray(0, 60)))).status, 400);
+  assert.equal((await app.upload(ann, jpeg(2, { side: 2100 }))).status, 413);
+  assert.equal((await app.upload(ann, dataUrl(padded))).status, 413);
+  assert.equal(paid, 0);
+  assert.equal((await app.upload(ann, jpeg(4, { side: 2048 }))).status, 200);
 });
