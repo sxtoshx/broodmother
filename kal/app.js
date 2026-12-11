@@ -6,7 +6,7 @@
   var CHANNEL = '«Добрянка RolePlay»';
   var SIDE = 1024, SHAWARMA_KCAL = 650, RUN_KCAL_PER_MIN = 10;
   var STORY_MS = 5000, DOUBLE_TAP_MS = 320, TAP_MS = 280, SWIPE_PX = 60, DAY_MS = 864e5, ZONE = 'Asia/Yekaterinburg', ZONE_MS = 5 * 36e5;
-  var UNDO_POST_MS = 10000, UNDO_DELETE_MS = 5000, EDIT_DEBOUNCE_MS = 350, GHOST_TILES = 6, GHOST_PEOPLE = 4, GHOST_ROWS = 6;
+  var UNDO_POST_MS = 10000, UNDO_DELETE_MS = 5000, EDIT_DEBOUNCE_MS = 350, STALE_MS = 10 * 6e4, GHOST_TILES = 6, GHOST_PEOPLE = 4, GHOST_ROWS = 6;
   var PORTIONS = [[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']];
   var UNREADABLE = 'Не получилось открыть фото. Попробуй другое.';
   var RUBRICS = [
@@ -28,7 +28,7 @@
   var me = null, home = null, board = null, period = 'week', homeTurn = 0, person = null, personTurn = 0;
   var known = {}, who = {}, likeTurns = {}, hidden = {}, pending = null, layers = [];
   var viewing = { ids: [], at: 0 }, editing = null, toastState = null, savedScroll = 0, leaving = false;
-  var story = null, press = null, swipe = null;
+  var story = null, press = null, swipe = null, refreshedAt = 0;
 
   function node(tag, cls, text) {
     var el = document.createElement(tag);
@@ -259,6 +259,11 @@
   function resetLayers() {
     while (layers.length) layers.pop().close();
     syncView();
+  }
+  function setCard(dialog, card) {
+    var old = dialog.querySelector(':scope > .card');
+    if (old) old.replaceWith(card);
+    else dialog.prepend(card);
   }
   function closeOnBackdrop(dialog, hash) {
     var downOnBackdrop = false;
@@ -537,6 +542,7 @@
         }
       }
       home = data;
+      refreshedAt = Date.now();
       drawAll();
     }, lostAccess);
   }
@@ -731,7 +737,7 @@
       own.append(button([icon('trash-2'), 'Удалить'], 'btn danger', function () { removePost(meal.id); }));
       card.append(own);
     }
-    postBox.replaceChildren(card);
+    setCard(postBox, card);
   }
 
   function partsOf(meal) { return meal.detail.items.map(function (i) { return { base: i.base, grams: i.grams }; }); }
@@ -750,21 +756,20 @@
     }).map(function (p) { return p[0]; })[0];
   }
   function setParts(parts) {
-    editing.parts = parts.slice().sort(function (a, b) { return a.base - b.base; });
-    editing.note = '';
-    clearTimeout(editing.timer);
-    editing.timer = setTimeout(sendEdit, EDIT_DEBOUNCE_MS);
+    var e = editing;
+    e.parts = parts.slice().sort(function (a, b) { return a.base - b.base; });
+    e.note = '';
+    clearTimeout(e.timer);
+    e.timer = setTimeout(function () { sendEdit(e); }, EDIT_DEBOUNCE_MS);
     drawEdit();
   }
-  function sendEdit(keepalive) {
-    var e = editing;
-    if (!e) return;
+  function sendEdit(e, keepalive) {
     e.timer = 0;
     if (e.inflight) { e.dirty = true; return; }
     e.inflight = true;
     var id = e.id, settled = function () {
       e.inflight = false;
-      if (e.dirty) { e.dirty = false; sendEdit(keepalive); }
+      if (e.dirty) { e.dirty = false; sendEdit(e, keepalive); }
     };
     api('/edit', { id: id, parts: e.parts }, keepalive).then(function (r) {
       remember(r.post);
@@ -788,7 +793,7 @@
   function flushEdit(keepalive) {
     if (editing && editing.timer) {
       clearTimeout(editing.timer);
-      sendEdit(keepalive);
+      sendEdit(editing, keepalive);
     }
   }
   function iconButton(name, label, cls, onClick) {
@@ -873,7 +878,7 @@
     });
     go.disabled = input.disabled = e.busy;
     card.append(head, total, node('p', 'label', 'Сколько съел'), chips, dishes, form, node('p', 'sheet-note', e.note), button([icon('trash-2'), 'Удалить пост'], 'danger-link', function () { removePost(e.id); }));
-    editBox.replaceChildren(card);
+    setCard(editBox, card);
   }
   function repaint(id) {
     if (home) drawAll();
@@ -1114,6 +1119,13 @@
     if (changed) syncView();
   });
   addEventListener('pagehide', function () { flushEdit(true); finishToast(); });
+  function wake() {
+    if (document.hidden) return;
+    if (story) story.last = 0;
+    if (me && home && Date.now() - refreshedAt > STALE_MS) afterChange();
+  }
+  document.addEventListener('visibilitychange', wake);
+  addEventListener('pageshow', function (e) { if (e.persisted) wake(); });
   file.addEventListener('change', function () {
     var chosen = file.files && file.files[0];
     file.value = '';
