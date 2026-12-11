@@ -435,7 +435,49 @@ function renderClassicHints(solved) {
     if(hints.childElementCount===1)hints.replaceChildren();
   }
 }
+let revealRun=0, revealAnimations=[];
+function resetReveal() {
+  revealRun++;
+  revealAnimations.forEach(animation=>animation.cancel());
+  revealAnimations=[];
+  document.querySelectorAll('.guess-victory').forEach(el=>el.classList.remove('guess-victory'));
+}
+function celebrate(target) {
+  if(window.BroodMotion?.enabled()) target.classList.add('guess-victory');
+}
+function finishMutedReveal() {
+  if(!window.BroodMotion?.enabled())revealAnimations.forEach(animation=>{
+    if(animation.playState==='running')animation.finish();
+  });
+}
+window.addEventListener('bm:fx-change',finishMutedReveal);
+window.addEventListener('storage',finishMutedReveal);
+function revealAnswer(solved) {
+  const run=revealRun, cells=[...(rows.firstElementChild?.querySelectorAll('td')||[])];
+  if(window.BroodMotion?.enabled() && cells[0]?.animate) {
+    revealAnimations=cells.map((cell,index)=>cell.animate([
+      {opacity:0,transform:'perspective(500px) rotateX(-65deg)'},
+      {opacity:1,transform:'perspective(500px) rotateX(0deg)'}
+    ],{duration:240,delay:index*110,easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'}));
+  }
+  Promise.all(revealAnimations.map(animation=>animation.finished.catch(()=>{}))).then(()=>{
+    if(run!==revealRun || !solved)return;
+    if(allModesWon()) {
+      resultsOpen=true;
+      history.pushState(history.state,'','#results');
+      showMode(); render();
+      $('results-title').focus();
+      celebrate(resultsView);
+    } else {
+      celebrate(winner);
+      winner.tabIndex=-1;
+      winner.focus({preventScroll:true});
+      winner.scrollIntoView({block:'nearest',behavior:'instant'});
+    }
+  });
+}
 function render() {
+  resetReveal();
   const solved=won();
   renderChallenge(solved); renderClassicHints(solved);
   const classic=mode==='classic';
@@ -535,19 +577,8 @@ function guess(hero) {
   guesses.push(hero.id);
   if(won())finishedElapsed=modeClock.stop();
   save(); closeOptions(); input.value='';
-  if(won() && allModesWon()){
-    resultsOpen=true;
-    history.pushState(history.state,'','#results');
-    resultsView.classList.add('bm-seal-in');
-    showMode(); render();
-    $('results-title').focus();
-    window.BroodMotion?.enter(resultsView,{x:8,y:0,duration:185});
-    return;
-  }
   render();
-  const newest=rows.firstElementChild;
-  newest?.querySelectorAll('td').forEach((cell, index)=>cell.style.setProperty('--bm-clue',index));
-  newest?.classList.add('bm-guess-in');
+  revealAnswer(won());
   if(!won()) input.focus();
 }
 form.addEventListener('submit',event=>{

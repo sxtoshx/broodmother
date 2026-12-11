@@ -109,6 +109,25 @@ footer { color: var(--muted); font-size: .84rem; margin-top: 20px }
 .puzzle-stats p { margin: 0 0 6px }
 #share-copy { width: 100%; margin-top: 8px; padding: 8px; background: var(--glass); color: var(--bone); border: 1px solid var(--line); border-radius: 6px }
 
+/* Один салют на новую победу. Восстановление сохранения его не запускает. */
+.guess-victory{position:relative;isolation:isolate}
+html:not(.fx-muted):not(.serious) .guess-victory{
+  animation:guess-crown .65s cubic-bezier(.16,1,.3,1) both;
+}
+html:not(.fx-muted):not(.serious) .guess-victory::after{
+  content:"";position:absolute;inset:0;pointer-events:none;border:2px solid #ffcf82;
+  border-radius:inherit;animation:guess-crown-ring .8s cubic-bezier(.16,1,.3,1) both;
+}
+@keyframes guess-crown{
+  0%{transform:scale(.97);box-shadow:0 6px 24px #efb15b55}
+  35%{transform:scale(1.015);box-shadow:0 10px 32px #efb15b66}
+  100%{transform:scale(1);box-shadow:0 0 0 transparent}
+}
+@keyframes guess-crown-ring{
+  from{opacity:.9;transform:scale(1)}
+  to{opacity:0;transform:scale(1.045,1.22)}
+}
+
 /* Результат можно прочитать и скопировать, даже если доступ к буферу закрыт. */
 .share-dialog {
   box-sizing: border-box;
