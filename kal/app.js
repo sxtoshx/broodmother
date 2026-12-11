@@ -1,1143 +1,946 @@
-(function () {
-  'use strict';
-  var ORIGIN = 'https://broodmother.nouten.ru', API = ORIGIN + '/api/food';
-  var LOGIN_SCRIPT = 'https://oauth.telegram.org/js/telegram-login.js?6';
-  var SESSION_KEY = 'bmFoodSession', SEEN_KEY = 'kalSeen';
-  var CHANNEL = '«Добрянка RolePlay»';
-  var SIDE = 1024, SHAWARMA_KCAL = 650, RUN_KCAL_PER_MIN = 10;
-  var STORY_MS = 5000, DOUBLE_TAP_MS = 320, TAP_MS = 280, SWIPE_PX = 60, DAY_MS = 864e5, ZONE = 'Asia/Yekaterinburg', ZONE_MS = 5 * 36e5;
-  var UNDO_POST_MS = 10000, UNDO_DELETE_MS = 5000, EDIT_DEBOUNCE_MS = 350, STALE_MS = 10 * 6e4, GHOST_TILES = 6, GHOST_PEOPLE = 4, GHOST_ROWS = 6;
-  var PORTIONS = [[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']];
-  var UNREADABLE = 'Не получилось открыть фото. Попробуй другое.';
-  var RUBRICS = [
-    { kind: 'day', title: 'Блюдо дня' },
-    { kind: 'week', title: 'Блюдо недели' },
-    { kind: 'month', title: 'Блюдо месяца' },
-  ];
-  var byId = function (id) { return document.getElementById(id); };
-  var gate = byId('gate'), gateText = byId('gateText'), gateNote = byId('gateNote');
-  var loginBtn = byId('login'), recheck = byId('recheck'), gateOut = byId('gateOut');
-  var backBtn = byId('backBtn'), logo = byId('logo'), barTitle = byId('barTitle'), barActs = byId('barActs'), boardBtn = byId('boardBtn'), meBtn = byId('meBtn');
-  var homeBox = byId('home'), storiesBox = byId('stories'), pinsBox = byId('pins'), feedBox = byId('feed'), more = byId('more'), note = byId('note'), file = byId('file');
-  var personBox = byId('person'), boardBox = byId('board'), mayorBox = byId('mayor'), topList = byId('top');
-  var postBox = byId('post'), editBox = byId('edit'), storyBox = byId('story'), toastBox = byId('toast');
-  var segsBox = byId('segs'), storyHead = byId('storyHead'), storyStage = byId('storyStage'), storyFoot = byId('storyFoot');
-  var tabs = [].slice.call(boardBox.querySelectorAll('[data-period]'));
-  var DIALOGS = { '#post': postBox, '#edit': editBox, '#story': storyBox };
-  var session = localStorage.getItem(SESSION_KEY) || '', clientId = null, scriptReady = null;
-  var me = null, home = null, board = null, period = 'week', homeTurn = 0, person = null, personTurn = 0;
-  var known = {}, who = {}, likeTurns = {}, hidden = {}, pending = null, layers = [];
-  var viewing = { ids: [], at: 0 }, editing = null, toastState = null, savedScroll = 0, leaving = false;
-  var story = null, press = null, swipe = null, refreshedAt = 0;
+import { html, render, useState, useEffect, useLayoutEffect, useRef } from './vendor/preact.js';
 
-  function node(tag, cls, text) {
-    var el = document.createElement(tag);
-    if (cls) el.className = cls;
-    if (text != null) el.textContent = text;
-    return el;
-  }
-  function icon(name, cls) {
-    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-    svg.setAttribute('class', 'ic' + (cls ? ' ' + cls : ''));
-    svg.setAttribute('aria-hidden', 'true');
-    use.setAttribute('href', '#i-' + name);
-    svg.append(use);
-    return svg;
-  }
-  function button(content, cls, onClick) {
-    var b = node('button', cls);
-    b.type = 'button';
-    [].concat(content).forEach(function (part) { if (part != null) b.append(part); });
-    b.addEventListener('click', onClick);
-    return b;
-  }
-  function plural(n, one, few, many) {
-    var a = n % 10, b = n % 100;
-    return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? few : many;
-  }
-  function decimal(n) { return (Math.round(n * 10) / 10).toString().replace('.', ','); }
-  function number(n) { return Number(n).toLocaleString('ru-RU'); }
-  function dateIn(t, options) { return new Date(t).toLocaleDateString('ru-RU', Object.assign({ timeZone: ZONE }, options)); }
-  function dayKey(t) { return dateIn(t, { year: 'numeric', month: '2-digit', day: '2-digit' }); }
-  function clock(t) { return new Date(t).toLocaleTimeString('ru-RU', { timeZone: ZONE, hour: '2-digit', minute: '2-digit' }); }
-  function dayName(t) {
-    var key = dayKey(t);
-    if (key === dayKey(Date.now())) return 'Сегодня';
-    if (key === dayKey(Date.now() - DAY_MS)) return 'Вчера';
-    return dateIn(t, { day: 'numeric', month: 'long' });
-  }
-  function when(t) {
-    var name = dayName(t);
-    return (name === 'Сегодня' ? 'сегодня' : name === 'Вчера' ? 'вчера' : name) + ' в ' + clock(t);
-  }
-  function ago(t) {
-    var minutes = Math.floor((Date.now() - t) / 6e4);
-    if (minutes < 1) return 'только что';
-    if (minutes < 60) return minutes + ' мин';
-    return Math.floor(minutes / 60) + ' ч';
-  }
-  function periodLabel(kind, start) {
-    if (kind === 'day') return dateIn(start, { day: 'numeric', month: 'short' });
-    if (kind === 'week') return dateIn(start, { day: 'numeric', month: 'numeric' }) + '–' + dateIn(start + 6 * DAY_MS, { day: 'numeric', month: 'numeric' });
-    return dateIn(start, { month: 'long' });
-  }
-  function nextMonthStart(t) {
-    var d = new Date(t + ZONE_MS);
-    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - ZONE_MS;
-  }
-  function revealText(kind, pin) {
-    if (kind === 'day') return 'выберут завтра';
-    if (kind === 'week') return 'выберут в понедельник';
-    return 'выберут ' + dateIn(nextMonthStart(pin.end), { day: 'numeric', month: 'long' });
-  }
-  function rubric(kind) { return RUBRICS.filter(function (r) { return r.kind === kind; })[0]; }
-  function middle(meal) { return Math.round((meal.kcal_min + meal.kcal_max) / 2); }
-  function kcalText(meal) { return number(meal.kcal_min) + '–' + number(meal.kcal_max) + ' ккал'; }
-  function isMayor(id) { return !!(home && home.mayor && home.mayor.id === id); }
-  function firstName(id, name) { return me && me.id === id ? 'Ты' : name; }
+const ORIGIN = 'https://broodmother.nouten.ru', API = ORIGIN + '/api/food';
+const LOGIN_SCRIPT = 'https://oauth.telegram.org/js/telegram-login.js?6';
+const SESSION_KEY = 'bmFoodSession', SEEN_KEY = 'kalSeen';
+const CHANNEL = '«Добрянка RolePlay»';
+const SIDE = 1024, SHAWARMA_KCAL = 650, RUN_KCAL_PER_MIN = 10;
+const DOUBLE_TAP_MS = 320, TAP_MS = 280, SWIPE_PX = 60, DAY_MS = 864e5, ZONE = 'Asia/Yekaterinburg', ZONE_MS = 5 * 36e5;
+const UNDO_POST_MS = 10000, UNDO_DELETE_MS = 5000, EDIT_DEBOUNCE_MS = 350, STALE_MS = 10 * 6e4;
+const GHOST_TILES = 6, GHOST_PEOPLE = 4, GHOST_ROWS = 6, BLANK = '\u00a0';
+const PORTIONS = [[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']];
+const UNREADABLE = 'Не получилось открыть фото. Попробуй другое.';
+const RUBRICS = [
+  { kind: 'day', title: 'Блюдо дня' },
+  { kind: 'week', title: 'Блюдо недели' },
+  { kind: 'month', title: 'Блюдо месяца' },
+];
+const DIALOGS = ['post', 'edit', 'story'];
+const SCREENS = ['person', 'board'];
+const NOTE = 'Тарелка попадает в ленту сразу после оценки. Отменить можно 10 секунд, удалить — когда угодно. Порцию и граммы правь бесплатно в течение суток, но не позже конца недели. «Пересчитать» спрашивает нейросеть ещё раз и стоит одну оценку, а оценок 10 в день. Лайкать можно только чужие тарелки. Блюдо дня, недели и месяца — пост с самым большим числом лайков за прошлый день, неделю и месяц. Мэр Добрянки — тот, кто съел больше всех за прошлую неделю. Фото удаляются через 30 дней, калории остаются, фото победителей остаются навсегда. Всё это видят только подписчики канала.';
 
-  function api(path, body, keepalive) {
-    var headers = { 'content-type': 'application/json' };
-    if (session) headers.authorization = 'Session ' + session;
-    return fetch(API + path, { method: body === undefined ? 'GET' : 'POST', headers: headers, body: body === undefined ? undefined : JSON.stringify(body), keepalive: !!keepalive })
-      .then(function (res) {
-        return res.json().catch(function () { return null; }).then(function (data) {
-          if (res.status === 401 && session) signOut();
-          if (!res.ok) throw Object.assign(new Error((data && data.error) || 'Сервер не ответил. Попробуй ещё раз.'), { status: res.status });
-          if (!data || typeof data !== 'object') throw new Error('Сервер ответил что-то странное. Попробуй ещё раз.');
-          return data;
-        });
-      }, function () { throw new Error('Нет связи с сервером. Попробуй ещё раз.'); });
-  }
-  function lostAccess(err) { if (err.status === 403) check(); }
+let session = localStorage.getItem(SESSION_KEY) || '', clientId = null, scriptReady = null;
+let state = {
+  phase: session ? 'app' : 'boot',
+  gate: { text: '', recheck: false, note: '' },
+  me: null, home: null, known: {}, who: {}, hidden: {}, pending: null,
+  layers: [], viewing: { ids: [], at: 0 }, editing: null, people: {}, board: null, period: 'week',
+  story: null, toast: null, loadingMore: false,
+};
+let rerender = () => {};
+let homeTurn = 0, leaving = false, savedScroll = 0, refreshedAt = 0;
+let editTimer = 0, editInflight = false, outbox = null, toastTimers = null;
+const personTurns = {}, likeTurns = {};
 
-  function loadScript() {
-    scriptReady = scriptReady || new Promise(function (resolve, reject) {
-      var s = document.createElement('script');
-      s.src = LOGIN_SCRIPT;
-      s.async = true;
-      s.onload = resolve;
-      s.onerror = function () { scriptReady = null; reject(); };
-      document.head.appendChild(s);
+function set(patch) {
+  state = Object.assign({}, state, typeof patch === 'function' ? patch(state) : patch);
+  rerender();
+}
+
+function plural(n, one, few, many) {
+  const a = n % 10, b = n % 100;
+  return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? few : many;
+}
+const decimal = (n) => (Math.round(n * 10) / 10).toString().replace('.', ',');
+const number = (n) => Number(n).toLocaleString('ru-RU');
+const dateIn = (t, options) => new Date(t).toLocaleDateString('ru-RU', Object.assign({ timeZone: ZONE }, options));
+const dayKey = (t) => dateIn(t, { year: 'numeric', month: '2-digit', day: '2-digit' });
+const clock = (t) => new Date(t).toLocaleTimeString('ru-RU', { timeZone: ZONE, hour: '2-digit', minute: '2-digit' });
+function dayName(t) {
+  const key = dayKey(t);
+  if (key === dayKey(Date.now())) return 'Сегодня';
+  if (key === dayKey(Date.now() - DAY_MS)) return 'Вчера';
+  return dateIn(t, { day: 'numeric', month: 'long' });
+}
+function when(t) {
+  const name = dayName(t);
+  return (name === 'Сегодня' ? 'сегодня' : name === 'Вчера' ? 'вчера' : name) + ' в ' + clock(t);
+}
+function ago(t) {
+  const minutes = Math.floor((Date.now() - t) / 6e4);
+  if (minutes < 1) return 'только что';
+  if (minutes < 60) return minutes + ' мин';
+  return Math.floor(minutes / 60) + ' ч';
+}
+function periodLabel(kind, start) {
+  if (kind === 'day') return dateIn(start, { day: 'numeric', month: 'short' });
+  if (kind === 'week') return dateIn(start, { day: 'numeric', month: 'numeric' }) + '–' + dateIn(start + 6 * DAY_MS, { day: 'numeric', month: 'numeric' });
+  return dateIn(start, { month: 'long' });
+}
+function nextMonthStart(t) {
+  const d = new Date(t + ZONE_MS);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - ZONE_MS;
+}
+function revealText(kind, pin) {
+  if (kind === 'day') return 'выберут завтра';
+  if (kind === 'week') return 'выберут в понедельник';
+  return 'выберут ' + dateIn(nextMonthStart(pin.end), { day: 'numeric', month: 'long' });
+}
+const rubric = (kind) => RUBRICS.find((r) => r.kind === kind);
+const middle = (meal) => Math.round((meal.kcal_min + meal.kcal_max) / 2);
+const kcalText = (meal) => number(meal.kcal_min) + '–' + number(meal.kcal_max) + ' ккал';
+const isMayor = (id) => !!(state.home && state.home.mayor && state.home.mayor.id === id);
+const nameOf = (id, name) => (state.me && state.me.id === id ? 'Ты' : name);
+const visibleIds = (ids) => ids.filter((id) => !state.hidden[id] && state.known[id]);
+
+function api(path, body, keepalive) {
+  const headers = { 'content-type': 'application/json' };
+  if (session) headers.authorization = 'Session ' + session;
+  return fetch(API + path, { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body), keepalive: !!keepalive })
+    .then((res) => res.json().catch(() => null).then((data) => {
+      if (res.status === 401 && session) signOut();
+      if (!res.ok) throw Object.assign(new Error((data && data.error) || 'Сервер не ответил. Попробуй ещё раз.'), { status: res.status });
+      if (!data || typeof data !== 'object') throw new Error('Сервер ответил что-то странное. Попробуй ещё раз.');
+      return data;
+    }), () => { throw new Error('Нет связи с сервером. Попробуй ещё раз.'); });
+}
+const lostAccess = (err) => { if (err.status === 403) check(); };
+
+function loadScript() {
+  scriptReady = scriptReady || new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = LOGIN_SCRIPT;
+    s.async = true;
+    s.onload = resolve;
+    s.onerror = () => { scriptReady = null; reject(); };
+    document.head.appendChild(s);
+  });
+  return scriptReady;
+}
+function prepare() {
+  if (!clientId) api('/config').then((c) => { clientId = c.client_id; }, () => {});
+  loadScript().catch(() => {});
+}
+const welcome = () => 'Сфоткай еду — нейросеть прикинет калории. Лента, истории и обжоры только для подписчиков канала ' + CHANNEL + '. Войди через Telegram, и мы проверим подписку.';
+const showGate = (text, recheck) => set({ phase: 'gate', gate: { text, recheck, note: '' } });
+function applyState(s) {
+  if (s.eligible === 'ok') {
+    const me = { id: s.id, name: s.name || 'кто-то', avatar: s.avatar || '' };
+    set((st) => ({ phase: 'app', me, who: Object.assign({}, st.who, { [me.id]: { name: me.name, avatar: me.avatar } }) }));
+    refreshHome();
+    return;
+  }
+  if (s.eligible === 'not_subscribed') return showGate('Ты вошёл как ' + (s.name || 'кто-то') + ', но не подписан на канал ' + CHANNEL + '. Подпишись и нажми «Проверить ещё раз».', true);
+  if (s.eligible === 'telegram_down') return showGate('Telegram не ответил, подписку проверить не вышло.', true);
+  showGate('Калории пока не подключены.', false);
+}
+function check() {
+  if (!session) return showGate(welcome(), false);
+  api('/me').then(applyState, (err) => { if (session) showGate(err.message, true); });
+}
+function signOut() {
+  finishToast();
+  flushEdit();
+  session = '';
+  localStorage.removeItem(SESSION_KEY);
+  homeTurn += 1;
+  closeMany(state.layers.length);
+  set({ me: null, home: null, known: {}, hidden: {}, pending: null, people: {}, board: null, story: null, editing: null, phase: 'gate', gate: { text: welcome(), recheck: false, note: '' } });
+}
+const gateNote = (note) => set((s) => ({ gate: Object.assign({}, s.gate, { note }) }));
+function login() {
+  if (!window.Telegram || !Telegram.Login || !clientId) {
+    gateNote('Вход через Telegram ещё загружается, нажми через секунду.');
+    prepare();
+    return;
+  }
+  Telegram.Login.auth({ client_id: Number(clientId), scope: ['profile'] }, (data) => {
+    if (!data || data.error || !data.id_token) return gateNote(data && data.error ? 'Вход не удался: ' + data.error : 'Вход отменён.');
+    api('/login', { id_token: data.id_token }).then((s) => {
+      session = s.session;
+      localStorage.setItem(SESSION_KEY, session);
+      applyState(s);
+    }, (err) => gateNote(err.message));
+  });
+}
+
+const topKind = () => (state.layers.length ? state.layers[state.layers.length - 1].kind : '');
+const subScreen = () => state.layers.filter((l) => SCREENS.includes(l.kind)).pop() || null;
+const topDialog = () => state.layers.map((l) => l.kind).filter((k) => DIALOGS.includes(k)).pop() || '';
+const isOpen = (kind) => state.layers.some((l) => l.kind === kind);
+function rememberScroll(next) {
+  if (!subScreen() && SCREENS.includes(next)) savedScroll = scrollY;
+}
+function openLayer(kind, id) {
+  rememberScroll(kind);
+  const layers = state.layers.concat({ kind, id });
+  history.pushState({ kal: kind, depth: layers.length }, '', '#' + kind);
+  set({ layers });
+}
+function swapLayer(kind, id) {
+  rememberScroll(kind);
+  const layers = state.layers.slice(0, -1).concat({ kind, id });
+  dropLayers(state.layers.slice(-1));
+  history.replaceState({ kal: kind, depth: layers.length }, '', '#' + kind);
+  set({ layers });
+}
+function dropLayers(removed) {
+  const kinds = removed.map((l) => l.kind);
+  if (kinds.includes('edit')) { flushEdit(); set({ editing: null }); }
+  if (kinds.includes('story')) set({ story: null });
+}
+function popTo(depth) {
+  if (state.layers.length <= depth) return;
+  dropLayers(state.layers.slice(depth));
+  set({ layers: state.layers.slice(0, depth) });
+}
+function goBack(count) {
+  leaving = true;
+  history.go(-count);
+}
+function closeLayer(kind) {
+  if (leaving || topKind() !== kind) return;
+  if (history.state && history.state.kal === kind) goBack(1);
+  else popTo(state.layers.length - 1);
+}
+function closeMany(count) {
+  if (!count || leaving) return;
+  if (history.state && history.state.kal === topKind()) goBack(count);
+  else popTo(state.layers.length - count);
+}
+function closeOverlays() {
+  let count = 0;
+  for (let i = state.layers.length - 1; i >= 0 && DIALOGS.includes(state.layers[i].kind); i--) count += 1;
+  closeMany(count);
+}
+
+function merge(known, who, meal) {
+  known[meal.id] = Object.assign({}, known[meal.id], meal);
+  who[meal.author] = { name: meal.name, avatar: meal.avatar };
+  return meal.id;
+}
+function remember(meals) {
+  const known = Object.assign({}, state.known), who = Object.assign({}, state.who);
+  const ids = [].concat(meals).map((m) => merge(known, who, m));
+  set({ known, who });
+  return ids;
+}
+function refreshHome() {
+  const turn = ++homeTurn;
+  return api('/feed').then((data) => {
+    if (turn !== homeTurn) return;
+    const known = Object.assign({}, state.known), who = Object.assign({}, state.who);
+    const keep = (m) => merge(known, who, m);
+    let meals = data.meals.map(keep), days = data.days, more = data.more;
+    const fresh = (data.fresh || []).map((p) => {
+      who[p.id] = { name: p.name, avatar: p.avatar };
+      return { id: p.id, name: p.name, avatar: p.avatar, meals: p.meals.map(keep) };
     });
-    return scriptReady;
-  }
-  function prepare() {
-    if (!clientId) api('/config').then(function (c) { clientId = c.client_id; }, function () {});
-    loadScript().catch(function () {});
-  }
-  function welcome() {
-    return 'Сфоткай еду — нейросеть прикинет калории. Лента, истории и обжоры только для подписчиков канала ' + CHANNEL + '. Войди через Telegram, и мы проверим подписку.';
-  }
-  function showGate(text, canRecheck) {
-    gate.hidden = false;
-    homeBox.hidden = personBox.hidden = boardBox.hidden = true;
-    gateText.textContent = text;
-    loginBtn.hidden = !!session;
-    gateOut.hidden = !session;
-    recheck.hidden = !canRecheck;
-    drawBar();
-  }
-  function applyState(state) {
-    gateNote.textContent = '';
-    if (state.eligible === 'ok') {
-      gate.hidden = true;
-      me = { id: state.id, name: state.name || 'кто-то', avatar: state.avatar || '' };
-      who[me.id] = { name: me.name, avatar: me.avatar };
-      meBtn.replaceChildren(avatar(me.name, me.avatar, false));
-      syncView();
-      if (!home) drawAll();
-      refreshHome();
-      return;
-    }
-    if (state.eligible === 'not_subscribed') return showGate('Ты вошёл как ' + (state.name || 'кто-то') + ', но не подписан на канал ' + CHANNEL + '. Подпишись и нажми «Проверить ещё раз».', true);
-    if (state.eligible === 'telegram_down') return showGate('Telegram не ответил, подписку проверить не вышло.', true);
-    showGate('Калории пока не подключены.', false);
-  }
-  function check() {
-    if (!session) return showGate(welcome(), false);
-    api('/me').then(applyState, function (err) { if (session) showGate(err.message, true); });
-  }
-  function signOut() {
-    finishToast();
-    flushEdit();
-    session = '';
-    localStorage.removeItem(SESSION_KEY);
-    resetLayers();
-    me = home = board = person = pending = null;
-    known = {};
-    hidden = {};
-    homeTurn += 1;
-    feedBox.replaceChildren();
-    storiesBox.replaceChildren();
-    pinsBox.replaceChildren();
-    showGate(welcome(), false);
-  }
-  function login() {
-    if (!window.Telegram || !Telegram.Login || !clientId) {
-      gateNote.textContent = 'Вход через Telegram ещё загружается, нажми через секунду.';
-      prepare();
-      return;
-    }
-    Telegram.Login.auth({ client_id: Number(clientId), scope: ['profile'] }, function (data) {
-      if (!data || data.error || !data.id_token) {
-        gateNote.textContent = data && data.error ? 'Вход не удался: ' + data.error : 'Вход отменён.';
-        return;
+    const pins = {};
+    RUBRICS.forEach((r) => {
+      const pin = data.pins && data.pins[r.kind];
+      pins[r.kind] = pin ? { start: pin.start, end: pin.end, meal: pin.meal ? keep(pin.meal) : null } : null;
+    });
+    if (data.mayor) who[data.mayor.id] = { name: data.mayor.name, avatar: data.mayor.avatar };
+    const old = state.home;
+    if (old && old.meals.length > meals.length && meals.length) {
+      const oldest = meals[meals.length - 1], keys = days.map((d) => d.start);
+      const older = old.meals.filter((id) => id < oldest);
+      if (older.length) {
+        meals = meals.concat(older);
+        days = days.concat(old.days.filter((d) => !keys.includes(d.start)));
+        more = old.more;
       }
-      api('/login', { id_token: data.id_token }).then(function (state) {
-        session = state.session;
-        localStorage.setItem(SESSION_KEY, session);
-        applyState(state);
-      }, function (err) { gateNote.textContent = err.message; });
-    });
-  }
+    }
+    refreshedAt = Date.now();
+    set({ known, who, home: { meals, days, more, fresh, pins, mayor: data.mayor || null } });
+  }, lostAccess);
+}
+function loadMore() {
+  const home = state.home, turn = ++homeTurn;
+  set({ loadingMore: true });
+  api('/feed?before=' + home.meals[home.meals.length - 1]).then((data) => {
+    set({ loadingMore: false });
+    if (turn !== homeTurn) return;
+    const ids = remember(data.meals), keys = data.days.map((d) => d.start);
+    set((s) => ({ home: Object.assign({}, s.home, { meals: s.home.meals.concat(ids), days: s.home.days.filter((d) => !keys.includes(d.start)).concat(data.days), more: data.more }) }));
+  }, (err) => { set({ loadingMore: false }); toast(err.message); });
+}
+function loadPerson(id) {
+  const turn = (personTurns[id] || 0) + 1;
+  personTurns[id] = turn;
+  api('/person?id=' + id).then((p) => {
+    if (personTurns[id] !== turn) return;
+    const ids = remember(p.meals);
+    set((s) => ({ people: Object.assign({}, s.people, { [id]: Object.assign({}, p, { meals: ids }) }), who: Object.assign({}, s.who, { [id]: { name: p.name, avatar: p.avatar } }) }));
+  }, (err) => {
+    if (personTurns[id] !== turn) return;
+    set((s) => ({ people: Object.assign({}, s.people, { [id]: Object.assign({}, s.people[id], { error: err.message }) }) }));
+    lostAccess(err);
+  });
+}
+function loadBoard() {
+  api('/top').then((data) => {
+    const who = Object.assign({}, state.who);
+    data.week.concat(data.all).forEach((r) => { who[r.id] = { name: r.name, avatar: r.avatar }; });
+    set({ board: data, who });
+  }, lostAccess);
+}
+function afterChange() {
+  refreshHome();
+  const sub = subScreen();
+  if (sub && sub.kind === 'person') loadPerson(sub.id);
+  if (state.board) loadBoard();
+}
 
-  function noop() {}
-  function topHash() { return layers.length ? layers[layers.length - 1].hash : ''; }
-  function subScreen() { return layers.filter(function (l) { return l.hash === '#person' || l.hash === '#board'; }).pop(); }
-  function topDialog() {
-    for (var i = layers.length - 1; i >= 0; i--) if (DIALOGS[layers[i].hash] && DIALOGS[layers[i].hash].open) return DIALOGS[layers[i].hash];
-    return null;
-  }
-  function drawBar() {
-    var sub = gate.hidden ? subScreen() : null, signedIn = !!me && gate.hidden;
-    document.body.classList.toggle('gated', !gate.hidden);
-    backBtn.hidden = !sub;
-    logo.hidden = !!sub;
-    barTitle.hidden = !sub;
-    barActs.hidden = !signedIn || !!sub;
-    if (sub) barTitle.textContent = sub.hash === '#board' ? 'Обжоры' : (person && person.name) || '';
-  }
-  function syncView() {
-    var sub = subScreen(), hash = sub ? sub.hash : '', wasHome = !homeBox.hidden;
-    if (!gate.hidden) return drawBar();
-    if (wasHome && sub) savedScroll = scrollY;
-    homeBox.hidden = !!sub;
-    personBox.hidden = hash !== '#person';
-    boardBox.hidden = hash !== '#board';
-    var changed = hash === '#person' && (!person || person.id !== sub.id);
-    if (hash !== '#person') person = null;
-    else if (changed) showPerson(sub.id);
-    drawBar();
-    var host = topDialog() || document.body;
-    if (toastBox.parentNode !== host) host.append(toastBox);
-    if (!sub && !wasHome) scrollTo(0, savedScroll);
-    else if (sub && (wasHome || changed)) scrollTo(0, 0);
-  }
-  function stateFor(hash) { return { kal: hash, depth: layers.length }; }
-  function openLayer(hash, close, id) {
-    layers.push({ hash: hash, close: close, id: id });
-    history.pushState(stateFor(hash), '', hash);
-    syncView();
-  }
-  function swapLayer(hash, close, id) {
-    var top = layers.pop();
-    if (top) top.close();
-    layers.push({ hash: hash, close: close, id: id });
-    history.replaceState(stateFor(hash), '', hash);
-    syncView();
-  }
-  function goBack(count) {
-    leaving = true;
-    history.go(-count);
-  }
-  function closeLayer(hash) {
-    if (leaving || topHash() !== hash) return;
-    if (history.state && history.state.kal === hash) goBack(1);
-    else { layers.pop().close(); syncView(); }
-  }
-  function closeMany(count) {
-    if (!count || leaving) return;
-    if (history.state && history.state.kal === topHash()) goBack(count);
-    else { while (count--) layers.pop().close(); syncView(); }
-  }
-  function closeOverlays() {
-    var count = 0;
-    for (var i = layers.length - 1; i >= 0 && DIALOGS[layers[i].hash]; i--) count += 1;
-    closeMany(count);
-  }
-  function resetLayers() {
-    while (layers.length) layers.pop().close();
-    syncView();
-  }
-  function setCard(dialog, card) {
-    var old = dialog.querySelector(':scope > .card');
-    if (old) old.replaceWith(card);
-    else dialog.prepend(card);
-  }
-  function closeOnBackdrop(dialog, hash) {
-    var downOnBackdrop = false;
-    dialog.addEventListener('pointerdown', function (e) { downOnBackdrop = e.target === dialog; });
-    dialog.addEventListener('click', function (e) {
-      if (downOnBackdrop && e.target === dialog) closeLayer(hash);
-      downOnBackdrop = false;
-    });
-  }
+function openPerson(id) {
+  const top = topKind(), sub = subScreen();
+  if (top === 'post' && sub && sub.kind === 'person' && sub.id === id) return closeLayer('post');
+  if (state.people[id] && state.people[id].error) set((s) => ({ people: Object.assign({}, s.people, { [id]: null }) }));
+  loadPerson(id);
+  if (top === 'post' || top === 'story' || top === 'person') swapLayer('person', id);
+  else openLayer('person', id);
+}
+function openBoard() {
+  if (topKind() === 'board') return;
+  openLayer('board');
+  loadBoard();
+}
+function openPost(id, ids) {
+  const list = ids && ids.includes(id) ? ids : [id];
+  set({ viewing: { ids: list, at: list.indexOf(id) } });
+  if (topKind() !== 'post') openLayer('post');
+}
+function stepPost(delta) {
+  const v = state.viewing, next = v.at + delta;
+  if (next < 0 || next >= v.ids.length) return;
+  set({ viewing: { ids: v.ids, at: next } });
+}
 
-  function remember(meal) {
-    known[meal.id] = Object.assign(known[meal.id] || {}, meal);
-    who[meal.author] = { name: meal.name, avatar: meal.avatar };
-    return known[meal.id];
-  }
-  function photo(src, alt, cls) {
-    var img = node('img', cls);
-    img.alt = alt || '';
-    img.decoding = 'async';
-    img.onload = function () { img.classList.add('ready'); };
-    img.onerror = function () { img.classList.add('ready'); };
-    img.src = ORIGIN + src;
-    if (img.complete && img.naturalWidth) img.classList.add('ready');
-    return img;
-  }
-  function avatar(name, src, crowned) {
-    var box = node('span', 'ava', (String(name || '?').trim().charAt(0) || '?').toUpperCase());
-    if (src) {
-      var img = photo(src, '');
-      img.loading = 'lazy';
-      img.referrerPolicy = 'no-referrer';
-      img.onerror = function () { img.remove(); };
-      box.append(img);
-    }
-    if (crowned) box.append(icon('crown', 'crown'));
-    return box;
-  }
-  function likersText(meal) {
-    var names = meal.likers || [], rest = meal.likes - names.length;
-    if (!meal.likes || !names.length) return '';
-    if (rest > 0) return 'Нравится: ' + names.join(', ') + ' и ещё ' + number(rest);
-    return 'Нравится: ' + names.join(' и ');
-  }
-  function drawLike(b, meal) {
-    b.setAttribute('aria-pressed', String(!!meal.liked));
-    b.setAttribute('aria-label', (meal.mine ? 'Лайков' : meal.liked ? 'Убрать лайк, лайков' : 'Лайкнуть, лайков') + ': ' + meal.likes);
-    b.replaceChildren(icon('heart'), node('span', null, number(meal.likes)));
-  }
-  function likeButton(meal) {
-    var b = node('button', 'like');
-    b.type = 'button';
-    if (meal.mine) {
-      b.disabled = true;
-      b.title = 'Свою тарелку лайкать нельзя';
-    } else {
-      b.addEventListener('click', function () { like(meal.id, !known[meal.id].liked); });
-    }
-    drawLike(b, meal);
-    return b;
-  }
-  function tileLikes(el, meal) {
-    var box = el.querySelector('.tile-likes');
-    if (!meal.likes) { if (box) box.remove(); return; }
-    if (!box) {
-      box = node('span', 'tile-likes');
-      el.append(box);
-    }
-    box.replaceChildren(icon('heart'), node('span', null, number(meal.likes)));
-  }
-  function paintLikes(id) {
-    var meal = known[id];
-    if (!meal) return;
-    [].forEach.call(document.querySelectorAll('[data-meal="' + id + '"]'), function (el) {
-      if (el.classList.contains('tile')) tileLikes(el, meal);
-      [].forEach.call(el.querySelectorAll('.like'), function (b) { drawLike(b, meal); });
-      [].forEach.call(el.querySelectorAll('.likers'), function (p) { p.textContent = likersText(meal); p.hidden = !p.textContent; });
-    });
-  }
-  function like(id, on) {
-    var meal = known[id];
-    if (!meal || meal.mine || meal.liked === on) return;
-    var before = { likes: meal.likes, liked: meal.liked, likers: meal.likers };
-    var turn = (likeTurns[id] || 0) + 1;
-    likeTurns[id] = turn;
-    meal.liked = on;
-    meal.likes += on ? 1 : -1;
-    paintLikes(id);
-    api('/like', { id: id, liked: on }).then(function (r) {
-      if (likeTurns[id] !== turn) return;
-      remember(r);
-      paintLikes(id);
-    }, function (err) {
-      if (likeTurns[id] !== turn) return;
-      Object.assign(meal, before);
-      paintLikes(id);
+function like(id, on) {
+  const meal = state.known[id];
+  if (!meal || meal.mine || meal.liked === on) return;
+  const before = { likes: meal.likes, liked: meal.liked, likers: meal.likers };
+  const turn = (likeTurns[id] || 0) + 1;
+  likeTurns[id] = turn;
+  remember(Object.assign({}, meal, { liked: on, likes: meal.likes + (on ? 1 : -1) }));
+  api('/like', { id, liked: on }).then((r) => {
+    if (likeTurns[id] === turn) remember(r);
+  }, (err) => {
+    if (likeTurns[id] !== turn) return;
+    remember(Object.assign({}, state.known[id], before));
+    toast(err.message);
+  });
+}
+
+const partsOf = (meal) => meal.detail.items.map((i) => ({ base: i.base, grams: i.grams }));
+const stepOf = (grams) => Math.max(5, Math.round(grams / 10 / 5) * 5);
+function openEdit(id) {
+  const meal = state.known[id];
+  if (!meal || !meal.detail) return;
+  set({ editing: { id, parts: partsOf(meal), note: '', busy: false, waiting: false } });
+  openLayer('edit');
+}
+function portionOf(base, parts) {
+  const hit = PORTIONS.find((p) => parts.length === base.length && parts.every((part) => part.grams === Math.max(1, Math.round(base[part.base].grams * p[0]))));
+  return hit ? hit[0] : null;
+}
+function setParts(parts) {
+  const e = state.editing;
+  if (!e || e.busy) return;
+  const sorted = parts.slice().sort((a, b) => a.base - b.base);
+  outbox = { id: e.id, parts: sorted };
+  clearTimeout(editTimer);
+  editTimer = setTimeout(() => { editTimer = 0; sendEdit(); }, EDIT_DEBOUNCE_MS);
+  set({ editing: Object.assign({}, e, { parts: sorted, note: '', waiting: true }) });
+}
+function sendEdit(keepalive) {
+  if (editInflight || !outbox) return;
+  const { id, parts } = outbox;
+  outbox = null;
+  editInflight = true;
+  const settled = () => {
+    editInflight = false;
+    if (outbox && !editTimer) sendEdit(keepalive);
+  };
+  api('/edit', { id, parts }, keepalive).then((r) => {
+    remember(r.post);
+    const cur = state.editing;
+    if (cur && cur.id === id && !outbox) set({ editing: Object.assign({}, cur, { parts: partsOf(state.known[id]), waiting: false }) });
+    settled();
+  }, (err) => {
+    const cur = state.editing;
+    if (!cur || cur.id !== id) toast(err.message);
+    else set({ editing: Object.assign({}, cur, { parts: outbox ? cur.parts : partsOf(state.known[id]), note: err.message, waiting: !!outbox }) });
+    settled();
+  });
+}
+function flushEdit(keepalive) {
+  clearTimeout(editTimer);
+  editTimer = 0;
+  sendEdit(keepalive);
+}
+function recount(text) {
+  const e = state.editing;
+  if (!e) return;
+  if (!text) return set({ editing: Object.assign({}, e, { note: 'Напиши, что нейросеть перепутала.' }) });
+  flushEdit();
+  set({ editing: Object.assign({}, e, { busy: true, note: 'Нейросеть пересчитывает…' }) });
+  api('/fix', { id: e.id, note: text }).then((r) => {
+    remember(r.post);
+    const cur = state.editing;
+    if (cur && cur.id === e.id) set({ editing: Object.assign({}, cur, { busy: false, waiting: false, parts: partsOf(state.known[e.id]), note: 'Пересчитано. Осталось оценок на сегодня: ' + r.left }) });
+  }, (err) => {
+    const cur = state.editing;
+    if (!cur || cur.id !== e.id) return toast(err.message);
+    set({ editing: Object.assign({}, cur, { busy: false, note: err.message }) });
+    lostAccess(err);
+  });
+}
+
+function toast(text, action, ms, onAction, onExpire) {
+  finishToast();
+  const duration = ms || 4000, timers = { expire: onExpire, timer: 0, tick: 0 };
+  toastTimers = timers;
+  const press = () => {
+    if (toastTimers !== timers) return;
+    clearTimeout(timers.timer);
+    clearInterval(timers.tick);
+    toastTimers = null;
+    set({ toast: null });
+    onAction();
+  };
+  set({ toast: { text, action: action || '', left: Math.round(duration / 1000), press: action ? press : null } });
+  if (action) timers.tick = setInterval(() => set((s) => (s.toast ? { toast: Object.assign({}, s.toast, { left: Math.max(0, s.toast.left - 1) }) } : {})), 1000);
+  timers.timer = setTimeout(finishToast, duration);
+}
+function finishToast() {
+  const timers = toastTimers;
+  if (!timers) return;
+  toastTimers = null;
+  clearTimeout(timers.timer);
+  clearInterval(timers.tick);
+  set({ toast: null });
+  if (timers.expire) timers.expire();
+}
+const hide = (id, on) => set((s) => {
+  const hidden = Object.assign({}, s.hidden);
+  if (on) hidden[id] = true;
+  else delete hidden[id];
+  return { hidden };
+});
+const forget = (id) => set((s) => {
+  const known = Object.assign({}, s.known);
+  delete known[id];
+  return { known };
+});
+function removePost(id) {
+  if (state.hidden[id]) return;
+  if (state.editing && state.editing.id === id) flushEdit();
+  closeOverlays();
+  hide(id, true);
+  toast('Пост удалён', 'Вернуть', UNDO_DELETE_MS, () => hide(id, false), () => {
+    api('/delete', { id }, true).then(() => { forget(id); afterChange(); }, (err) => {
+      hide(id, false);
       toast(err.message);
     });
-  }
+  });
+}
 
-  function tile(meal, list, withAuthor, label) {
-    var b = node('button', 'tile' + (meal.mine ? ' mine' : ''));
-    b.type = 'button';
-    b.dataset.meal = meal.id;
-    b.setAttribute('aria-label', meal.name + ', ' + kcalText(meal) + ', ' + meal.items.join(', ') + (meal.likes ? ', лайков: ' + meal.likes : ''));
-    b.append(photo(meal.photo, ''));
-    if (withAuthor) b.append(avatar(meal.name, meal.avatar, isMayor(meal.author)));
-    if (label) {
-      var tag = node('span', 'tile-label');
-      tag.append(icon('pin'), node('span', null, label));
-      b.append(tag);
-    } else if ((meal.wins || []).length) {
-      var pin = node('span', 'tile-pin');
-      pin.append(icon('pin'));
-      b.append(pin);
-    }
-    b.append(node('span', 'tile-kcal', number(middle(meal))));
-    tileLikes(b, meal);
-    b.addEventListener('click', function () { openPost(meal.id, list()); });
-    return b;
-  }
-  function ghostTiles(count) {
-    var grid = node('div', 'grid');
-    for (var i = 0; i < count; i++) grid.append(node('span', 'tile ghost'));
-    return grid;
-  }
-  function waitingTile() {
-    var box = node('div', 'tile mine'), img = node('img', 'ready');
-    img.alt = 'Твоя еда';
-    img.src = pending.preview;
-    box.append(img, node('span', 'tile-wait', 'Нейросеть считает…'));
-    return box;
-  }
-  function visible(meals) { return meals.filter(function (m) { return !hidden[m.id]; }); }
-  function homeIds() { return visible(home ? home.meals : []).map(function (m) { return m.id; }); }
-  function dayMeta(stats) {
-    var meta = node('span', 'meta'), parts = [
-      ['utensils', stats.meals, plural(stats.meals, 'тарелка', 'тарелки', 'тарелок')],
-      ['users', stats.people, plural(stats.people, 'человек', 'человека', 'человек')],
-      ['flame', stats.kcal, 'ккал'],
-    ];
-    parts.forEach(function (p) {
-      var item = node('span', 'num');
-      item.setAttribute('aria-label', number(p[1]) + ' ' + p[2]);
-      item.append(icon(p[0]), node('span', null, number(p[1])));
-      meta.append(item);
-    });
-    return meta;
-  }
-
-  function seenMarks() {
-    try { return JSON.parse(localStorage.getItem(SEEN_KEY)) || {}; } catch (e) { return {}; }
-  }
-  function markSeen(id, at) {
-    var marks = seenMarks();
-    if ((marks[id] || 0) >= at) return;
-    marks[id] = at;
-    try { localStorage.setItem(SEEN_KEY, JSON.stringify(marks)); } catch (e) {}
-  }
-  function freshPeople() {
-    return ((home && home.fresh) || []).map(function (p) {
-      var meals = visible(p.meals.map(function (m) { return known[m.id] || m; }));
-      return { id: p.id, name: p.name, avatar: p.avatar, meals: meals, at: meals.length ? meals[meals.length - 1].at : 0 };
-    }).filter(function (p) { return p.meals.length; }).sort(function (a, b) { return b.at - a.at; });
-  }
-  function addButton() {
-    var b = button([], 'story-btn add' + (pending ? ' busy' : ''), function () { if (!pending) file.click(); });
-    var ring = node('span', 'ring'), inner = node('span');
-    inner.append(icon('plus'));
-    ring.append(inner);
-    b.append(ring, node('b', null, pending ? 'Считаю…' : 'Я поел'), node('small', null, '\u00a0'));
-    b.setAttribute('aria-label', pending ? 'Нейросеть считает твою тарелку' : 'Я поел: добавить фото еды');
-    b.disabled = !!pending;
-    return b;
-  }
-  function drawStories() {
-    var row = [addButton()];
-    if (!home) {
-      for (var i = 0; i < GHOST_PEOPLE; i++) {
-        var ghost = node('span', 'story-btn ghost');
-        ghost.append(node('span', 'ring'), node('b', null, '\u00a0'), node('small', null, '\u00a0'));
-        row.push(ghost);
+function shrink(blob) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob), img = new Image();
+    img.onload = () => {
+      try {
+        const k = Math.min(1, SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * k));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * k));
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      } catch (err) {
+        reject(new Error(UNREADABLE));
+      } finally {
+        URL.revokeObjectURL(url);
       }
-      return storiesBox.replaceChildren.apply(storiesBox, row);
-    }
-    var marks = seenMarks();
-    freshPeople().forEach(function (p, index) {
-      var unseen = p.at > (marks[p.id] || 0), name = firstName(p.id, p.name);
-      var b = button([], 'story-btn', function () { openStory(index); }), ring = node('span', 'ring' + (unseen ? ' fresh' : ''));
-      ring.append(avatar(p.name, p.avatar, isMayor(p.id)));
-      b.append(ring, node('b', null, name), node('small', null, ago(p.at)));
-      b.setAttribute('aria-label', name + ', ' + p.meals.length + ' ' + plural(p.meals.length, 'тарелка', 'тарелки', 'тарелок') + ' за сутки' + (unseen ? ', есть новое' : ''));
-      row.push(b);
-    });
-    storiesBox.replaceChildren.apply(storiesBox, row);
-  }
-  function pinIds() {
-    return RUBRICS.map(function (r) { var pin = home && home.pins && home.pins[r.kind]; return pin && pin.meal && !hidden[pin.meal.id] ? pin.meal.id : null; }).filter(Boolean);
-  }
-  function drawPins() {
-    var cells = RUBRICS.map(function (r) {
-      if (!home) return node('span', 'tile ghost');
-      var pin = home.pins && home.pins[r.kind], meal = pin && pin.meal && known[pin.meal.id];
-      if (!meal || hidden[meal.id]) {
-        var empty = node('div', 'pin-empty'), text = node('span');
-        text.append(icon('pin'), node('b', null, r.title), pin ? revealText(r.kind, pin) : '');
-        empty.append(text);
-        return empty;
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(UNREADABLE)); };
+    img.src = url;
+  });
+}
+function addMeal(chosen) {
+  finishToast();
+  let preview = '';
+  shrink(chosen)
+    .then((dataUrl) => {
+      preview = dataUrl;
+      closeMany(state.layers.length);
+      set({ pending: { preview } });
+      scrollTo({ top: 0, behavior: 'smooth' });
+      return api('/estimate', { image: dataUrl });
+    })
+    .then((r) => {
+      if (!r.post) {
+        set({ pending: null });
+        return toast('Еды не нашёл. МВД Добрянки тоже ничего не нашло.');
       }
-      var b = tile(meal, pinIds, false, r.title);
-      b.setAttribute('aria-label', r.title + ' ' + periodLabel(r.kind, pin.start) + ': ' + b.getAttribute('aria-label'));
-      return b;
-    });
-    pinsBox.replaceChildren.apply(pinsBox, cells);
-  }
-  function drawFeed() {
-    if (!home) {
-      var section = node('section', 'day'), head = node('div', 'sec'), h = node('h2', null, 'Сегодня');
-      head.append(h);
-      section.append(head, ghostTiles(GHOST_TILES));
-      feedBox.replaceChildren(section);
-      more.hidden = true;
-      return;
-    }
-    var meals = visible(home.meals), groups = [], byKey = {};
-    if (pending) byKey[dayKey(Date.now())] = groups[groups.push({ t: Date.now(), meals: [] }) - 1];
-    meals.forEach(function (m) {
-      var key = dayKey(m.at);
-      if (!byKey[key]) byKey[key] = groups[groups.push({ t: m.at, meals: [] }) - 1];
-      byKey[key].meals.push(m);
-    });
-    if (!groups.length) {
-      feedBox.replaceChildren(node('p', 'feed-empty', 'В ленте пусто. Нажми «Я поел» и будь первым.'));
-      more.hidden = true;
-      return;
-    }
-    feedBox.replaceChildren.apply(feedBox, groups.map(function (g) {
-      var section = node('section', 'day'), head = node('div', 'sec'), grid = node('div', 'grid');
-      var stats = home.days.filter(function (d) { return dayKey(d.start) === dayKey(g.t); })[0];
-      head.append(node('h2', null, dayName(g.t)));
-      if (stats) head.append(dayMeta(stats));
-      if (pending && dayKey(g.t) === dayKey(Date.now())) grid.append(waitingTile());
-      g.meals.forEach(function (m) { grid.append(tile(m, homeIds, true)); });
-      section.append(head, grid);
-      return section;
-    }));
-    more.hidden = !home.more;
-  }
-  function drawAll() {
-    note.hidden = !home;
-    drawStories();
-    drawPins();
-    drawFeed();
-  }
-  function remembered(data) {
-    data.meals = data.meals.map(remember);
-    (data.fresh || []).forEach(function (p) {
-      who[p.id] = { name: p.name, avatar: p.avatar };
-      p.meals = p.meals.map(remember);
-    });
-    RUBRICS.forEach(function (r) { var pin = data.pins && data.pins[r.kind]; if (pin && pin.meal) pin.meal = remember(pin.meal); });
-    if (data.mayor) who[data.mayor.id] = { name: data.mayor.name, avatar: data.mayor.avatar };
-    return data;
-  }
-  function refreshHome() {
-    var turn = ++homeTurn;
-    return api('/feed').then(function (data) {
-      if (turn !== homeTurn) return;
-      data = remembered(data);
-      if (home && home.meals.length > data.meals.length && data.meals.length) {
-        var oldest = data.meals[data.meals.length - 1].id, keys = data.days.map(function (d) { return d.start; });
-        var older = home.meals.filter(function (m) { return m.id < oldest; });
-        if (older.length) {
-          data.meals = data.meals.concat(older);
-          data.days = data.days.concat(home.days.filter(function (d) { return keys.indexOf(d.start) < 0; }));
-          data.more = home.more;
-        }
-      }
-      home = data;
-      refreshedAt = Date.now();
-      drawAll();
-    }, lostAccess);
-  }
-  function loadMore() {
-    var turn = ++homeTurn, last = home.meals[home.meals.length - 1];
-    more.disabled = true;
-    api('/feed?before=' + last.id).then(function (data) {
-      more.disabled = false;
-      if (turn !== homeTurn) return;
-      data.meals = data.meals.map(remember);
-      var keys = data.days.map(function (d) { return d.start; });
-      home.meals = home.meals.concat(data.meals);
-      home.days = home.days.filter(function (d) { return keys.indexOf(d.start) < 0; }).concat(data.days);
-      home.more = data.more;
-      drawFeed();
-    }, function (err) { more.disabled = false; toast(err.message); });
-  }
-
-  function openPerson(id) {
-    var top = topHash();
-    if (top === '#post' && person && person.id === id && person.meals) return closeLayer('#post');
-    if (top === '#post' || top === '#story' || top === '#person') swapLayer('#person', noop, id);
-    else openLayer('#person', noop, id);
-  }
-  function showPerson(id) {
-    var w = who[id] || {};
-    person = { id: id, name: w.name || '', avatar: w.avatar || '', mayor: isMayor(id), me: !!me && me.id === id };
-    drawPerson();
-    loadPerson(id);
-  }
-  function loadPerson(id) {
-    var turn = ++personTurn;
-    api('/person?id=' + id).then(function (p) {
-      if (turn !== personTurn || !person || person.id !== id) return;
-      p.meals = p.meals.map(remember);
-      who[p.id] = { name: p.name, avatar: p.avatar };
-      person = p;
-      drawPerson();
-      drawBar();
-    }, function (err) {
-      if (turn !== personTurn || !person || person.id !== id) return;
-      person.error = err.message;
-      drawPerson();
+      const [id] = remember(Object.assign({}, r.post, { preview }));
+      set((s) => ({ pending: null, home: s.home ? Object.assign({}, s.home, { meals: [id].concat(s.home.meals.filter((x) => x !== id)) }) : s.home }));
+      toast('Опубликовано: ' + kcalText(r.post), 'Отменить', UNDO_POST_MS, () => {
+        hide(id, true);
+        api('/delete', { id }).then(() => { forget(id); afterChange(); }, (err) => {
+          hide(id, false);
+          toast(err.message);
+        });
+      });
+      afterChange();
+    })
+    .catch((err) => {
+      set({ pending: null });
+      toast(err.message || 'Что-то сломалось. Попробуй ещё раз.');
       lostAccess(err);
     });
-  }
-  function personIds() { return visible(person && person.meals ? person.meals : []).map(function (m) { return m.id; }); }
-  function drawPerson() {
-    var p = person;
-    if (!p) return;
-    var head = node('div', 'person-head'), text = node('div');
-    text.append(node('h2', null, p.name || ' '), node('p', null, p.meals ? (p.mayor ? 'Мэр Добрянки' : 'Житель Добрянки') + (p.last ? ', ел ' + when(p.last) : '') : (p.mayor ? 'Мэр Добрянки' : ' ')));
-    head.append(avatar(p.name, p.avatar, p.mayor), text);
-    var stats = node('div', 'stats'), loaded = !!p.meals;
-    [
-      ['flame', loaded ? number(p.week.kcal) : '', 'ккал за неделю'],
-      ['trophy', loaded ? (p.week.place ? p.week.place + '-й' : '—') : '', 'в «Обжорах»'],
-      ['utensils', loaded ? number(p.total) : '', loaded ? plural(p.total, 'тарелка', 'тарелки', 'тарелок') : 'тарелок'],
-    ].forEach(function (s) {
-      var cell = node('div', 'stat' + (loaded ? '' : ' wait'));
-      cell.append(icon(s[0]), node('b', 'num', s[1]), node('span', null, s[2]));
-      stats.append(cell);
-    });
-    var parts = [head, stats];
-    if (p.error) parts.push(node('p', 'empty', p.error));
-    else if (!loaded) parts.push(ghostTiles(GHOST_TILES));
-    else {
-      var grid = node('div', 'grid');
-      visible(p.meals).forEach(function (m) { grid.append(tile(m, personIds, false)); });
-      parts.push(grid.children.length ? grid : node('p', 'empty', p.me ? 'Тут будут твои тарелки. Нажми «Я поел» на главной.' : 'Фото пока нет.'));
-    }
-    if (p.me) parts.push(button([icon('log-out'), 'Выйти'], 'out', signOut));
-    personBox.replaceChildren.apply(personBox, parts);
-  }
+}
 
-  function openBoard() {
-    if (topHash() === '#board') return;
-    openLayer('#board', noop);
-    drawBoard();
-    api('/top').then(function (data) {
-      board = data;
-      data.week.concat(data.all).forEach(function (r) { who[r.id] = { name: r.name, avatar: r.avatar }; });
-      drawBoard();
-    }, lostAccess);
+function seenMarks() {
+  try { return JSON.parse(localStorage.getItem(SEEN_KEY)) || {}; } catch (e) { return {}; }
+}
+function markSeen(id, at) {
+  const marks = seenMarks();
+  if ((marks[id] || 0) >= at) return;
+  marks[id] = at;
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify(marks)); } catch (e) {}
+}
+function freshPeople() {
+  return ((state.home && state.home.fresh) || []).map((p) => {
+    const meals = visibleIds(p.meals);
+    return { id: p.id, name: p.name, avatar: p.avatar, meals, at: meals.length ? state.known[meals[meals.length - 1]].at : 0 };
+  }).filter((p) => p.meals.length).sort((a, b) => b.at - a.at);
+}
+function firstUnseen(p) {
+  const seen = seenMarks()[p.id] || 0;
+  const i = p.meals.findIndex((id) => state.known[id].at > seen);
+  return i < 0 ? 0 : i;
+}
+function openStory(index) {
+  const people = freshPeople();
+  if (!people[index]) return;
+  set({ story: { people, p: index, i: firstUnseen(people[index]), held: false, away: document.hidden } });
+  openLayer('story');
+}
+function showStory(p, i, step) {
+  const s = state.story;
+  if (!s) return;
+  const people = s.people;
+  if (p >= people.length) return closeLayer('story');
+  if (p < 0) { p = 0; i = 0; step = 1; }
+  if (i < 0) {
+    if (p === 0) { i = 0; step = 1; } else { p -= 1; i = people[p].meals.length - 1; }
   }
-  function drawBoard() {
-    tabs.forEach(function (t) { t.setAttribute('aria-selected', String(t.dataset.period === period)); });
-    if (!board) {
-      mayorBox.replaceChildren(node('div', 'mayor wait'), node('p', 'race', '\u00a0'));
-      topList.replaceChildren.apply(topList, Array.apply(null, Array(GHOST_ROWS)).map(function () {
-        var li = node('li'), row = node('div', 'row wait');
-        row.append(node('span'), node('span', 'ava'), node('span'), node('span'));
-        li.append(row);
-        return li;
-      }));
-      return;
-    }
-    if (board.mayor) {
-      var m = board.mayor, card = button([], 'mayor', function () { openPerson(m.id); }), text = node('span');
-      text.append(node('b', null, 'Мэр Добрянки: ' + m.name), node('small', null, 'Прошлая неделя, ' + number(m.kcal) + ' ккал'));
-      card.append(avatar(m.name, m.avatar, true), text);
-      mayorBox.replaceChildren(card, node('p', 'race', 'Гонка за следующий срок'));
-    } else mayorBox.replaceChildren(node('p', 'race', 'Мэра выберут в понедельник: кто съест больше всех за неделю.'));
-    var rows = board[period] || [];
-    if (!rows.length) {
-      topList.replaceChildren(node('li', 'empty', period === 'week' ? 'На этой неделе ещё никто ничего не съел.' : 'Пока никто ничего не съел.'));
-      return;
-    }
-    topList.replaceChildren.apply(topList, rows.map(function (row, i) {
-      var li = node('li', row.me ? 'me' : ''), name = node('span', 'name', firstName(row.id, row.name));
-      name.append(node('small', null, row.photos + ' ' + plural(row.photos, 'тарелка', 'тарелки', 'тарелок')));
-      li.append(button([node('span', 'place', String(i + 1)), avatar(row.name, row.avatar, board.mayor && board.mayor.id === row.id), name, node('span', 'sum', number(row.kcal))], 'row', function () { openPerson(row.id); }));
-      return li;
-    }));
-  }
+  if (i >= people[p].meals.length) return showStory(p + 1, p + 1 < people.length ? firstUnseen(people[p + 1]) : 0, 1);
+  const id = people[p].meals[i];
+  if (state.hidden[id] || !state.known[id]) return showStory(p, i + step, step);
+  set({ story: Object.assign({}, s, { p, i }) });
+}
 
-  function onDoubleTap(el, action) {
-    var last = 0;
-    el.addEventListener('click', function () {
-      var now = Date.now();
-      if (now - last < DOUBLE_TAP_MS) { last = 0; action(); } else last = now;
-    });
-  }
-  function openPost(id, ids) {
-    viewing.ids = ids && ids.indexOf(id) >= 0 ? ids : [id];
-    viewing.at = viewing.ids.indexOf(id);
-    if (!postBox.open) {
-      postBox.showModal();
-      openLayer('#post', function () { postBox.close(); });
-    }
-    drawPost();
-  }
-  function stepPost(delta) {
-    var next = viewing.at + delta;
-    if (next < 0 || next >= viewing.ids.length) return;
-    viewing.at = next;
-    drawPost();
-  }
-  function drawPost() {
-    var meal = known[viewing.ids[viewing.at]];
-    if (!meal || hidden[meal.id]) return;
-    var card = node('article', 'card');
-    card.dataset.meal = meal.id;
-    var pic = node('div', 'photo');
-    pic.append(photo(meal.photo, meal.items.join(', ')));
-    if ((meal.wins || []).length) {
-      var ribbons = node('div', 'ribbons');
-      meal.wins.forEach(function (w) {
-        var r = rubric(w.kind), tag = node('span', 'ribbon');
-        if (!r) return;
-        tag.append(icon('pin'), node('span', null, r.title + ', ' + periodLabel(w.kind, w.start)));
-        ribbons.append(tag);
-      });
-      pic.append(ribbons);
-    }
-    if (viewing.ids.length > 1) pic.append(node('span', 'counter', (viewing.at + 1) + ' / ' + viewing.ids.length));
-    if (!meal.mine) onDoubleTap(pic, function () { like(meal.id, true); });
-    pic.addEventListener('pointerdown', function (e) { swipe = { x: e.clientX, y: e.clientY }; });
-    pic.addEventListener('pointerup', function (e) {
-      var start = swipe;
-      swipe = null;
-      if (!start) return;
-      var dx = e.clientX - start.x, dy = e.clientY - start.y;
-      if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) stepPost(dx < 0 ? 1 : -1);
-      else if (dy > SWIPE_PX * 1.4 && Math.abs(dy) > Math.abs(dx)) closeLayer('#post');
-    });
-    var row = node('div', 'who-row'), whoBtn = button([], 'who', function () { openPerson(meal.author); }), text = node('span');
-    text.append(node('b', null, firstName(meal.author, meal.name)), node('small', null, when(meal.at)));
-    whoBtn.append(avatar(meal.name, meal.avatar, isMayor(meal.author)), text);
-    var close = button(icon('x'), 'close', function () { closeLayer('#post'); });
-    close.setAttribute('aria-label', 'Закрыть');
-    row.append(whoBtn, close);
-    var mid = middle(meal), minutes = Math.round(mid / RUN_KCAL_PER_MIN);
-    var dishes = node('ul', 'dishes');
-    if (meal.detail) meal.detail.items.forEach(function (i) {
-      var li = node('li');
-      li.append(node('span', null, i.name), node('span', null, number(i.grams) + ' г, ' + number(i.kcal) + ' ккал'));
-      dishes.append(li);
-    });
-    else meal.items.forEach(function (name) { dishes.append(node('li', null, name)); });
-    var likeRow = node('div', 'like-row'), likers = node('p', 'likers');
-    likers.textContent = likersText(meal);
-    likers.hidden = !likers.textContent;
-    likeRow.append(likeButton(meal), likers);
-    var sub = 'От ' + number(meal.kcal_min) + ' до ' + number(meal.kcal_max) + ' ккал';
-    if (meal.detail) sub += '. Белки ' + meal.detail.protein + ' г, жиры ' + meal.detail.fat + ' г, углеводы ' + meal.detail.carbs + ' г';
-    card.append(pic, row, node('p', 'kcal-big', '~' + number(mid) + ' ккал'), node('p', 'kcal-sub', sub), dishes, likeRow,
-      node('p', 'joke', 'Это ≈ ' + decimal(mid / SHAWARMA_KCAL) + ' шаурмы. Или ' + minutes + ' ' + plural(minutes, 'минута', 'минуты', 'минут') + ' убегать от МВД Добрянки.'));
-    if (meal.mine) {
-      var own = node('div', 'own');
-      if (meal.detail && Date.now() < meal.detail.until) own.append(button([icon('pencil'), 'Изменить'], 'btn main', function () { openEdit(meal.id); }));
-      own.append(button([icon('trash-2'), 'Удалить'], 'btn danger', function () { removePost(meal.id); }));
-      card.append(own);
-    }
-    setCard(postBox, card);
-  }
+function Icon({ name, cls }) {
+  return html`<svg class=${'ic' + (cls ? ' ' + cls : '')} aria-hidden="true"><use href=${'#i-' + name} /></svg>`;
+}
+function useReady(src) {
+  const ref = useRef(null);
+  const [ready, setReady] = useState(false);
+  useLayoutEffect(() => {
+    const img = ref.current;
+    setReady(!!(img && img.complete && img.naturalWidth));
+  }, [src]);
+  return [ref, ready, () => setReady(true)];
+}
+function Photo({ src, alt, lazy }) {
+  const [ref, ready, done] = useReady(src);
+  return html`<img ref=${ref} class=${ready ? 'ready' : ''} src=${src} alt=${alt || ''} decoding="async" loading=${lazy ? 'lazy' : 'eager'} onLoad=${done} onError=${done} />`;
+}
+function AvatarImg({ src, onBroken }) {
+  const [ref, ready, done] = useReady(src);
+  return html`<img ref=${ref} class=${ready ? 'ready' : ''} src=${src} alt="" decoding="async" loading="lazy" referrerpolicy="no-referrer" onLoad=${done} onError=${onBroken} />`;
+}
+function Avatar({ name, src, crowned }) {
+  const [broken, setBroken] = useState('');
+  const letter = (String(name || '?').trim().charAt(0) || '?').toUpperCase();
+  return html`<span class="ava">${letter}${src && broken !== src ? html`<${AvatarImg} src=${ORIGIN + src} onBroken=${() => setBroken(src)} />` : null}${crowned ? html`<${Icon} name="crown" cls="crown" />` : null}</span>`;
+}
 
-  function partsOf(meal) { return meal.detail.items.map(function (i) { return { base: i.base, grams: i.grams }; }); }
-  function stepOf(grams) { return Math.max(5, Math.round(grams / 10 / 5) * 5); }
-  function openEdit(id) {
-    var meal = known[id];
-    if (!meal || !meal.detail) return;
-    editing = { id: id, parts: partsOf(meal), timer: 0, note: '', busy: false, inflight: false, dirty: false };
-    editBox.showModal();
-    openLayer('#edit', function () { flushEdit(); editBox.close(); editing = null; });
-    drawEdit();
+function Tile({ id, list, withAuthor, label }) {
+  const meal = state.known[id];
+  const aria = meal.name + ', ' + kcalText(meal) + ', ' + meal.items.join(', ') + (meal.likes ? ', лайков: ' + meal.likes : '');
+  const pin = label ? html`<span class="tile-label"><${Icon} name="pin" /><span>${label}</span></span>`
+    : (meal.wins || []).length ? html`<span class="tile-pin"><${Icon} name="pin" /></span>` : null;
+  return html`<button type="button" class=${'tile' + (meal.mine ? ' mine' : '')} aria-label=${label ? label + ': ' + aria : aria} onClick=${() => openPost(id, list())}>
+    ${meal.preview ? html`<img class="preview" src=${meal.preview} alt="" />` : null}
+    <${Photo} src=${ORIGIN + meal.photo} lazy=${true} />
+    ${withAuthor ? html`<${Avatar} name=${meal.name} src=${meal.avatar} crowned=${isMayor(meal.author)} />` : null}
+    ${pin}
+    ${meal.likes ? html`<span class="tile-likes"><${Icon} name="heart" /><span>${number(meal.likes)}</span></span>` : null}
+    <span class="tile-kcal">${number(middle(meal))}</span>
+  </button>`;
+}
+function Ghosts({ count }) {
+  return html`<div class="grid">${Array.from({ length: count }, (_, i) => html`<span key=${i} class="tile ghost"></span>`)}</div>`;
+}
+
+function Bar() {
+  const sub = state.phase === 'app' ? subScreen() : null, signedIn = state.phase === 'app' && !!state.me;
+  let title = '';
+  if (sub) title = sub.kind === 'board' ? 'Обжоры' : ((state.people[sub.id] && state.people[sub.id].name) || (state.who[sub.id] && state.who[sub.id].name) || '');
+  return html`<header class="bar"><div class="bar-in">
+    ${sub ? html`<button type="button" id="backBtn" class="icon-btn back" aria-label="Назад" onClick=${() => closeLayer(sub.kind)}><${Icon} name="chevron-left" /></button><h1 id="barTitle" class="bar-title">${title}</h1>`
+      : html`<button type="button" id="logo" class="logo" aria-label="КАЛории, наверх" onClick=${() => scrollTo({ top: 0, behavior: 'smooth' })}><b>КАЛ</b>ории</button>`}
+    ${signedIn && !sub ? html`<div class="bar-acts">
+      <button type="button" id="boardBtn" class="icon-btn" aria-label="Обжоры" onClick=${openBoard}><${Icon} name="crown" /></button>
+      <button type="button" id="meBtn" class="me-btn" aria-label="Моё досье" onClick=${() => openPerson(state.me.id)}><${Avatar} name=${state.me.name} src=${state.me.avatar} /></button>
+    </div>` : null}
+  </div></header>`;
+}
+
+function Gate() {
+  const g = state.gate;
+  return html`<section id="gate" class="gate">
+    <p class="gate-logo" aria-hidden="true"><b>КАЛ</b>ории</p>
+    <p>${g.text}</p>
+    <div class="actions">
+      ${session ? null : html`<button type="button" class="btn main" onClick=${login}><${Icon} name="send" />Войти через Telegram</button>`}
+      ${g.recheck ? html`<button type="button" class="btn" onClick=${check}><${Icon} name="refresh-cw" />Проверить ещё раз</button>` : null}
+      ${session ? html`<button type="button" class="btn" onClick=${signOut}><${Icon} name="log-out" />Выйти</button>` : null}
+    </div>
+    <p class="gate-note" role="status">${g.note}</p>
+  </section>`;
+}
+
+function Stories({ pick }) {
+  const home = state.home, pending = !!state.pending;
+  const add = html`<button type="button" key="add" class=${'story-btn add' + (pending ? ' busy' : '')} disabled=${pending}
+    aria-label=${pending ? 'Нейросеть считает твою тарелку' : 'Я поел: добавить фото еды'} onClick=${pick}>
+    <span class="ring"><span><${Icon} name="plus" /></span></span><b>${pending ? 'Считаю…' : 'Я поел'}</b><small>${BLANK}</small>
+  </button>`;
+  if (!home) {
+    return html`<div id="stories" class="stories" aria-label="Кто ел за сутки">${add}${Array.from({ length: GHOST_PEOPLE }, (_, i) => html`<span key=${'g' + i} class="story-btn ghost"><span class="ring"></span><b>${BLANK}</b><small>${BLANK}</small></span>`)}</div>`;
   }
-  function portionOf(base, parts) {
-    return PORTIONS.filter(function (p) {
-      return parts.length === base.length && parts.every(function (part) { return part.grams === Math.max(1, Math.round(base[part.base].grams * p[0])); });
-    }).map(function (p) { return p[0]; })[0];
-  }
-  function setParts(parts) {
-    var e = editing;
-    e.parts = parts.slice().sort(function (a, b) { return a.base - b.base; });
-    e.note = '';
-    clearTimeout(e.timer);
-    e.timer = setTimeout(function () { sendEdit(e); }, EDIT_DEBOUNCE_MS);
-    drawEdit();
-  }
-  function sendEdit(e, keepalive) {
-    e.timer = 0;
-    if (e.inflight) { e.dirty = true; return; }
-    e.inflight = true;
-    var id = e.id, settled = function () {
-      e.inflight = false;
-      if (e.dirty) { e.dirty = false; sendEdit(e, keepalive); }
-    };
-    api('/edit', { id: id, parts: e.parts }, keepalive).then(function (r) {
-      remember(r.post);
-      repaint(id);
-      if (editing === e) {
-        if (!e.dirty && !e.timer) e.parts = partsOf(known[id]);
-        drawEdit();
+  const marks = seenMarks();
+  return html`<div id="stories" class="stories" aria-label="Кто ел за сутки">${add}${freshPeople().map((p, index) => {
+    const unseen = p.at > (marks[p.id] || 0), name = nameOf(p.id, p.name);
+    return html`<button type="button" key=${p.id} class="story-btn" onClick=${() => openStory(index)}
+      aria-label=${name + ', ' + p.meals.length + ' ' + plural(p.meals.length, 'тарелка', 'тарелки', 'тарелок') + ' за сутки' + (unseen ? ', есть новое' : '')}>
+      <span class=${'ring' + (unseen ? ' fresh' : '')}><${Avatar} name=${p.name} src=${p.avatar} crowned=${isMayor(p.id)} /></span>
+      <b>${name}</b><small>${ago(p.at)}</small>
+    </button>`;
+  })}</div>`;
+}
+function Pins() {
+  const home = state.home;
+  const ids = () => RUBRICS.map((r) => state.home.pins[r.kind] && state.home.pins[r.kind].meal).filter((id) => id && !state.hidden[id] && state.known[id]);
+  return html`<section class="pins" aria-labelledby="pinsTitle">
+    <div class="sec"><h2 id="pinsTitle"><${Icon} name="pin" />Лучшие</h2><span>по лайкам</span></div>
+    <div id="pins" class="grid">${RUBRICS.map((r) => {
+      if (!home) return html`<span key=${r.kind} class="tile ghost"></span>`;
+      const pin = home.pins[r.kind], id = pin && pin.meal;
+      if (!id || state.hidden[id] || !state.known[id]) {
+        return html`<div key=${r.kind} class="pin-empty"><span><${Icon} name="pin" /><b>${r.title}</b>${pin ? revealText(r.kind, pin) : ''}</span></div>`;
       }
-      settled();
-    }, function (err) {
-      e.dirty = false;
-      if (editing !== e) toast(err.message);
-      else {
-        if (!e.timer) e.parts = partsOf(known[id]);
-        e.note = err.message;
-        drawEdit();
-      }
-      settled();
-    });
-  }
-  function flushEdit(keepalive) {
-    if (editing && editing.timer) {
-      clearTimeout(editing.timer);
-      sendEdit(editing, keepalive);
-    }
-  }
-  function iconButton(name, label, cls, onClick) {
-    var b = button(icon(name), cls, onClick);
-    b.setAttribute('aria-label', label);
-    return b;
-  }
-  function drawEdit() {
-    var e = editing, meal = e && known[e.id];
-    if (!meal) return;
-    var base = meal.detail.base, saved = {};
-    meal.detail.items.forEach(function (i) { saved[i.base] = i; });
-    var card = node('div', 'card'), head = node('div', 'sheet-head');
-    head.append(node('h3', null, 'Твоя тарелка'), button('Готово', 'btn main', function () { closeLayer('#edit'); }));
-    var total = node('div', 'total');
-    total.append(node('span', null, e.timer || e.busy ? 'Считаю…' : 'Итого'), node('b', null, kcalText(meal)));
-    var chips = node('div', 'chips'), current = portionOf(base, e.parts);
-    PORTIONS.forEach(function (p) {
-      var chip = button(p[1], null, function () {
-        if (e.busy) return;
-        setParts(base.map(function (b, i) { return { base: i, grams: Math.max(1, Math.round(b.grams * p[0])) }; }));
-      });
-      chip.setAttribute('aria-pressed', String(current === p[0]));
-      chip.setAttribute('aria-label', 'Порция ' + p[1]);
-      chips.append(chip);
-    });
-    var dishes = node('div');
-    base.forEach(function (b, i) {
-      var part = e.parts.filter(function (x) { return x.base === i; })[0], row = node('div', 'dish' + (part ? '' : ' off'));
-      row.append(node('span', 'dish-name', b.name));
-      if (!part) {
-        row.append(button('Вернуть', 'link', function () { setParts(e.parts.concat({ base: i, grams: b.grams })); }));
-        dishes.append(row);
-        return;
-      }
-      var step = stepOf(b.grams), change = function (delta) {
-        setParts(e.parts.map(function (x) { return x.base === i ? { base: i, grams: Math.min(3000, Math.max(1, x.grams + delta)) } : x; }));
-      };
-      var less = iconButton('minus', 'Меньше: ' + b.name, 'step', function () { change(-step); }), add = iconButton('plus', 'Больше: ' + b.name, 'step', function () { change(step); });
-      less.disabled = add.disabled = e.busy;
-      var shown = saved[i] && saved[i].grams === part.grams ? number(saved[i].kcal) + ' ккал' : '…';
-      var drop = iconButton('x', 'Убрать: ' + b.name, 'drop', function () { if (e.parts.length > 1) setParts(e.parts.filter(function (x) { return x.base !== i; })); });
-      drop.disabled = e.busy || e.parts.length < 2;
-      row.append(less, node('span', 'dish-g', number(part.grams) + ' г'), add, node('span', 'dish-k', shown), drop);
-      dishes.append(row);
-    });
-    var form = node('form', 'fix'), label = node('label', null, 'Нейросеть перепутала еду? Пересчёт стоит одну оценку из 10 на сегодня.'), fixRow = node('div', 'fix-row'), input = node('input'), go = node('button', 'btn');
-    input.type = 'text';
-    input.maxLength = 200;
-    input.autocomplete = 'off';
-    input.enterKeyHint = 'send';
-    input.placeholder = 'это курица, а не свинина';
-    input.id = 'fixNote';
-    label.htmlFor = 'fixNote';
-    go.type = 'submit';
-    go.append(icon('refresh-cw'), 'Пересчитать');
-    fixRow.append(input, go);
-    form.append(label, fixRow);
-    form.addEventListener('submit', function (ev) {
-      ev.preventDefault();
-      var text = input.value.trim();
-      if (!text) { e.note = 'Напиши, что нейросеть перепутала.'; return drawEdit(); }
-      flushEdit();
-      e.busy = true;
-      e.note = 'Нейросеть пересчитывает…';
-      drawEdit();
-      api('/fix', { id: e.id, note: text }).then(function (r) {
-        remember(r.post);
-        repaint(e.id);
-        if (editing !== e) return;
-        e.busy = false;
-        e.parts = partsOf(known[e.id]);
-        e.note = 'Пересчитано. Осталось оценок на сегодня: ' + r.left;
-        drawEdit();
-      }, function (err) {
-        if (editing !== e) return toast(err.message);
-        e.busy = false;
-        e.note = err.message;
-        drawEdit();
-        lostAccess(err);
-      });
-    });
-    go.disabled = input.disabled = e.busy;
-    card.append(head, total, node('p', 'label', 'Сколько съел'), chips, dishes, form, node('p', 'sheet-note', e.note), button([icon('trash-2'), 'Удалить пост'], 'danger-link', function () { removePost(e.id); }));
-    setCard(editBox, card);
-  }
-  function repaint(id) {
-    if (home) drawAll();
-    if (person && person.meals) drawPerson();
-    if (postBox.open && viewing.ids[viewing.at] === id) drawPost();
-    paintLikes(id);
-  }
+      return html`<${Tile} key=${r.kind} id=${id} list=${ids} label=${r.title} />`;
+    })}</div>
+  </section>`;
+}
+function DayMeta({ stats }) {
+  const parts = [['utensils', stats.meals, plural(stats.meals, 'тарелка', 'тарелки', 'тарелок')], ['users', stats.people, plural(stats.people, 'человек', 'человека', 'человек')], ['flame', stats.kcal, 'ккал']];
+  return html`<span class="meta">${parts.map((p) => html`<span key=${p[0]} class="num" aria-label=${number(p[1]) + ' ' + p[2]}><${Icon} name=${p[0]} /><span>${number(p[1])}</span></span>`)}</span>`;
+}
+function Feed() {
+  const home = state.home;
+  if (!home) return html`<div id="feed"><section class="day"><div class="sec"><h2>Сегодня</h2></div><${Ghosts} count=${GHOST_TILES} /></section></div>`;
+  const list = () => visibleIds(state.home.meals), groups = [], byKey = {}, today = dayKey(Date.now());
+  if (state.pending) byKey[today] = groups[groups.push({ key: today, t: Date.now(), ids: [] }) - 1];
+  list().forEach((id) => {
+    const key = dayKey(state.known[id].at);
+    if (!byKey[key]) byKey[key] = groups[groups.push({ key, t: state.known[id].at, ids: [] }) - 1];
+    byKey[key].ids.push(id);
+  });
+  if (!groups.length) return html`<div id="feed"><p class="feed-empty">В ленте пусто. Нажми «Я поел» и будь первым.</p></div>`;
+  return html`<div id="feed">${groups.map((g) => {
+    const stats = home.days.find((d) => dayKey(d.start) === g.key);
+    return html`<section key=${g.key} class="day">
+      <div class="sec"><h2>${dayName(g.t)}</h2>${stats ? html`<${DayMeta} stats=${stats} />` : null}</div>
+      <div class="grid">
+        ${state.pending && g.key === today ? html`<div key="pending" class="tile mine"><img class="preview" src=${state.pending.preview} alt="Твоя еда" /><span class="tile-wait">Нейросеть считает…</span></div>` : null}
+        ${g.ids.map((id) => html`<${Tile} key=${id} id=${id} list=${list} withAuthor=${true} />`)}
+      </div>
+    </section>`;
+  })}</div>`;
+}
+function Home({ hidden, pick }) {
+  const home = state.home;
+  return html`<section id="home" hidden=${hidden}>
+    <${Stories} pick=${pick} />
+    <${Pins} />
+    <${Feed} />
+    ${home && home.more ? html`<button type="button" class="more" disabled=${state.loadingMore} onClick=${loadMore}>${state.loadingMore ? 'Загружаю…' : 'Показать ещё'}</button>` : null}
+    ${home ? html`<p class="note">${NOTE}</p>` : null}
+  </section>`;
+}
 
-  function toast(text, action, ms, onAction, onExpire) {
-    finishToast();
-    var label = node('span', null, text), state = { expire: onExpire, timer: 0, tick: 0 };
-    toastBox.replaceChildren(label);
-    if (action) {
-      var left = Math.round((ms || 5000) / 1000), b = button(action + ' (' + left + ')', null, function () {
-        if (toastState !== state) return;
-        clearTimeout(state.timer);
-        clearInterval(state.tick);
-        toastState = null;
-        toastBox.hidden = true;
-        onAction();
-      });
-      toastBox.append(b);
-      state.tick = setInterval(function () { left = Math.max(0, left - 1); b.textContent = action + ' (' + left + ')'; }, 1000);
-    }
-    var host = topDialog() || document.body;
-    if (toastBox.parentNode !== host) host.append(toastBox);
-    toastBox.hidden = false;
-    toastState = state;
-    state.timer = setTimeout(finishToast, ms || 4000);
+function Person({ id }) {
+  const p = state.people[id], w = state.who[id] || {}, me = !!state.me && state.me.id === id;
+  const name = (p && p.name) || w.name || '', avatar = (p && p.avatar) || w.avatar || '', mayor = p ? !!p.mayor : isMayor(id);
+  const loaded = !!(p && p.meals);
+  const stats = [
+    ['flame', loaded ? number(p.week.kcal) : '', 'ккал за неделю'],
+    ['trophy', loaded ? (p.week.place ? p.week.place + '-й' : '—') : '', 'в «Обжорах»'],
+    ['utensils', loaded ? number(p.total) : '', loaded ? plural(p.total, 'тарелка', 'тарелки', 'тарелок') : 'тарелок'],
+  ];
+  const list = () => visibleIds((state.people[id] && state.people[id].meals) || []);
+  let grid;
+  if (p && p.error) grid = html`<p class="empty">${p.error}</p>`;
+  else if (!loaded) grid = html`<${Ghosts} count=${GHOST_TILES} />`;
+  else {
+    const ids = list();
+    grid = ids.length ? html`<div class="grid">${ids.map((mid) => html`<${Tile} key=${mid} id=${mid} list=${list} />`)}</div>`
+      : html`<p class="empty">${me ? 'Тут будут твои тарелки. Нажми «Я поел» на главной.' : 'Фото пока нет.'}</p>`;
   }
-  function finishToast() {
-    var state = toastState;
-    if (!state) return;
-    toastState = null;
-    clearTimeout(state.timer);
-    clearInterval(state.tick);
-    toastBox.hidden = true;
-    if (state.expire) state.expire();
-  }
-  function afterChange() {
-    refreshHome();
-    if (person && person.id) loadPerson(person.id);
-    if (board) api('/top').then(function (data) { board = data; drawBoard(); }, function () {});
-  }
-  function removePost(id) {
-    if (hidden[id]) return;
-    if (editing && editing.id === id) flushEdit();
-    closeOverlays();
-    hidden[id] = true;
-    repaint(id);
-    toast('Пост удалён', 'Вернуть', UNDO_DELETE_MS, function () {
-      delete hidden[id];
-      repaint(id);
-    }, function () {
-      api('/delete', { id: id }, true).then(function () {
-        delete known[id];
-        afterChange();
-      }, function (err) {
-        delete hidden[id];
-        repaint(id);
-        toast(err.message);
-      });
-    });
-  }
+  const status = (mayor ? 'Мэр Добрянки' : 'Житель Добрянки') + (loaded && p.last ? ', ел ' + when(p.last) : '');
+  return html`<section id="person">
+    <div class="person-head"><${Avatar} name=${name} src=${avatar} crowned=${mayor} /><div><h2>${name || BLANK}</h2><p>${loaded || mayor ? status : BLANK}</p></div></div>
+    <div class="stats">${stats.map((s) => html`<div key=${s[0]} class=${'stat' + (loaded ? '' : ' wait')}><${Icon} name=${s[0]} /><b class="num">${s[1]}</b><span>${s[2]}</span></div>`)}</div>
+    ${grid}
+    ${me ? html`<button type="button" class="out" onClick=${signOut}><${Icon} name="log-out" />Выйти</button>` : null}
+  </section>`;
+}
 
-  function shrink(blob) {
-    return new Promise(function (resolve, reject) {
-      var url = URL.createObjectURL(blob), img = new Image();
-      img.onload = function () {
-        try {
-          var k = Math.min(1, SIDE / Math.max(img.naturalWidth, img.naturalHeight));
-          var canvas = document.createElement('canvas');
-          canvas.width = Math.max(1, Math.round(img.naturalWidth * k));
-          canvas.height = Math.max(1, Math.round(img.naturalHeight * k));
-          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL('image/jpeg', 0.82));
-        } catch (err) {
-          reject(new Error(UNREADABLE));
-        } finally {
-          URL.revokeObjectURL(url);
-        }
-      };
-      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error(UNREADABLE)); };
-      img.src = url;
-    });
+function Board() {
+  const b = state.board, period = state.period;
+  let mayor, rows;
+  if (!b) {
+    mayor = html`<div class="mayor wait"></div><p class="race">${BLANK}</p>`;
+    rows = Array.from({ length: GHOST_ROWS }, (_, i) => html`<li key=${i}><div class="row wait"><span></span><span class="ava"></span><span></span><span></span></div></li>`);
+  } else {
+    const m = b.mayor, list = b[period] || [];
+    mayor = m ? html`<button type="button" class="mayor" onClick=${() => openPerson(m.id)}><${Avatar} name=${m.name} src=${m.avatar} crowned=${true} /><span><b>Мэр Добрянки: ${m.name}</b><small>Прошлая неделя, ${number(m.kcal)} ккал</small></span></button><p class="race">Гонка за следующий срок</p>`
+      : html`<p class="race">Мэра выберут в понедельник: кто съест больше всех за неделю.</p>`;
+    rows = list.length ? list.map((row, i) => html`<li key=${row.id} class=${row.me ? 'me' : ''}>
+      <button type="button" class="row" onClick=${() => openPerson(row.id)}>
+        <span class="place">${i + 1}</span><${Avatar} name=${row.name} src=${row.avatar} crowned=${!!(m && m.id === row.id)} />
+        <span class="name">${nameOf(row.id, row.name)}<small>${row.photos} ${plural(row.photos, 'тарелка', 'тарелки', 'тарелок')}</small></span>
+        <span class="sum">${number(row.kcal)}</span>
+      </button></li>`)
+      : html`<li class="empty">${period === 'week' ? 'На этой неделе ещё никто ничего не съел.' : 'Пока никто ничего не съел.'}</li>`;
   }
-  function addMeal(chosen) {
-    finishToast();
-    shrink(chosen)
-      .then(function (dataUrl) {
-        pending = { preview: dataUrl };
-        closeMany(layers.length);
-        drawAll();
-        feedBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        return api('/estimate', { image: dataUrl });
-      })
-      .then(function (r) {
-        pending = null;
-        if (!r.post) {
-          drawAll();
-          return toast('Еды не нашёл. МВД Добрянки тоже ничего не нашло.');
-        }
-        var post = remember(r.post);
-        if (home) home.meals.unshift(post);
-        drawAll();
-        toast('Опубликовано: ' + kcalText(post), 'Отменить', UNDO_POST_MS, function () {
-          hidden[post.id] = true;
-          repaint(post.id);
-          api('/delete', { id: post.id }).then(function () { delete known[post.id]; afterChange(); }, function (err) {
-            delete hidden[post.id];
-            repaint(post.id);
-            toast(err.message);
-          });
-        });
-        afterChange();
-      })
-      .catch(function (err) {
-        pending = null;
-        drawAll();
-        toast(err.message || 'Что-то сломалось. Попробуй ещё раз.');
-        lostAccess(err);
-      });
-  }
+  return html`<section id="board">
+    <div id="mayor">${mayor}</div>
+    <div class="tabs" role="tablist" aria-label="Период">${[['week', 'Неделя'], ['all', 'Всё время']].map((t) => html`<button key=${t[0]} type="button" role="tab" aria-selected=${String(period === t[0])} onClick=${() => set({ period: t[0] })}>${t[1]}</button>`)}</div>
+    <ol id="top" class="top">${rows}</ol>
+  </section>`;
+}
 
-  function firstUnseen(p) {
-    var seen = seenMarks()[p.id] || 0;
-    for (var i = 0; i < p.meals.length; i++) if (p.meals[i].at > seen) return i;
-    return 0;
-  }
-  function drawSegments() {
-    if (!story) return;
-    [].forEach.call(segsBox.children, function (seg, i) {
-      seg.firstChild.style.transform = 'scaleX(' + (i < story.i ? 1 : i > story.i ? 0 : Math.min(1, story.elapsed / STORY_MS)) + ')';
-    });
-  }
-  function showStory(p, i) {
-    var people = story.people;
-    if (p >= people.length) return closeLayer('#story');
-    if (p < 0) { p = 0; i = 0; }
-    if (i < 0) {
-      if (p === 0) i = 0;
-      else { p -= 1; i = people[p].meals.length - 1; }
-    }
-    if (i >= people[p].meals.length) return showStory(p + 1, p + 1 < people.length ? firstUnseen(people[p + 1]) : 0);
-    var changed = story.p !== p || !segsBox.children.length;
-    story.p = p;
-    story.i = i;
-    story.elapsed = 0;
-    var eater = people[p], meal = known[eater.meals[i].id] || eater.meals[i];
-    markSeen(eater.id, meal.at);
-    if (changed) segsBox.replaceChildren.apply(segsBox, eater.meals.map(function () { var seg = node('span'); seg.append(node('i')); return seg; }));
-    var whoBtn = button([], 'who', function () { openPerson(eater.id); }), text = node('span');
-    text.append(node('b', null, firstName(eater.id, eater.name)), node('small', null, ago(meal.at)));
-    whoBtn.append(avatar(eater.name, eater.avatar, isMayor(eater.id)), text);
-    storyHead.replaceChildren(whoBtn, iconButton('x', 'Закрыть', 'close', function () { closeLayer('#story'); }));
-    storyStage.replaceChildren(photo(meal.photo, meal.items.join(', ')));
-    var caption = node('p');
-    caption.append(node('b', null, '~' + number(middle(meal)) + ' ккал'), meal.items.join(', '));
-    storyFoot.dataset.meal = meal.id;
-    storyFoot.replaceChildren(caption, likeButton(meal));
-    drawSegments();
-  }
-  function tick(now) {
-    if (!story || !storyBox.open) return;
-    if (story.last && !story.paused && !document.hidden) story.elapsed += now - story.last;
-    story.last = now;
-    if (story.elapsed >= STORY_MS) showStory(story.p, story.i + 1);
-    else drawSegments();
-    if (story && storyBox.open) story.frame = requestAnimationFrame(tick);
-  }
-  function openStory(index) {
-    var people = freshPeople();
-    if (!people[index] || !storyBox.showModal) return;
-    story = { people: people, p: -1, i: 0, elapsed: 0, paused: false, last: 0, frame: 0 };
-    segsBox.replaceChildren();
-    storyBox.showModal();
-    openLayer('#story', function () {
-      if (story) cancelAnimationFrame(story.frame);
-      story = null;
-      press = null;
-      storyBox.close();
-      drawStories();
-    });
-    showStory(index, firstUnseen(people[index]));
-    story.frame = requestAnimationFrame(tick);
-  }
-  function storyPress(e) {
-    if (!story || e.target.closest('button') || e.target === storyBox) return;
-    press = { x: e.clientX, y: e.clientY, at: Date.now() };
-    story.paused = true;
-  }
-  function storyRelease(e) {
-    var start = press;
-    press = null;
-    if (!story) return;
-    story.paused = false;
+function Toast() {
+  const t = state.toast;
+  if (!t) return null;
+  return html`<div id="toast" class="toast" role="status"><span>${t.text}</span>${t.press ? html`<button type="button" onClick=${t.press}>${t.action} (${t.left})</button>` : null}</div>`;
+}
+
+function Modal({ kind, cls, label, style, children }) {
+  const ref = useRef(null), down = useRef(false), open = isOpen(kind);
+  useLayoutEffect(() => {
+    const d = ref.current;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+  return html`<dialog ref=${ref} id=${kind} class=${cls} aria-label=${label} style=${style}
+    onCancel=${(e) => { e.preventDefault(); closeLayer(kind); }}
+    onPointerDown=${(e) => { down.current = e.target === ref.current; }}
+    onClick=${(e) => { if (down.current && e.target === ref.current) closeLayer(kind); down.current = false; }}>
+    ${open ? children : null}
+    ${open && topDialog() === kind ? html`<${Toast} />` : null}
+  </dialog>`;
+}
+
+function likersText(meal) {
+  const names = meal.likers || [], rest = meal.likes - names.length;
+  if (!meal.likes || !names.length) return '';
+  if (rest > 0) return 'Нравится: ' + names.join(', ') + ' и ещё ' + number(rest);
+  return 'Нравится: ' + names.join(' и ');
+}
+function LikeButton({ meal }) {
+  const label = (meal.mine ? 'Лайков' : meal.liked ? 'Убрать лайк, лайков' : 'Лайкнуть, лайков') + ': ' + meal.likes;
+  return html`<button type="button" class="like" aria-pressed=${String(!!meal.liked)} aria-label=${label} disabled=${meal.mine} title=${meal.mine ? 'Свою тарелку лайкать нельзя' : null}
+    onClick=${() => like(meal.id, !state.known[meal.id].liked)}><${Icon} name="heart" /><span>${number(meal.likes)}</span></button>`;
+}
+function PostCard() {
+  const v = state.viewing, id = v.ids[v.at], meal = state.known[id];
+  const swipe = useRef(null), lastTap = useRef(0);
+  if (!meal || state.hidden[id]) return null;
+  const mid = middle(meal), minutes = Math.round(mid / RUN_KCAL_PER_MIN);
+  let sub = 'От ' + number(meal.kcal_min) + ' до ' + number(meal.kcal_max) + ' ккал';
+  if (meal.detail) sub += '. Белки ' + meal.detail.protein + ' г, жиры ' + meal.detail.fat + ' г, углеводы ' + meal.detail.carbs + ' г';
+  const likers = likersText(meal);
+  const onTap = () => {
+    if (meal.mine) return;
+    const now = Date.now();
+    if (now - lastTap.current < DOUBLE_TAP_MS) { lastTap.current = 0; like(id, true); } else lastTap.current = now;
+  };
+  const onUp = (e) => {
+    const start = swipe.current;
+    swipe.current = null;
     if (!start) return;
-    var dx = e.clientX - start.x, dy = e.clientY - start.y;
-    if (dy > SWIPE_PX * 1.4 && Math.abs(dy) > Math.abs(dx)) return closeLayer('#story');
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) stepPost(dx < 0 ? 1 : -1);
+    else if (dy > SWIPE_PX * 1.4 && Math.abs(dy) > Math.abs(dx)) closeLayer('post');
+  };
+  return html`<article class="card" onKeyDown=${(e) => { if (e.key === 'ArrowLeft') stepPost(-1); if (e.key === 'ArrowRight') stepPost(1); }}>
+    <div class="photo" onPointerDown=${(e) => { swipe.current = { x: e.clientX, y: e.clientY }; }} onPointerUp=${onUp} onClick=${onTap}>
+      ${meal.preview ? html`<img class="preview" src=${meal.preview} alt="" />` : null}
+      <${Photo} key=${id} src=${ORIGIN + meal.photo} alt=${meal.items.join(', ')} />
+      ${(meal.wins || []).length ? html`<div class="ribbons">${meal.wins.map((w) => (rubric(w.kind) ? html`<span key=${w.kind + w.start} class="ribbon"><${Icon} name="pin" /><span>${rubric(w.kind).title}, ${periodLabel(w.kind, w.start)}</span></span>` : null))}</div>` : null}
+      ${v.ids.length > 1 ? html`<span class="counter">${v.at + 1} / ${v.ids.length}</span>` : null}
+    </div>
+    <div class="who-row">
+      <button type="button" class="who" onClick=${() => openPerson(meal.author)}><${Avatar} name=${meal.name} src=${meal.avatar} crowned=${isMayor(meal.author)} /><span><b>${nameOf(meal.author, meal.name)}</b><small>${when(meal.at)}</small></span></button>
+      <button type="button" class="close" aria-label="Закрыть" onClick=${() => closeLayer('post')}><${Icon} name="x" /></button>
+    </div>
+    <p class="kcal-big">~${number(mid)} ккал</p>
+    <p class="kcal-sub">${sub}</p>
+    <ul class="dishes">${meal.detail ? meal.detail.items.map((i) => html`<li key=${i.base}><span>${i.name}</span><span>${number(i.grams)} г, ${number(i.kcal)} ккал</span></li>`)
+      : meal.items.map((name, k) => html`<li key=${k}><span>${name}</span></li>`)}</ul>
+    <div class="like-row"><${LikeButton} meal=${meal} />${likers ? html`<p class="likers">${likers}</p>` : null}</div>
+    <p class="joke">Это ≈ ${decimal(mid / SHAWARMA_KCAL)} шаурмы. Или ${minutes} ${plural(minutes, 'минута', 'минуты', 'минут')} убегать от МВД Добрянки.</p>
+    ${meal.mine ? html`<div class="own">
+      ${meal.detail && Date.now() < meal.detail.until ? html`<button type="button" class="btn main" onClick=${() => openEdit(id)}><${Icon} name="pencil" />Изменить</button>` : null}
+      <button type="button" class="btn danger" onClick=${() => removePost(id)}><${Icon} name="trash-2" />Удалить</button>
+    </div>` : null}
+  </article>`;
+}
+
+function useViewport(active) {
+  const [box, setBox] = useState(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!active || !vv) return undefined;
+    const update = () => setBox({ h: Math.round(vv.height), t: Math.round(vv.offsetTop) });
+    update();
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    return () => { vv.removeEventListener('resize', update); vv.removeEventListener('scroll', update); };
+  }, [active]);
+  return active ? box : null;
+}
+function EditCard() {
+  const e = state.editing, meal = e && state.known[e.id], input = useRef(null);
+  if (!meal || !meal.detail) return null;
+  const base = meal.detail.base, saved = {}, current = portionOf(base, e.parts), counting = e.waiting || e.busy;
+  meal.detail.items.forEach((i) => { saved[i.base] = i; });
+  return html`<div class="card">
+    <div class="sheet-head"><h3>Твоя тарелка</h3><button type="button" class="btn main" onClick=${() => closeLayer('edit')}>Готово</button></div>
+    <div class="total"><span>${counting ? 'Считаю…' : 'Итого'}</span><b class=${counting ? 'stale' : ''}>${kcalText(meal)}</b></div>
+    <p class="label">Сколько съел</p>
+    <div class="chips">${PORTIONS.map((p) => html`<button key=${p[1]} type="button" aria-pressed=${String(current === p[0])} aria-label=${'Порция ' + p[1]} disabled=${e.busy}
+      onClick=${() => setParts(base.map((b, i) => ({ base: i, grams: Math.max(1, Math.round(b.grams * p[0])) })))}>${p[1]}</button>`)}</div>
+    <div class="dishes-edit">${base.map((b, i) => {
+      const part = e.parts.find((x) => x.base === i);
+      if (!part) return html`<div key=${i} class="dish off"><span class="dish-name">${b.name}</span><button type="button" class="link" onClick=${() => setParts(e.parts.concat({ base: i, grams: b.grams }))}>Вернуть</button></div>`;
+      const step = stepOf(b.grams), change = (delta) => setParts(e.parts.map((x) => (x.base === i ? { base: i, grams: Math.min(3000, Math.max(1, x.grams + delta)) } : x)));
+      const fresh = saved[i] && saved[i].grams === part.grams;
+      return html`<div key=${i} class="dish"><span class="dish-name">${b.name}</span>
+        <button type="button" class="step" aria-label=${'Меньше: ' + b.name} disabled=${e.busy} onClick=${() => change(-step)}><${Icon} name="minus" /></button>
+        <span class="dish-g">${number(part.grams)} г</span>
+        <button type="button" class="step" aria-label=${'Больше: ' + b.name} disabled=${e.busy} onClick=${() => change(step)}><${Icon} name="plus" /></button>
+        <span class=${'dish-k' + (fresh ? '' : ' stale')}>${saved[i] ? number(saved[i].kcal) + ' ккал' : BLANK}</span>
+        <button type="button" class="drop" aria-label=${'Убрать: ' + b.name} disabled=${e.busy || e.parts.length < 2} onClick=${() => { if (e.parts.length > 1) setParts(e.parts.filter((x) => x.base !== i)); }}><${Icon} name="x" /></button>
+      </div>`;
+    })}</div>
+    <form class="fix" onSubmit=${(ev) => { ev.preventDefault(); recount(input.current.value.trim()); }}>
+      <label for="fixNote">Нейросеть перепутала еду? Пересчёт стоит одну оценку из 10 на сегодня.</label>
+      <div class="fix-row"><input ref=${input} id="fixNote" type="text" maxlength="200" autocomplete="off" enterkeyhint="send" placeholder="это курица, а не свинина" disabled=${e.busy} />
+        <button type="submit" class="btn" disabled=${e.busy}><${Icon} name="refresh-cw" />Пересчитать</button></div>
+    </form>
+    <p class="sheet-note" role="status">${e.note}</p>
+    <button type="button" class="danger-link" onClick=${() => removePost(e.id)}><${Icon} name="trash-2" />Удалить пост</button>
+  </div>`;
+}
+function EditSheet() {
+  const box = useViewport(isOpen('edit'));
+  return html`<${Modal} kind="edit" cls="sheet" label="Твоя тарелка" style=${box ? { '--vvh': box.h + 'px', '--vvt': box.t + 'px' } : null}><${EditCard} /><//>`;
+}
+
+function StoryCard() {
+  const s = state.story, press = useRef(null);
+  const eater = s && s.people[s.p], id = eater && eater.meals[s.i], meal = id && state.known[id];
+  useEffect(() => {
+    const away = () => set((st) => (st.story ? { story: Object.assign({}, st.story, { away: document.hidden }) } : {}));
+    document.addEventListener('visibilitychange', away);
+    return () => document.removeEventListener('visibilitychange', away);
+  }, []);
+  useEffect(() => { if (eater && meal) markSeen(eater.id, meal.at); }, [eater && eater.id, id]);
+  if (!s || !meal) return null;
+  const paused = s.held || s.away;
+  const hold = (held) => set((st) => (st.story ? { story: Object.assign({}, st.story, { held }) } : {}));
+  const onDown = (e) => {
+    if (e.target.closest('button, .toast')) return;
+    press.current = { x: e.clientX, y: e.clientY, at: Date.now() };
+    hold(true);
+  };
+  const onUp = (e) => {
+    const start = press.current;
+    press.current = null;
+    if (!start || !state.story) return;
+    hold(false);
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    if (dy > SWIPE_PX * 1.4 && Math.abs(dy) > Math.abs(dx)) return closeLayer('story');
     if (Date.now() - start.at > TAP_MS || Math.abs(dx) > 16 || Math.abs(dy) > 16) return;
-    var box = storyBox.querySelector('.story-card').getBoundingClientRect();
-    showStory(story.p, e.clientX - box.left < box.width / 3 ? story.i - 1 : story.i + 1);
-  }
+    const box = e.currentTarget.getBoundingClientRect();
+    if (e.clientX - box.left < box.width / 3) showStory(s.p, s.i - 1, -1);
+    else showStory(s.p, s.i + 1, 1);
+  };
+  return html`<div class="story-card" onPointerDown=${onDown} onPointerUp=${onUp} onPointerCancel=${() => { press.current = null; hold(false); }}
+    onKeyDown=${(e) => { if (e.key === 'ArrowLeft') showStory(s.p, s.i - 1, -1); if (e.key === 'ArrowRight') showStory(s.p, s.i + 1, 1); }}>
+    <div class="story-top">
+      <div id="segs" class="segs">${eater.meals.map((mid, k) => html`<span key=${eater.id + ':' + k}>${k === s.i
+        ? html`<i key=${s.p + ':' + s.i} class=${'run' + (paused ? ' paused' : '')} onAnimationEnd=${() => showStory(s.p, s.i + 1, 1)}></i>`
+        : html`<i class=${k < s.i ? 'done' : ''}></i>`}</span>`)}</div>
+      <div id="storyHead" class="story-head">
+        <button type="button" class="who" onClick=${() => openPerson(eater.id)}><${Avatar} name=${eater.name} src=${eater.avatar} crowned=${isMayor(eater.id)} /><span><b>${nameOf(eater.id, eater.name)}</b><small>${ago(meal.at)}</small></span></button>
+        <button type="button" class="close" aria-label="Закрыть" onClick=${() => closeLayer('story')}><${Icon} name="x" /></button>
+      </div>
+    </div>
+    <div class="story-stage"><${Photo} key=${id} src=${ORIGIN + meal.photo} alt=${meal.items.join(', ')} /></div>
+    <div class="story-foot"><p><b>~${number(middle(meal))} ккал</b>${meal.items.join(', ')}</p><${LikeButton} meal=${meal} /></div>
+  </div>`;
+}
 
-  loginBtn.addEventListener('click', login);
-  recheck.addEventListener('click', check);
-  gateOut.addEventListener('click', signOut);
-  logo.addEventListener('click', function () { scrollTo({ top: 0, behavior: 'smooth' }); });
-  backBtn.addEventListener('click', function () { var sub = subScreen(); if (sub) closeLayer(sub.hash); });
-  meBtn.addEventListener('click', function () { if (me) openPerson(me.id); });
-  boardBtn.addEventListener('click', openBoard);
-  more.addEventListener('click', loadMore);
-  tabs.forEach(function (t) { t.addEventListener('click', function () {
-    if (period === t.dataset.period) return;
-    period = t.dataset.period;
-    drawBoard();
-  }); });
-  [postBox, editBox, storyBox].forEach(function (dialog) {
-    dialog.addEventListener('cancel', function (e) { e.preventDefault(); closeLayer('#' + dialog.id); });
-    closeOnBackdrop(dialog, '#' + dialog.id);
-  });
-  postBox.addEventListener('keydown', function (e) {
-    if (e.key === 'ArrowLeft') stepPost(-1);
-    if (e.key === 'ArrowRight') stepPost(1);
-  });
-  storyBox.addEventListener('keydown', function (e) {
-    if (!story) return;
-    if (e.key === 'ArrowLeft') showStory(story.p, story.i - 1);
-    if (e.key === 'ArrowRight') showStory(story.p, story.i + 1);
-  });
-  storyBox.addEventListener('pointerdown', storyPress);
-  storyBox.addEventListener('pointerup', storyRelease);
-  storyBox.addEventListener('pointercancel', function () { press = null; if (story) story.paused = false; });
-  addEventListener('popstate', function (e) {
-    leaving = false;
-    var depth = e.state && e.state.kal ? e.state.depth : 0, changed = false;
-    while (layers.length > depth) { layers.pop().close(); changed = true; }
-    if (changed) syncView();
-  });
-  addEventListener('pagehide', function () { flushEdit(true); finishToast(); });
-  function wake() {
-    if (document.hidden) return;
-    if (story) story.last = 0;
-    if (me && home && Date.now() - refreshedAt > STALE_MS) afterChange();
-  }
-  document.addEventListener('visibilitychange', wake);
-  addEventListener('pageshow', function (e) { if (e.persisted) wake(); });
-  file.addEventListener('change', function () {
-    var chosen = file.files && file.files[0];
-    file.value = '';
-    if (chosen) addMeal(chosen);
-  });
+function App() {
+  const [, force] = useState(0);
+  const fileRef = useRef(null), first = useRef(true);
+  rerender = () => force((n) => n + 1);
+  const sub = state.phase === 'app' ? subScreen() : null, subKey = sub ? sub.kind + ':' + (sub.id || '') : '';
+  useLayoutEffect(() => {
+    if (first.current) { first.current = false; return; }
+    scrollTo(0, subKey ? 0 : savedScroll);
+  }, [subKey]);
+  useLayoutEffect(() => { document.body.classList.toggle('gated', state.phase === 'gate'); });
+  if (state.phase === 'boot') return html`<${Bar} />`;
+  if (state.phase === 'gate') return html`<${Bar} /><main><${Gate} /></main>`;
+  const pick = () => { if (!state.pending && fileRef.current) fileRef.current.click(); };
+  return html`<${Bar} />
+    <main>
+      <${Home} hidden=${!!sub} pick=${pick} />
+      ${sub && sub.kind === 'person' ? html`<${Person} key=${sub.id} id=${sub.id} />` : null}
+      ${sub && sub.kind === 'board' ? html`<${Board} />` : null}
+    </main>
+    <input ref=${fileRef} id="file" type="file" accept="image/*" hidden onChange=${(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) addMeal(f); }} />
+    <${Modal} kind="post" cls="viewer" label="Тарелка"><${PostCard} /><//>
+    <${EditSheet} />
+    <${Modal} kind="story" cls="story" label="История"><${StoryCard} /><//>
+    ${topDialog() ? null : html`<${Toast} />`}`;
+}
 
-  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-  prepare();
-  if (session) {
-    gate.hidden = true;
-    homeBox.hidden = false;
-    drawAll();
-  }
-  check();
-})();
+addEventListener('popstate', (e) => {
+  leaving = false;
+  popTo(e.state && e.state.kal ? e.state.depth : 0);
+});
+addEventListener('pagehide', () => { flushEdit(true); finishToast(); });
+function wake() {
+  if (document.hidden) return;
+  if (state.me && state.home && Date.now() - refreshedAt > STALE_MS) afterChange();
+}
+document.addEventListener('visibilitychange', wake);
+addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
+
+if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+render(html`<${App} />`, document.getElementById('app'));
+prepare();
+check();
