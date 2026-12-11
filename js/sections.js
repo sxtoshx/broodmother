@@ -49,7 +49,7 @@
     var y = clamp(rect.top + rect.height * pos.y, 0, h);
     var radius = Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) * 1.24 + 20;
     var left = clamp(rect.left, 0, w), top = clamp(rect.top, 0, h);
-    return { x: x, y: y, radius: radius, w: w, h: h,
+    return { x: x, y: y, radius: radius, w: w, h: h, left:left, top:top, width:rect.width, height:rect.height,
       clip: 'inset(' + top + 'px ' + Math.max(0, w - rect.right) + 'px ' +
         Math.max(0, h - rect.bottom) + 'px ' + left + 'px round 14px)' };
   }
@@ -93,9 +93,9 @@
   }
   function startPortal(section, g, closing, done, from) {
     var panel = section.panel, fixed = web();
-    var refined = section.id !== 'gamesView';
+    var refined = !!window.SiteMotion;
     var gentle = refined && window.SiteMotion && window.SiteMotion.gentle.matches;
-    var duration = fixed ? (refined ? (closing ? 300 : 480) : (closing ? 260 : 420)) : (closing ? 165 : 235);
+    var duration = fixed ? (refined ? (closing ? 360 : 620) : (closing ? 260 : 420)) : (closing ? 165 : 235);
     var run = portal = {
       panel: panel, wasInert: panel.inert, inert: [], done: done,
       animations: [], svg: drawPortal(g, closing, duration, from && from.scale)
@@ -114,10 +114,21 @@
       var frames = gentle ? (closing ? [{opacity:1},{opacity:0}] : [{opacity:.7},{opacity:1}]) : closing
         ? [{ clipPath: from && from.clip !== 'none' ? from.clip : big }, { clipPath: small }]
         : [{ clipPath: small }, { clipPath: big }];
+      if (refined && !gentle) {
+        // Move the entire surface out of its node, then unfold it into the viewport.
+        // Children arrive after the initial flight so text is never stretched at button size.
+        var folded = {transform:'translate(' + g.left + 'px,' + g.top + 'px) scale(' + g.width/g.w + ',' + g.height/g.h + ')',borderRadius:'80px',opacity:.8,easing:'cubic-bezier(.22,.7,.25,1)'};
+        var spread = {transform:'translate(0px,0px) scale(1,1)',borderRadius:'0px',opacity:1};
+        frames = closing ? [from ? {transform:from.transform,opacity:from.opacity,borderRadius:'0px'} : spread, folded] : [
+          folded,
+          {transform:'translate(' + g.w*.06 + 'px,' + g.h*.07 + 'px) scale(.88,.86)',borderRadius:'24px',opacity:1,offset:.6,easing:'cubic-bezier(.16,1,.3,1)'},
+          spread
+        ];
+      }
       run.animations.push(panel.animate(frames, {
         duration: gentle ? 140 : closing && refined ? duration - 70 : duration,
         delay: closing && refined && !gentle ? 70 : 0,
-        easing: refined ? 'cubic-bezier(.32,.72,0,1)' : silk, fill: 'both'
+        easing: refined ? closing ? 'cubic-bezier(.32,.72,0,1)' : 'linear' : silk, fill: 'both'
       }));
     } else {
       var resting = { opacity: 1, transform: 'translateY(0)' };
@@ -144,13 +155,14 @@
         run.animations.push(node.animate([
           { opacity: gentle ? .7 : refined ? 0 : .3, transform: gentle ? 'none' : refined ? 'translateY(18px) scale(.99)' : 'translateY(12px)' },
           { opacity: 1, transform: 'translateY(0)' }
-        ], { duration: gentle ? 140 : refined ? 300 : 280, delay: gentle ? 0 : fixed ? refined ? 100 + Math.min(i * 22, 66) : 60 : 0, easing: silk, fill: 'both' }));
+        ], { duration: gentle ? 140 : refined ? 300 : 280, delay: gentle ? 0 : fixed ? refined ? 240 + Math.min(i * 28, 70) : 60 : 0, easing: silk, fill: 'both' }));
       });
     }
     run.animations.push(bar.animate(closing
       ? [{ opacity: from ? from.bar : 1 }, { opacity: refined ? 0 : .12 }]
       : [{ opacity: 0, transform: 'translateY(-5px)' }, { opacity: 1, transform: 'translateY(0)' }], {
-      duration: closing && refined ? 60 : duration, fill: 'both', easing: silk
+      duration: gentle ? 100 : closing && refined ? 60 : refined ? 240 : duration,
+      delay: !closing && refined && !gentle ? 300 : 0, fill: 'both', easing: silk
     }));
     if (closing) panel.inert = true;
     if (gentle) run.svg.style.display = 'none';
@@ -221,7 +233,7 @@
     var origin = next && openFromNode && effects() ? geometry(next) : null;
     applySection(next);
     if (origin) { next.origin = origin; startPortal(next, origin, false); }
-    else if (next && next.id !== 'gamesView' && window.SiteMotion) window.SiteMotion.enter(next.panel);
+    else if (next && window.SiteMotion) window.SiteMotion.enter(next.panel);
     return !!origin;
   }
   function sync() {

@@ -3,6 +3,23 @@
   'use strict';
   var root = document.documentElement, running = new Map();
   var gentle = matchMedia('(prefers-reduced-motion: reduce)');
+  // Give the separate image and label one shared centre of enlargement.
+  // The actual button stays fixed, so its hover boundary never jumps.
+  var menuButtons = [].slice.call(document.querySelectorAll('#menu .menu-btn'));
+  function alignMenuSurfaces() {
+    menuButtons.forEach(function (button) {
+      [].slice.call(button.children).forEach(function (child) {
+        child.style.transformOrigin = (button.clientWidth / 2 - child.offsetLeft) + 'px ' +
+          (button.clientHeight / 2 - child.offsetTop) + 'px';
+      });
+    });
+  }
+  if (window.ResizeObserver) {
+    var menuObserver = new ResizeObserver(alignMenuSurfaces);
+    menuButtons.forEach(function (button) { menuObserver.observe(button); });
+  }
+  addEventListener('bm:web', alignMenuSurfaces);
+  alignMenuSurfaces();
   function enabled() { return !root.matches('.fx-muted,.serious'); }
   function cancel(node) {
     var animation = running.get(node);
