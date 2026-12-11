@@ -285,12 +285,6 @@ html.bm-guess:not(.serious) .sitebar {
   border: 1px solid #294059;
   border-radius: var(--bm-control-radius);
 }
-html:not(.serious) .bm-game-nav {
-  display: flex; align-items: center; gap: 12px; inline-size: min(100% - 24px, 600px);
-  margin: max(8px, env(safe-area-inset-top,0px)) auto 7px;
-}
-.bm-game-nav span { font: 650 .8rem/1.25 var(--bm-ui); color: #b6cade; letter-spacing: .08em }
-html.serious .bm-game-nav a { color: #fff }
 html.bm-guess:not(.serious) .share-dialog[open] .share-inner { transform-origin: center }
 html.bm-guess:not(.serious):not(.fx-muted) .share-dialog[open] .share-inner {
   animation: bm-glass-in 210ms var(--bm-out) both;
