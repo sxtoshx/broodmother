@@ -877,7 +877,7 @@ function EditCard({ e }) {
 }
 function EditSheet() {
   const box = useViewport(isOpen('edit'));
-  return html`<${Modal} kind="edit" cls="sheet" label="Твоя тарелка" style=${box ? { '--vvh': box.h + 'px', '--vvt': box.t + 'px' } : null}><${EditCard} e=${state.editing} /><//>`;
+  return html`<${Modal} kind="edit" cls=${'sheet' + (box ? ' fitted' : '') + (box && box.h < innerHeight - 120 ? ' typing' : '')} label="Твоя тарелка" style=${box ? { '--vvh': box.h + 'px', '--vvt': box.t + 'px' } : null}><${EditCard} e=${state.editing} /><//>`;
 }
 
 function StoryCard({ s }) {
