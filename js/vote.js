@@ -22,7 +22,10 @@
   var CONFETTI = ['#ff4fb8', '#ffb15e', '#9b4dff', '#f1e3c8', '#fff200', '#39ff14'];
 
   var view = document.getElementById('voteView');
-  var reduce = { matches: false }; // эффекты работают и при выключенных анимациях в системе
+  var reduce = { get matches() {
+    return document.documentElement.matches('.fx-muted,.serious') ||
+      !!(window.SiteMotion && window.SiteMotion.gentle.matches);
+  } };
   var session = localStorage.getItem(SESSION_KEY) || '', loginReady = null;
   var snap = null, B = null, offset = 0, round = -1, fights = [], cur = 0;
   var seen = {}, pending = {}, inflight = 0, pollTimer = 0, advanceTimer = 0, clockTimer = 0;
@@ -201,16 +204,16 @@
       '<p class="vt-sub" id="vtSub">Загружаю бои…</p>' +
       '<p class="vt-gate" id="vtGate"></p>' +
       '<form id="vtProposal" hidden><label for="vtProposalName">Твоё название репа</label> <input id="vtProposalName" name="name" maxlength="64" required> <button class="vt-login" type="submit">Сохранить вариант</button><p id="vtMyProposal"></p></form>' +
-      '<div class="vt-arena" id="vtArena">' +
+      '<div class="vt-arena" id="vtArena" hidden>' +
         '<div class="vt-hud"><div class="vt-hp p1"><i class="lag"></i><i class="cur"></i></div><b class="vt-pos" id="vtPos"></b><div class="vt-hp p2"><i class="lag"></i><i class="cur"></i></div></div>' +
         '<div class="vt-ring">' + fighter(0) + '<div class="vt-vs" aria-hidden="true">VS</div>' + fighter(1) + '</div>' +
         '<div class="vt-champ"><small>Новое название репа по итогам перевыборов</small><strong id="vtChamp"></strong><p id="vtChampNote"></p></div>' +
         '<div class="vt-fx" aria-hidden="true"></div>' +
         '<div class="vt-ko" aria-hidden="true"><b></b></div>' +
       '</div>' +
-      '<nav class="vt-nav" aria-label="Бои круга"><button type="button" class="vt-step" data-step="-1" aria-label="Предыдущий бой">&#9664;</button><ol class="vt-strip" id="vtStrip"></ol><button type="button" class="vt-step" data-step="1" aria-label="Следующий бой">&#9654;</button></nav>' +
+      '<nav class="vt-nav" aria-label="Бои круга" hidden><button type="button" class="vt-step" data-step="-1" aria-label="Предыдущий бой">&#9664;</button><ol class="vt-strip" id="vtStrip"></ol><button type="button" class="vt-step" data-step="1" aria-label="Следующий бой">&#9654;</button></nav>' +
       '<p class="vt-status" id="vtStatus" role="status"></p>' +
-      '<details class="vt-grid" id="vtGrid"><summary>Вся сетка</summary><div class="vt-bracket" id="vtBracket"></div></details>' +
+      '<details class="vt-grid" id="vtGrid" hidden><summary>Вся сетка</summary><div class="vt-bracket" id="vtBracket"></div></details>' +
       '<p class="vt-rule">Подписчики канала, вошедшие через Telegram, могут предложить по одному названию и менять его до 18:00 (UTC+5). Затем сетка формируется жеребьёвкой. В каждой паре один голос на аккаунт, его можно поменять до конца 40-минутного раунда. Побеждает большинство, при ничьей решает порядок жеребьёвки. Если участников нечётное число, некоторые проходят первый раунд без боя.</p>';
     var $ = function (s) { return view.querySelector(s); };
     el = {
@@ -646,6 +649,7 @@
         if (el.status.dataset.offline) { status(''); delete el.status.dataset.offline; }
       })
       .catch(function () {
+        if (!snap) el.sub.textContent = 'Сетка пока недоступна.';
         el.status.dataset.offline = '1';
         status('Нет связи с сервером голосования, переподключаюсь…');
       })

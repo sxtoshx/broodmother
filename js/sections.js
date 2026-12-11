@@ -93,6 +93,8 @@
   }
   function startPortal(section, g, closing, done, from) {
     var panel = section.panel, fixed = web();
+    var refined = section.id !== 'gamesView';
+    var gentle = refined && window.SiteMotion && window.SiteMotion.gentle.matches;
     var duration = fixed ? (closing ? 260 : 420) : (closing ? 165 : 235);
     var run = portal = {
       panel: panel, wasInert: panel.inert, inert: [], done: done,
@@ -105,11 +107,11 @@
       if (backdrop) panel.style.setProperty('--bm-section-bg', getComputedStyle(backdrop).backgroundImage);
       panel.classList.add('bm-portal-panel');
       var small = g.clip, big = 'inset(0px 0px 0px 0px round 0px)';
-      var frames = closing
+      var frames = gentle ? (closing ? [{opacity:1},{opacity:0}] : [{opacity:.7},{opacity:1}]) : closing
         ? [{ clipPath: from && from.clip !== 'none' ? from.clip : big }, { clipPath: small }]
         : [{ clipPath: small }, { clipPath: big }];
       run.animations.push(panel.animate(frames, {
-        duration: duration, easing: silk, fill: 'both'
+        duration: gentle ? 140 : duration, easing: silk, fill: 'both'
       }));
     } else {
       var resting = { opacity: 1, transform: 'translateY(0)' };
@@ -119,14 +121,24 @@
       }));
     }
     // Контент появляется внутри раскрывающейся карточки одной группой.
+    // При закрытии текст исчезает до того, как оболочка сожмётся до кнопки.
+    if (closing && refined) {
+      [].slice.call(panel.children).filter(function (node) {
+        return !node.hidden && getComputedStyle(node).display !== 'none';
+      }).forEach(function (node) {
+        run.animations.push(node.animate([
+          {opacity:getComputedStyle(node).opacity},{opacity:0}
+        ], {duration:gentle ? 80 : 100,fill:'both',easing:'ease-out'}));
+      });
+    }
     if (!closing) {
       [].slice.call(panel.children).filter(function (node) {
         return !node.hidden && getComputedStyle(node).display !== 'none';
       }).forEach(function (node) {
         run.animations.push(node.animate([
-          { opacity: .3, transform: 'translateY(12px)' },
+          { opacity: gentle ? .7 : .3, transform: gentle ? 'none' : 'translateY(12px)' },
           { opacity: 1, transform: 'translateY(0)' }
-        ], { duration: 280, delay: fixed ? 60 : 0, easing: silk, fill: 'both' }));
+        ], { duration: gentle ? 140 : 280, delay: gentle ? 0 : fixed ? 60 : 0, easing: silk, fill: 'both' }));
       });
     }
     run.animations.push(bar.animate(closing
@@ -135,6 +147,7 @@
       duration: duration, fill: 'both', easing: silk
     }));
     if (closing) panel.inert = true;
+    if (gentle) run.svg.style.display = 'none';
     function finish() { if (portal === run) stopPortal(true); }
     run.animations[0].addEventListener('finish', finish, { once: true });
     run.timer = setTimeout(finish, duration + 80);
@@ -202,6 +215,7 @@
     var origin = next && openFromNode && effects() ? geometry(next) : null;
     applySection(next);
     if (origin) { next.origin = origin; startPortal(next, origin, false); }
+    else if (next && next.id !== 'gamesView' && window.SiteMotion) window.SiteMotion.enter(next.panel);
     return !!origin;
   }
   function sync() {

@@ -53,6 +53,7 @@
     });
     list.replaceChildren(rows);
     markTrack();
+    if (window.SiteMotion) window.SiteMotion.group(list, 'li');
   }
 
   function refresh(force) {

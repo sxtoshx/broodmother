@@ -139,6 +139,7 @@
       fig.appendChild(open); fig.appendChild(cap); frag.appendChild(fig);
     });
     gallery.appendChild(frag);
+    if (window.SiteMotion) window.SiteMotion.group(gallery, '.shot');
   }
   async function removePhoto(p, btn) {
     btn.disabled = true;
@@ -200,12 +201,22 @@
   drop.addEventListener('drop', function (e) { upload(e.dataTransfer.files); });
 
   /* ---------- вход ---------- */
+  var loginRun = 0, loginClosing = false;
   function openLogin() {
+    loginRun++; loginClosing = false;
     lastFocus = document.activeElement; errEl.textContent = ''; wrap.hidden = false; $('loginName').focus();
+    if (window.SiteMotion) window.SiteMotion.enter(form);
   }
   function closeLogin() {
-    wrap.hidden = true; form.reset();
-    if (lastFocus && lastFocus.focus) lastFocus.focus();
+    if (loginClosing || wrap.hidden) return;
+    loginClosing = true;
+    var run = ++loginRun;
+    var finish = function () {
+      if (run !== loginRun) return;
+      wrap.hidden = true; form.reset(); loginClosing = false;
+      if (lastFocus && lastFocus.isConnected) lastFocus.focus({preventScroll:true});
+    };
+    if (window.SiteMotion) window.SiteMotion.exit(form).then(finish); else finish();
   }
   loginBtn.addEventListener('click', openLogin);
   $('loginCancel').addEventListener('click', closeLogin);
@@ -227,15 +238,19 @@
   });
 
   /* ---------- просмотр ---------- */
-  var photoRun = 0;
+  var photoRun = 0, photoClosing = false, photoFocus = null;
   function openLightbox(url, source) {
     var from = source.getBoundingClientRect();
     var run = ++photoRun;
+    photoClosing = false; photoFocus = source.closest('button');
+    if (window.SiteMotion) window.SiteMotion.cancel(lbImg);
     lb.classList.remove('bm-photo-in');
     lbImg.onload = null;
     lbImg.src = url;
     lb.hidden = false;
+    lb.querySelector('button').focus({preventScroll:true});
     if (document.documentElement.matches('.fx-muted,.serious')) return;
+    if (window.SiteMotion && window.SiteMotion.gentle.matches) { window.SiteMotion.enter(lbImg); return; }
     function enter() {
       if (run !== photoRun || lb.hidden || !lbImg.naturalWidth) return;
       var to = lbImg.getBoundingClientRect();
@@ -249,14 +264,36 @@
     else lbImg.onload = enter;
   }
   function closeLightbox() {
-    photoRun++;
-    lb.hidden = true;
-    lb.classList.remove('bm-photo-in');
+    if (photoClosing || lb.hidden) return;
+    photoClosing = true;
+    var run = ++photoRun;
     lbImg.onload = null;
-    lbImg.removeAttribute('src');
+    var finish = function () {
+      if (run !== photoRun) return;
+      lb.hidden = true; photoClosing = false; lbImg.removeAttribute('src');
+      lb.classList.remove('bm-photo-in');
+      if (photoFocus && photoFocus.isConnected) photoFocus.focus({preventScroll:true});
+    };
+    var destination = null;
+    if (photoFocus && photoFocus.isConnected) {
+      var source = photoFocus.getBoundingClientRect(), target = lbImg.getBoundingClientRect();
+      if (source.width && target.width && source.bottom > 0 && source.top < innerHeight) {
+        destination = 'translate(' + (source.left + source.width/2 - target.left - target.width/2) +
+          'px,' + (source.top + source.height/2 - target.top - target.height/2) +
+          'px) scale(' + Math.min(source.width/target.width,source.height/target.height) + ')';
+      }
+    }
+    if (window.SiteMotion) window.SiteMotion.exit(lbImg,destination).then(finish); else finish();
   }
   lb.addEventListener('click', closeLightbox);
   document.addEventListener('keydown', function (e) {
+    if (e.key === 'Tab' && (!lb.hidden || !wrap.hidden)) {
+      var container = !lb.hidden ? lb : form;
+      var buttons = [].slice.call(container.querySelectorAll('button:not(:disabled),input:not(:disabled)'));
+      var first = buttons[0], last = buttons[buttons.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
     if (e.key !== 'Escape') return;
     if (!lb.hidden) closeLightbox();
     else if (!wrap.hidden) closeLogin();

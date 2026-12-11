@@ -1,0 +1,49 @@
+/* Не подключается в играх и Калориях. Все правила ограничены своими разделами. */
+@font-face{
+  font-family:"Site Display";src:url("../fonts/wix-madefor-display-cyrillic.woff2") format("woff2");
+  font-weight:400 800;font-style:normal;font-display:swap;unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+@font-face{
+  font-family:"Site Display";src:url("../fonts/wix-madefor-display-latin.woff2") format("woff2");
+  font-weight:400 800;font-style:normal;font-display:swap;unicode-range:U+0000-024F,U+2000-206F;
+}
+html.winter:not(.serious) .hero .winter-headline{font-family:"Site Display",var(--bm-ui);letter-spacing:-.035em;font-weight:800}
+html.winter.web:not(.serious) .hero .winter-headline{font-size:min(clamp(1.55rem,calc(var(--portrait) * .25),5.25rem),8.6vw)}
+html.winter:not(.serious) .winter-headline-name{background:none;color:#edfaff;filter:none}
+html.winter.web-in:not(.fx-muted):not(.serious) .hero h1{animation:site-title .52s .08s cubic-bezier(.16,1,.3,1) both}
+@keyframes site-title{from{clip-path:inset(0 0 75% 0);opacity:.3;transform:translateY(8px)}to{clip-path:inset(0);opacity:1;transform:none}}
+html:not(.serious) :is(#heroesView,#photosView,#musicView,#voteView) :is(h1,h2,.sec){
+  font-family:"Site Display",var(--bm-ui);font-weight:750;letter-spacing:-.025em;text-wrap:balance;
+}
+html:not(.serious).section-open:not(:has(#gamesView:not([hidden]))) #sheetTitle{
+  font-family:"Site Display",var(--bm-ui);letter-spacing:-.02em;
+}
+html:not(.serious) :is(#heroesView,#photosView,#musicView,#voteView) ::selection{background:#e5b769;color:#142536}
+html:not(.serious) :is(#heroesView,#photosView,#musicView,#voteView){scrollbar-color:#668da6 #102034;scrollbar-width:thin}
+html:not(.fx-muted):not(.serious) .hero-panel.hero-arriving.active .art{animation:site-hero .32s cubic-bezier(.16,1,.3,1) both}
+html:not(.fx-muted):not(.serious) .hero-panel.hero-arriving.active .intro>:not(.art){animation:site-copy .24s .045s cubic-bezier(.16,1,.3,1) both}
+@keyframes site-hero{from{opacity:.55;transform:translateX(var(--hero-enter,16px)) scale(.985);clip-path:inset(0 5% 0 0 round 14px)}to{opacity:1;transform:none;clip-path:inset(0 0 0 0 round 14px)}}
+@keyframes site-copy{from{opacity:.45;transform:translateX(calc(var(--hero-enter,16px) * .5))}}
+html:not(.serious) #trackList{counter-reset:track}
+html:not(.serious) #trackCatalogNote{min-block-size:1.5em}
+html:not(.serious) #trackList li{counter-increment:track;position:relative;gap:14px;padding:14px 12px;border-radius:10px;box-shadow:none}
+html:not(.serious) #trackList li::before{content:counter(track,decimal-leading-zero);font:500 .8rem var(--bm-ui);font-variant-numeric:tabular-nums;color:var(--muted);min-width:2ch}
+html:not(.serious) #trackList li[aria-current="true"]{background:#1b3d4c;color:#e3fbff;box-shadow:inset 0 0 0 1px #78c8cd55}
+html:not(.serious) #trackList li[aria-current="true"]::before{color:#ffd296}
+html:not(.fx-muted):not(.serious) #trackList li[aria-current="true"]{animation:site-track .38s ease-out}
+@keyframes site-track{from{background:#356779}}
+html:not(.serious) #lightbox img{border:1px solid #718a9f;border-radius:14px;box-shadow:0 24px 70px #0008}
+html:not(.serious) #lightbox .photo-close{position:absolute;right:max(16px,env(safe-area-inset-right));top:max(16px,env(safe-area-inset-top));z-index:1;min-width:44px;background:#102338;color:#ecf8ff}
+html:not(.serious) #loginWrap .login{width:min(420px,100%);background:#102236}
+html:not(.serious) #loginWrap:not([hidden]) .login{animation:none}
+html:has(#loginWrap:not([hidden]),#lightbox:not([hidden])) :is(#heroesView,#photosView,#musicView,#voteView){overflow-y:hidden}
+@media(hover:hover) and (pointer:fine){
+  html:not(.fx-muted):not(.serious) #gallery .shot img{transition:transform .28s cubic-bezier(.16,1,.3,1)}
+  html:not(.fx-muted):not(.serious) #gallery .shot:hover img{transform:scale(1.035)}
+}
+@media(prefers-reduced-motion:reduce){
+  html.winter.web-in:not(.fx-muted):not(.serious) .hero h1{animation:site-soft .14s ease-out}
+  html:not(.fx-muted):not(.serious) .hero-panel.hero-arriving.active :is(.art,.intro>:not(.art)){animation:site-soft .14s ease-out}
+  html:not(.fx-muted):not(.serious) #gallery .shot:hover img{transform:none}
+}
+@keyframes site-soft{from{opacity:.7}}
