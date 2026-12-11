@@ -12,6 +12,26 @@ const status = $('game-status');
 const rows = $('guess-rows');
 const board = $('board');
 const winner = $('winner');
+const boardNavigation=$('board-navigation'), boardPrev=$('board-prev'), boardNext=$('board-next');
+function updateBoardNavigation() {
+  const max=board.scrollWidth-board.clientWidth;
+  boardNavigation.hidden=!board.getClientRects().length || board.classList.contains('compact') || max<=2;
+  boardPrev.disabled=board.scrollLeft<=2;
+  boardNext.disabled=board.scrollLeft>=max-2;
+}
+function scrollHints(direction,event) {
+  const heroWidth=rows.firstElementChild?.firstElementChild?.getBoundingClientRect().width || 114;
+  board.scrollBy({left:direction*Math.max(80,board.clientWidth-heroWidth-24),
+    behavior:event.detail && window.BroodMotion?.enabled()?'smooth':'instant'});
+}
+boardPrev.addEventListener('click',event=>scrollHints(-1,event));
+boardNext.addEventListener('click',event=>scrollHints(1,event));
+board.addEventListener('scroll',updateBoardNavigation,{passive:true});
+window.addEventListener('resize',updateBoardNavigation);
+if(window.ResizeObserver) {
+  const observer=new ResizeObserver(updateBoardNavigation);
+  observer.observe(board); observer.observe(board.querySelector('table'));
+}
 const playView = $('play-view');
 const resultsView = $('daily-result');
 const resultsLink = $('results-link');
@@ -500,6 +520,7 @@ function render() {
     classicCompare(hero,answer).forEach((result,i)=>cell(row,values[i],result,i===6?hero.release:null));
   }
   board.hidden=!guesses.length;
+  requestAnimationFrame(updateBoardNavigation);
   winner.hidden=!solved; form.hidden=solved;
   renderStats(solved); renderDailyResult();
   if(solved) $('win-text').textContent='Угадал: '+answer.name+'! Попыток: '+guesses.length+'.'+(mode==='ability'&&inChallenge()?' Челлендж.':'');
@@ -578,6 +599,7 @@ function guess(hero) {
   if(won())finishedElapsed=modeClock.stop();
   save(); closeOptions(); input.value='';
   render();
+  board.scrollLeft=0;
   revealAnswer(won());
   if(!won()) input.focus();
 }

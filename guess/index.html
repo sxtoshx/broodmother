@@ -20,9 +20,9 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../avatar.webp">
   <script src="../js/motion-preferences.js?v=3"></script>
-  <link rel="stylesheet" href="./game.css?v=10">
+  <link rel="stylesheet" href="./game.css?v=11">
   <link rel="stylesheet" href="../css/motion.css?v=4">
-  <script type="module" src="./game.js?v=17"></script>
+  <script type="module" src="./game.js?v=18"></script>
 </head>
 <body>
   <main>
@@ -71,7 +71,12 @@
         <li><b class="miss">×</b> Мимо</li>
         <li><b>↑ ↓</b> Дебют героя позже / раньше</li>
       </ul>
-      <div id="board" class="board" role="region" aria-label="Таблица попыток, можно прокрутить вправо" tabindex="0" hidden>
+      <div id="board-navigation" class="board-navigation" aria-label="Прокрутка подсказок" hidden>
+        <span>Листай подсказки</span>
+        <button type="button" class="bm-back" id="board-prev" aria-label="Предыдущие подсказки" aria-controls="board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+        <button type="button" class="bm-back" id="board-next" aria-label="Следующие подсказки" aria-controls="board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+      </div>
+      <div id="board" class="board" role="region" aria-label="Таблица попыток, можно прокрутить по горизонтали" tabindex="0" hidden>
         <table>
           <caption class="sr">Последние догадки сверху</caption>
           <thead><tr id="guess-header"></tr></thead>

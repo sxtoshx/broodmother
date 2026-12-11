@@ -65,6 +65,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, .board:focus-visible
 .legend { display: flex; flex-wrap: wrap; list-style: none; gap: 6px 14px; padding: 0; margin: 12px 0; color: var(--muted); font-size: .86rem }
 .legend b { display: inline-block; min-width: 1.6em; text-align: center; border-radius: 4px; color: var(--bone); margin-right: 2px }
 .board { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px }
+.board-navigation{display:flex;align-items:center;gap:8px;margin:12px 0 8px;color:var(--muted);font-size:.86rem}
+.board-navigation>span{flex:1}
+.board-navigation button{min-width:44px}
+.board-navigation button:disabled{opacity:.35}
+.board{scrollbar-color:#6bacca var(--panel);scrollbar-width:thin}
 table { width: 100%; min-width: 645px; border-collapse: separate; border-spacing: 3px; font-size: .86rem }
 th { padding: 7px 8px; color: var(--muted); font-weight: 700 }
 th:first-child { position: sticky; left: 0; background: var(--panel); z-index: 1; text-align: left; min-width: 98px; max-width: 114px }
