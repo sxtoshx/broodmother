@@ -47,3 +47,45 @@ html:has(#loginWrap:not([hidden]),#lightbox:not([hidden])) :is(#heroesView,#phot
   html:not(.fx-muted):not(.serious) #gallery .shot:hover img{transform:none}
 }
 @keyframes site-soft{from{opacity:.7}}
+
+/* A stable hit target; only its surface and contents move towards the visitor. */
+html.bm-site:not(.serious):not(.fx-muted) body:not(.adhd) #menu .menu-btn[data-view]:not(.menu-games){
+  isolation:isolate;transform:none;--door-lift:0px;--door-scale:1;
+  background:transparent!important;border-color:transparent!important;box-shadow:none!important;
+}
+html.bm-site:not(.serious):not(.fx-muted) body:not(.adhd) #menu .menu-btn[data-view]:not(.menu-games)::before{
+  content:"";position:absolute;inset:-1px;z-index:-1;pointer-events:none;
+  border-radius:inherit;background:linear-gradient(155deg,color-mix(in srgb,var(--bg2) 77%,#081321),var(--bg));border:1px solid #7199af80;
+  transform:translateY(var(--door-lift)) scale(var(--door-scale));
+  box-shadow:0 6px 18px #02091655;
+  transition:transform .28s cubic-bezier(.16,1,.3,1),box-shadow .24s ease,border-color .2s ease;
+}
+html.bm-site:not(.serious):not(.fx-muted) body:not(.adhd) #menu .menu-btn[data-view]:not(.menu-games)>:is(img,span){
+  scale:1;transform:translateY(var(--door-lift)) scale(var(--door-scale));
+  transition:transform .28s cubic-bezier(.16,1,.3,1);
+}
+html.bm-site:not(.serious):not(.fx-muted) body:not(.adhd) #menu .menu-btn[data-view]:not(.menu-games):active{
+  --door-lift:1px;--door-scale:.98;transform:none;
+}
+html.bm-site:not(.serious):not(.fx-muted) body:not(.adhd) #menu .menu-btn[data-view]:not(.menu-games):focus-visible::before{
+  border-color:#ffd294;box-shadow:0 8px 26px #02091680,0 0 18px #f4ba6226;
+}
+@media(hover:hover) and (pointer:fine){
+  html.web:not(.serious):not(.fx-muted) :is(.hero,#bgBeast){transition:filter .25s ease}
+  html.web:not(.section-open):not(.serious):not(.fx-muted):has(#menu .menu-btn[data-view]:not(.menu-games):hover) :is(.hero,#bgBeast){filter:blur(2px) brightness(.88)}
+  html.bm-site:not(.serious):not(.fx-muted) body:not(.adhd) #menu .menu-btn[data-view]:not(.menu-games):hover{
+    --door-lift:-5px;--door-scale:1.045;z-index:4;
+  }
+  html.bm-site:not(.serious):not(.fx-muted) body:not(.adhd) #menu .menu-btn[data-view]:not(.menu-games):hover::before{
+    border-color:#d1edffbb;box-shadow:0 16px 30px #02091699,0 4px 24px #77c8ef30,inset 0 1px #e6f7ff55;
+  }
+  html.bm-site:not(.serious):not(.fx-muted) body:not(.adhd) #menu .menu-btn[data-view]:not(.menu-games):active{--door-lift:-1px;--door-scale:1.01}
+}
+html.web .bm-portal-panel.site-door-panel{box-shadow:inset 0 0 55px #8acdec12}
+.bm-portal-web.site-door-web{opacity:.22}
+.site-door-web .bm-silk-anchor,.site-door-web .bm-silk-halo{display:none}
+html.web:not(.serious).sheet-open:not(:has(#gamesView:not([hidden]))) .sheet-bar{padding-left:max(16px,env(safe-area-inset-left))}
+@media(prefers-reduced-motion:reduce){
+  html.bm-site:not(.serious):not(.fx-muted) body:not(.adhd) #menu .menu-btn[data-view]:not(.menu-games):is(:hover,:active){--door-lift:0px;--door-scale:1}
+  html.web:not(.section-open):not(.serious):not(.fx-muted):has(#menu .menu-btn[data-view]:not(.menu-games):hover) :is(.hero,#bgBeast){filter:brightness(.94)}
+}

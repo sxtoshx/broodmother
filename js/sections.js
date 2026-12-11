@@ -27,7 +27,7 @@
     clearTimeout(run.timer);
     run.animations.forEach(function (anim) { anim.cancel(); });
     run.svg.remove();
-    run.panel.classList.remove('bm-portal-panel');
+    run.panel.classList.remove('bm-portal-panel', 'site-door-panel');
     run.panel.style.removeProperty('--bm-section-bg');
     run.panel.inert = run.wasInert;
     root.classList.remove('bm-portal-stage');
@@ -95,11 +95,15 @@
     var panel = section.panel, fixed = web();
     var refined = section.id !== 'gamesView';
     var gentle = refined && window.SiteMotion && window.SiteMotion.gentle.matches;
-    var duration = fixed ? (closing ? 260 : 420) : (closing ? 165 : 235);
+    var duration = fixed ? (refined ? (closing ? 300 : 480) : (closing ? 260 : 420)) : (closing ? 165 : 235);
     var run = portal = {
       panel: panel, wasInert: panel.inert, inert: [], done: done,
       animations: [], svg: drawPortal(g, closing, duration, from && from.scale)
     };
+    if (refined) {
+      run.svg.classList.add('site-door-web');
+      panel.classList.add('site-door-panel');
+    }
     if (fixed) {
       // Главная видна сквозь паутину, но не должна принимать фокус.
       home.forEach(function (node) { run.inert.push([node, node.inert]); node.inert = true; });
@@ -111,7 +115,9 @@
         ? [{ clipPath: from && from.clip !== 'none' ? from.clip : big }, { clipPath: small }]
         : [{ clipPath: small }, { clipPath: big }];
       run.animations.push(panel.animate(frames, {
-        duration: gentle ? 140 : duration, easing: silk, fill: 'both'
+        duration: gentle ? 140 : closing && refined ? duration - 70 : duration,
+        delay: closing && refined && !gentle ? 70 : 0,
+        easing: refined ? 'cubic-bezier(.32,.72,0,1)' : silk, fill: 'both'
       }));
     } else {
       var resting = { opacity: 1, transform: 'translateY(0)' };
@@ -128,23 +134,23 @@
       }).forEach(function (node) {
         run.animations.push(node.animate([
           {opacity:getComputedStyle(node).opacity},{opacity:0}
-        ], {duration:gentle ? 80 : 100,fill:'both',easing:'ease-out'}));
+        ], {duration:gentle ? 80 : 60,fill:'both',easing:'ease-out'}));
       });
     }
     if (!closing) {
       [].slice.call(panel.children).filter(function (node) {
         return !node.hidden && getComputedStyle(node).display !== 'none';
-      }).forEach(function (node) {
+      }).forEach(function (node, i) {
         run.animations.push(node.animate([
-          { opacity: gentle ? .7 : .3, transform: gentle ? 'none' : 'translateY(12px)' },
+          { opacity: gentle ? .7 : refined ? 0 : .3, transform: gentle ? 'none' : refined ? 'translateY(18px) scale(.99)' : 'translateY(12px)' },
           { opacity: 1, transform: 'translateY(0)' }
-        ], { duration: gentle ? 140 : 280, delay: gentle ? 0 : fixed ? 60 : 0, easing: silk, fill: 'both' }));
+        ], { duration: gentle ? 140 : refined ? 300 : 280, delay: gentle ? 0 : fixed ? refined ? 100 + Math.min(i * 22, 66) : 60 : 0, easing: silk, fill: 'both' }));
       });
     }
     run.animations.push(bar.animate(closing
-      ? [{ opacity: from ? from.bar : 1 }, { opacity: .12 }]
+      ? [{ opacity: from ? from.bar : 1 }, { opacity: refined ? 0 : .12 }]
       : [{ opacity: 0, transform: 'translateY(-5px)' }, { opacity: 1, transform: 'translateY(0)' }], {
-      duration: duration, fill: 'both', easing: silk
+      duration: closing && refined ? 60 : duration, fill: 'both', easing: silk
     }));
     if (closing) panel.inert = true;
     if (gentle) run.svg.style.display = 'none';

@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="ru" class="winter bm-site">
+<html lang="ru" class="winter bm-site" data-fx-control="adhd">
 <head>
 <meta charset="utf-8">
-<script>try{if(localStorage.getItem('bmSerious')==='1')document.documentElement.classList.add('serious');if(localStorage.getItem('bmFxMuted')==='1')document.documentElement.classList.add('fx-muted')}catch(e){}if(!document.documentElement.classList.contains('serious'))document.documentElement.classList.add('web-pending');if(/^#food/.test(location.hash))location.replace('kal/')</script>
+<script>try{if(localStorage.getItem('bmSerious')==='1')document.documentElement.classList.add('serious')}catch(e){}if(!document.documentElement.classList.contains('serious'))document.documentElement.classList.add('web-pending');if(/^#food/.test(location.hash))location.replace('kal/')</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>broodmother</title>
 <meta property="og:title" content="broodmother">
@@ -248,11 +248,6 @@ a.menu-btn{text-decoration:none}
 .odin-title,.order-head,.order-sign,.odin-print{display:none}
 .odin-btn{padding:6px 9px;border:1px solid #b38f00;border-radius:3px;background:#ffd84a;color:#c4001a;font:700 14px/1 Arial,sans-serif;cursor:pointer}
 .odin-btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
-#fxToggle{position:fixed;top:var(--ticker-controls-top);left:calc(12px + env(safe-area-inset-left,0px));z-index:62;min-width:42px;min-height:36px;padding:5px 8px;border:1px solid #d5abfc;border-radius:6px;background:#1a1025;color:#f6e8ff;font:800 13px/1 Arial,sans-serif;letter-spacing:.08em;cursor:pointer;transform:translate(var(--fx-x,0px),var(--fx-y,0px)) scale(var(--fx-scale,1));transform-origin:top left;transition:transform .19s cubic-bezier(.16,1,.3,1)}
-#fxToggle[aria-pressed=false]{border-color:#9b899f;color:#d4c6d9;text-decoration:line-through}
-#fxToggle:focus-visible{outline:3px solid #fff;outline-offset:3px;transition:none}
-html.serious #fxToggle{display:none}
-@media print{#fxToggle{display:none}}
 html.serious{background:#d5d5d0}
 html.serious .odin{left:0;right:0;top:0;justify-content:space-between;padding:calc(7px + env(safe-area-inset-top,0px)) 12px 7px;background:#fbe28b;border-bottom:1px solid #d6b445;color:#333;font:14px/1.2 Arial,sans-serif}
 html.serious .odin-title{display:block;margin-right:auto}
@@ -483,7 +478,7 @@ html.web:not(.serious) #gamesView:not([hidden]),html.web:not(.serious) #musicVie
 html.web:not(.serious) .hero-panel{padding-top:16px}
 html.web:not(.serious) #heroesView [id]{scroll-margin-top:calc(76px + env(safe-area-inset-top,0px))}
 html.web:not(.serious).sheet-open .sheet-bar{position:fixed;left:0;right:0;top:0;z-index:41;display:flex;align-items:center;gap:12px;padding:calc(6px + env(safe-area-inset-top,0px)) 76px 6px 66px;background:color-mix(in srgb,var(--bg) 84%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid rgba(241,227,200,.1)}
-html.web:not(.serious).sheet-open #fxToggle,html.web:not(.serious).sheet-open .odin{top:calc(10px + env(safe-area-inset-top,0px))}
+html.web:not(.serious).sheet-open .odin{top:calc(10px + env(safe-area-inset-top,0px))}
 html:not(.web).section-open .sheet-bar{display:flex;align-items:center;gap:12px;width:min(940px,calc(100% - 32px));margin:12px auto 0;scroll-margin-top:calc(52px + env(safe-area-inset-top,0px))}
 html.serious .sheet-bar b,html.serious .sheet-back{color:#111}
 html.serious .sheet-back{border-color:#777}
@@ -518,11 +513,10 @@ html.serious .sheet-back{border-color:#777}
 }
 </style>
 <link rel="stylesheet" href="css/motion.css?v=5">
-<link rel="stylesheet" href="css/site-motion.css?v=2">
+<link rel="stylesheet" href="css/site-motion.css?v=3">
 </head>
 <body>
 <div class="odin"><span class="odin-title"><b>1С</b>:Добрянка, редакция 8.3</span><button type="button" class="odin-btn odin-print" id="odinPrint">Печать</button><button type="button" class="odin-btn" id="odinBtn" aria-pressed="false">1С</button></div>
-<button type="button" id="fxToggle" aria-label="Эффекты: молнии, гром, пауки и надписи" aria-pressed="true" title="Отключить эффекты">FX</button>
 <div class="sheet-bar"><button type="button" class="sheet-back bm-back" id="sheetBack"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>Назад</span></button><b id="sheetTitle"></b></div>
 <header class="order-head">
   <p class="order-org">Администрация сайта broodmother.ru<br>Триада Добрянка МВД</p>
@@ -2376,47 +2370,7 @@ html.serious .sheet-back{border-color:#777}
 
 <footer><p class="valve">Dota 2 и Beastmaster и Visage принадлежат Valve. Это пиздёж. Они принадлежат нам. Триада Добрянка МВД.</p><p class="counter">Вы посетитель № <b id="visitorNo"></b><br>Онлайн: <span id="online"></span></p><p class="order-sign"><span>Участковый уполномоченный полиции г. Добрянки</span><span>______________ /подпись/</span><i>М.П.</i></p></footer>
 
-<script>
-(function(){
-  var root=document.documentElement,btn=document.getElementById('fxToggle'),dodges=0;
-  var jumps=[[104,52],[28,132],[140,92]],proximity=28;
-  var left,top,width,height,dx=0,dy=0,scale=1,readyAt=0;
-  var muted=function(){return root.classList.contains('fx-muted')};
-  function sync(){
-    btn.setAttribute('aria-pressed',String(!muted()));
-    btn.title=(muted()?'Включить':'Отключить')+' эффекты';
-  }
-  function reset(){
-    dodges=0;dx=0;dy=0;scale=1;readyAt=0;
-    ['--fx-x','--fx-y','--fx-scale'].forEach(function(prop){btn.style.removeProperty(prop)});
-    left=btn.offsetLeft;top=btn.offsetTop;width=btn.offsetWidth;height=btn.offsetHeight;
-  }
-  addEventListener('pointermove',function(e){
-    if(e.pointerType!=='mouse'||e.buttons||!width||dodges>=jumps.length)return;
-    var x=left+dx,y=top+dy;
-    if(e.clientX<x-proximity||e.clientX>x+width*scale+proximity||
-       e.clientY<y-proximity||e.clientY>y+height*scale+proximity)return;
-    var now=performance.now();
-    if(now<readyAt||btn.matches(':focus-visible'))return;
-    var jump=jumps[dodges++];
-    scale=1-dodges*.08;readyAt=now+200;
-    dx=Math.max(0,Math.min(jump[0],innerWidth-left-width-12));
-    dy=Math.max(0,Math.min(jump[1],innerHeight-top-height-12));
-    btn.style.setProperty('--fx-x',dx+'px');
-    btn.style.setProperty('--fx-y',dy+'px');
-    btn.style.setProperty('--fx-scale',scale);
-  },{passive:true});
-  btn.addEventListener('focus',function(){if(btn.matches(':focus-visible'))reset()});
-  addEventListener('resize',reset);
-  btn.addEventListener('click',function(){
-    root.classList.toggle('fx-muted');
-    try{if(muted())localStorage.setItem('bmFxMuted','1');else localStorage.removeItem('bmFxMuted')}catch(e){}
-    reset();sync();
-    dispatchEvent(new Event('bm:fx-change'));
-  });
-  reset();sync();
-})();
-</script>
+
 <script src="js/loud.js?v=2"></script>
 <script>
 (function(){
@@ -2548,7 +2502,7 @@ html.serious .sheet-back{border-color:#777}
 
   // Молнии по всему экрану при каждом клике
   function clickLightning(e){
-    if(!stormOn()||e.bmSectionMotion||e.target.closest?.('#fxToggle,#adhdBtn,.odin'))return;
+    if(!stormOn()||e.bmSectionMotion||e.target.closest?.('#adhdBtn,.odin'))return;
     playThunder(e&&e.clientX!=null?e.clientX/W*2-1:0,.15+Math.random()*.45);
     if(performance.now()-lastFlash>330){clickFlash=1;lastFlash=performance.now()}
     for(var q=0;q<4;q++){
@@ -2698,7 +2652,7 @@ html.serious .sheet-back{border-color:#777}
 
   var serious=document.documentElement.classList.contains('serious');
   var fxMuted=function(){return document.documentElement.classList.contains('fx-muted')};
-  var fxToggle=document.getElementById('fxToggle'),invasionTimers=new Set();
+  var invasionTimers=new Set();
   function away(){return document.hidden||document.body.classList.contains('gta')}
   var squashed=stored('squashed');
   function spiderPath(){
@@ -2750,7 +2704,7 @@ html.serious .sheet-back{border-color:#777}
   function gg(){announce('GG WP')}
   var streak=0,lastKill=0,firstBlood=true,streakNames={2:'DOUBLE KILL',3:'TRIPLE KILL',4:'ULTRA KILL',5:'RAMPAGE!',7:'WICKED SICK',9:'GODLIKE',12:'BEYOND GODLIKE'};
   addEventListener('click',function(e){
-    if(!chaos()||e.bmSectionMotion||e.target.closest&&e.target.closest('#roshan,#adhdBtn,#gtaBtn,#fxToggle'))return;
+    if(!chaos()||e.bmSectionMotion||e.target.closest&&e.target.closest('#roshan,#adhdBtn,#gtaBtn'))return;
     var now=Date.now();streak=now-lastKill<1300?streak+1:1;lastKill=now;
     if(firstBlood){firstBlood=false;announce('FIRST BLOOD')}
     else if(streakNames[streak]){announce(streakNames[streak]);if(streak===3)showTripleKill()}
@@ -2862,7 +2816,7 @@ html.serious .sheet-back{border-color:#777}
     labels.push(label);runVfx();
   }
   if(!serious)addEventListener('click',function(e){
-    if(!chaos()||e.bmSectionMotion||e.target.closest?.('#fxToggle,#adhdBtn,.odin'))return;
+    if(!chaos()||e.bmSectionMotion||e.target.closest?.('#adhdBtn,.odin'))return;
     burst(e.clientX,e.clientY,26);damage(e.clientX,e.clientY);
   });
 
@@ -3031,7 +2985,7 @@ html.serious .sheet-back{border-color:#777}
 <script src="js/music-library.js?v=5" defer></script>
 <script src="js/web.js?v=3" defer></script>
 <script src="js/warp.js?v=2" defer></script>
-<script src="js/motion-preferences.js?v=3" defer></script>
-<script src="js/sections.js?v=10" defer></script>
+<script src="js/motion-preferences.js?v=4" defer></script>
+<script src="js/sections.js?v=11" defer></script>
 </body>
 </html>

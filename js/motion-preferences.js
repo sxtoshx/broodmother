@@ -32,7 +32,8 @@
   }
   function sync() {
     try {
-      root.classList.toggle('fx-muted', localStorage.getItem('bmFxMuted') === '1');
+      // The main page now owns its effects through СДВГ; other pages keep FX preferences.
+      root.classList.toggle('fx-muted', root.dataset.fxControl !== 'adhd' && localStorage.getItem('bmFxMuted') === '1');
       root.classList.toggle('serious', localStorage.getItem('bmSerious') === '1');
     } catch (e) {}
     clearMuted();
