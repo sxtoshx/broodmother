@@ -15,7 +15,7 @@ const RUBRICS = [
   { kind: 'week', title: 'Блюдо недели' },
   { kind: 'month', title: 'Блюдо месяца' },
 ];
-const DIALOGS = ['post', 'edit', 'story'];
+const DIALOGS = ['post', 'edit', 'ask', 'story'];
 const SCREENS = ['person', 'board'];
 const NOTE = 'Тарелка попадает в ленту сразу после оценки. Отменить можно 10 секунд, удалить — когда угодно. Порцию и граммы правь бесплатно в течение суток, но не позже конца недели. «Пересчитать» спрашивает нейросеть ещё раз и стоит одну оценку, а оценок 10 в день. Лайкать можно только чужие тарелки. Блюдо дня, недели и месяца — пост с самым большим числом лайков за прошлый день, неделю и месяц. Мэр Добрянки — тот, кто съел больше всех за прошлую неделю. Фото удаляются через 30 дней, калории остаются, фото победителей остаются навсегда. Всё это видят только подписчики канала.';
 
@@ -372,20 +372,28 @@ function flushEdit(keepalive) {
   editTimer = 0;
   sendEdit(keepalive);
 }
+function openAsk() {
+  const e = state.editing;
+  if (!e || e.busy) return;
+  set({ editing: Object.assign({}, e, { askNote: '' }) });
+  openLayer('ask');
+}
 function recount(text) {
   const e = state.editing;
-  if (!e) return;
-  if (!text) return set({ editing: Object.assign({}, e, { note: 'Напиши, что нейросеть перепутала.' }) });
+  if (!e || e.busy) return;
+  if (!text) return set({ editing: Object.assign({}, e, { askNote: 'Напиши, что на фото на самом деле.' }) });
   flushEdit();
-  set({ editing: Object.assign({}, e, { busy: true, note: 'Нейросеть пересчитывает…' }) });
+  set({ editing: Object.assign({}, e, { busy: true, askNote: '' }) });
   api('/fix', { id: e.id, note: text }).then((r) => {
     remember(r.post);
     const cur = state.editing;
-    if (cur && cur.id === e.id) set({ editing: Object.assign({}, cur, { busy: false, waiting: false, parts: partsOf(state.known[e.id]), note: 'Пересчитано. Осталось оценок на сегодня: ' + r.left }) });
+    if (!cur || cur.id !== e.id) return;
+    set({ editing: Object.assign({}, cur, { busy: false, waiting: false, parts: partsOf(state.known[e.id]), note: 'Пересчитано. Осталось оценок на сегодня: ' + r.left }) });
+    closeLayer('ask');
   }, (err) => {
     const cur = state.editing;
     if (!cur || cur.id !== e.id) return toast(err.message);
-    set({ editing: Object.assign({}, cur, { busy: false, note: err.message }) });
+    set({ editing: Object.assign({}, cur, { busy: false, askNote: err.message }) });
     lostAccess(err);
   });
 }
@@ -829,21 +837,8 @@ function PostCard() {
   </article>`;
 }
 
-function useViewport(active) {
-  const [box, setBox] = useState(null);
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!active || !vv) return undefined;
-    const update = () => setBox({ h: Math.round(vv.height), t: Math.round(vv.offsetTop) });
-    update();
-    vv.addEventListener('resize', update);
-    vv.addEventListener('scroll', update);
-    return () => { vv.removeEventListener('resize', update); vv.removeEventListener('scroll', update); };
-  }, [active]);
-  return active ? box : null;
-}
 function EditCard({ e }) {
-  const meal = e && state.known[e.id], input = useRef(null);
+  const meal = e && state.known[e.id];
   if (!meal || !meal.detail) return null;
   const base = meal.detail.base, saved = {}, current = portionOf(base, e.parts), counting = e.waiting || e.busy;
   meal.detail.items.forEach((i) => { saved[i.base] = i; });
@@ -866,18 +861,24 @@ function EditCard({ e }) {
         <button type="button" class="drop" aria-label=${'Убрать: ' + b.name} disabled=${e.busy || e.parts.length < 2} onClick=${() => { if (e.parts.length > 1) setParts(e.parts.filter((x) => x.base !== i)); }}><${Icon} name="x" /></button>
       </div>`;
     })}</div>
-    <form class="fix" onSubmit=${(ev) => { ev.preventDefault(); recount(input.current.value.trim()); }}>
-      <label for="fixNote">Нейросеть перепутала еду? Пересчёт стоит одну оценку из 10 на сегодня.</label>
-      <div class="fix-row"><input ref=${input} id="fixNote" type="text" maxlength="200" autocomplete="off" enterkeyhint="send" placeholder="это курица, а не свинина" disabled=${e.busy} />
-        <button type="submit" class="btn" disabled=${e.busy}><${Icon} name="refresh-cw" />Пересчитать</button></div>
-    </form>
+    <div class="fix-ask"><span>Нейросеть перепутала еду?</span><button type="button" class="btn" disabled=${e.busy} onClick=${openAsk}><${Icon} name="refresh-cw" />Пересчитать</button></div>
     <p class="sheet-note" role="status">${e.note}</p>
     <button type="button" class="danger-link" onClick=${() => removePost(e.id)}><${Icon} name="trash-2" />Удалить пост</button>
   </div>`;
 }
-function EditSheet() {
-  const box = useViewport(isOpen('edit'));
-  return html`<${Modal} kind="edit" cls=${'sheet' + (box ? ' fitted' : '') + (box && box.h < innerHeight - 120 ? ' typing' : '')} label="Твоя тарелка" style=${box ? { '--vvh': box.h + 'px', '--vvt': box.t + 'px' } : null}><${EditCard} e=${state.editing} /><//>`;
+function AskCard({ e }) {
+  const input = useRef(null);
+  if (!e) return null;
+  return html`<form class="card" tabindex="-1" autofocus onSubmit=${(ev) => { ev.preventDefault(); recount(input.current.value.trim()); }}>
+    <h3>Что на фото на самом деле?</h3>
+    <p class="ask-hint">Нейросеть посмотрит ещё раз с твоей подсказкой. Это одна оценка из 10 на сегодня.</p>
+    <input ref=${input} type="text" maxlength="200" autocomplete="off" enterkeyhint="send" placeholder="это курица, а не свинина" aria-label="Подсказка нейросети" disabled=${e.busy} />
+    <p class="sheet-note" role="status">${e.busy ? 'Нейросеть пересчитывает…' : e.askNote}</p>
+    <div class="ask-actions">
+      <button type="button" class="btn" onClick=${() => closeLayer('ask')}>Отмена</button>
+      <button type="submit" class="btn main" disabled=${e.busy}><${Icon} name="refresh-cw" />Пересчитать</button>
+    </div>
+  </form>`;
 }
 
 function StoryCard({ s }) {
@@ -947,7 +948,8 @@ function App() {
     </main>
     <input ref=${fileRef} id="file" type="file" accept="image/*" hidden onChange=${(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) addMeal(f); }} />
     <${Modal} kind="post" cls="viewer" label="Тарелка"><${PostCard} /><//>
-    <${EditSheet} />
+    <${Modal} kind="edit" cls="sheet" label="Твоя тарелка"><${EditCard} e=${state.editing} /><//>
+    <${Modal} kind="ask" cls="ask" label="Пересчитать"><${AskCard} e=${state.editing} /><//>
     <${Modal} kind="story" cls="story" label="История"><${StoryCard} s=${state.story} /><//>
     ${topDialog() ? null : html`<${Toast} />`}`;
 }

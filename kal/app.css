@@ -186,12 +186,8 @@ dialog::backdrop{background:rgba(8,5,4,.78);-webkit-backdrop-filter:blur(6px);ba
 .viewer .card>:last-child{margin-bottom:18px}
 .viewer .own:last-child{margin-bottom:0}
 
-.sheet[open]{position:fixed;inset:0;display:flex;align-items:flex-end;justify-content:center;width:100%;height:100%;margin:0;padding:calc(10px + var(--safe-t)) 0 0;background:rgba(8,5,4,.78);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-.sheet::backdrop{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
-.sheet .card{width:min(100%,560px);max-height:calc(var(--vvh,100%) - 10px - var(--safe-t));border-radius:22px 22px 0 0;padding:16px var(--pad) calc(18px + var(--safe-b))}
-.sheet.fitted[open]{inset:-100vh 0;height:auto;padding:0}
-.sheet.fitted .card{position:absolute;left:50%;top:calc(100vh + var(--vvt) + var(--vvh));translate:-50% -100%}
-.sheet.typing .card{padding-bottom:14px}
+.sheet[open]{display:flex;align-items:flex-end;justify-content:center;width:100%;height:100%;margin:0;padding:calc(10px + var(--safe-t)) 0 0}
+.sheet .card{width:min(100%,560px);border-radius:22px 22px 0 0;padding:16px var(--pad) calc(18px + var(--safe-b))}
 .sheet-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .sheet-head h3{margin:0;font:750 19px/1.2 var(--display)}
 .total{display:flex;align-items:baseline;justify-content:space-between;margin:14px 0 6px;padding:12px 14px;border-radius:14px;background:var(--card)}
@@ -219,10 +215,17 @@ dialog::backdrop{background:rgba(8,5,4,.78);-webkit-backdrop-filter:blur(6px);ba
 .dish.off .dish-name{grid-area:auto}
 .dish.off .dish-name{color:var(--muted);text-decoration:line-through}
 .dish.off .link{min-height:44px;font-size:14px}
-.fix{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:16px}
-.fix label{color:var(--muted);font-size:13px}
-.fix-row{display:flex;gap:8px}
-.fix input{flex:1;min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);font:inherit;font-size:16px}
+.fix-ask{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;color:var(--muted);font-size:14px}
+.fix-ask .btn{flex:none}
+.ask[open]{display:flex;align-items:flex-start;justify-content:center;width:100%;height:100%;margin:0;padding:calc(12px + var(--safe-t)) 8px 0}
+.ask .card{display:grid;gap:10px;width:min(100%,480px);padding:18px var(--pad)}
+.ask h3{margin:0;font:750 19px/1.2 var(--display)}
+.ask-hint{margin:0;color:var(--muted);font-size:13px;line-height:1.4}
+.ask input{width:100%;min-height:48px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);font:inherit;font-size:16px}
+.ask input:focus{border-color:var(--cheese);outline:none}
+.ask .sheet-note{margin:0}
+.ask-actions{display:flex;gap:10px}
+.ask-actions .btn{flex:1}
 .sheet-note{min-height:1.3em;margin:8px 0 0;color:var(--cheese);font-size:13px}
 .sheet .danger-link{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-top:4px;padding:0;border:0;background:none;color:var(--ketchup);font-weight:650}
 .sheet .danger-link .ic{width:17px;height:17px}
@@ -261,12 +264,13 @@ dialog::backdrop{background:rgba(8,5,4,.78);-webkit-backdrop-filter:blur(6px);ba
 @media (prefers-reduced-motion:no-preference){
   :is(.tile,.btn,.like,.chips button,.step,.story-btn,.icon-btn,.close,.me-btn,.more,.toast button):active:not(:disabled){transform:scale(.96)}
   .row:active,.mayor:active{background-color:var(--raised)}
-  dialog[open]::backdrop,.sheet[open]{animation:fade .22s ease}
+  dialog[open]::backdrop{animation:fade .22s ease}
+  .ask[open] .card{animation:drop .22s var(--out)}
+  .ask.closing .card{animation:fadeout .16s ease forwards}
   .viewer[open] .card{animation:rise .24s var(--out)}
   .sheet[open] .card{animation:up .28s var(--out)}
   .story[open] .story-card{animation:zoom .24s var(--out)}
   .viewer.closing .card{animation:sink .18s ease forwards}
-  .sheet.closing{animation:fadeout .2s ease forwards}
   .sheet.closing .card{animation:down .2s ease-in forwards}
   .story.closing .story-card{animation:fadeout .16s ease forwards}
   dialog.closing::backdrop{animation:fadeout .18s ease forwards}
@@ -279,6 +283,7 @@ dialog::backdrop{background:rgba(8,5,4,.78);-webkit-backdrop-filter:blur(6px);ba
 @keyframes sink{to{opacity:0;transform:translateY(10px) scale(.98)}}
 @keyframes up{from{transform:translateY(100%)}}
 @keyframes down{to{transform:translateY(100%)}}
+@keyframes drop{from{opacity:0;transform:translateY(-12px)}}
 @keyframes zoom{from{opacity:0;transform:scale(.96)}}
 @keyframes toast{from{opacity:0;transform:translate(-50%,10px)}}
 @keyframes burst{0%{opacity:0;transform:scale(.4)}25%{opacity:1;transform:scale(1.12)}55%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
@@ -297,3 +302,4 @@ dialog::backdrop{background:rgba(8,5,4,.78);-webkit-backdrop-filter:blur(6px);ba
 @media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none}}
 @media (pointer:fine){.card{scrollbar-width:thin;scrollbar-color:var(--line) transparent}}
 .card:focus,.story-card:focus{outline:none}
+.ask .sheet-note:empty{display:none}
