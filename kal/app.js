@@ -78,7 +78,7 @@ function revealText(kind, pin) {
 }
 const rubric = (kind) => RUBRICS.find((r) => r.kind === kind);
 const middle = (meal) => Math.round((meal.kcal_min + meal.kcal_max) / 2);
-const kcalText = (meal) => number(meal.kcal_min) + '–' + number(meal.kcal_max) + ' ккал';
+const kcalText = (meal) => number(meal.kcal_min) + '⁠–⁠' + number(meal.kcal_max) + ' ккал';
 const isMayor = (id) => !!(state.home && state.home.mayor && state.home.mayor.id === id);
 const nameOf = (id, name) => (state.me && state.me.id === id ? 'Ты' : name);
 const isMyName = (name) => !!state.me && name === state.me.name;
@@ -798,7 +798,7 @@ function PostCard() {
   if (!meal || state.hidden[id]) return null;
   const mid = middle(meal), minutes = Math.round(mid / RUN_KCAL_PER_MIN);
   let sub = 'От ' + number(meal.kcal_min) + ' до ' + number(meal.kcal_max) + ' ккал';
-  if (meal.detail) sub += '. Белки ' + meal.detail.protein + ' г, жиры ' + meal.detail.fat + ' г, углеводы ' + meal.detail.carbs + ' г';
+  if (meal.detail) sub += '. Белки ' + meal.detail.protein + ' г, жиры ' + meal.detail.fat + ' г, углеводы ' + meal.detail.carbs + ' г';
   const likers = likersText(meal);
   const onTap = () => {
     if (meal.mine) return;
@@ -822,18 +822,18 @@ function PostCard() {
     </div>
     <div class="who-row">
       <button type="button" class="who" onClick=${() => openPerson(meal.author)}><${Avatar} name=${meal.name} src=${meal.avatar} crowned=${isMayor(meal.author)} /><span><b>${nameOf(meal.author, meal.name)}</b><small>${when(meal.at)}</small></span></button>
+      ${meal.mine ? html`<span class="own">
+        ${meal.detail && Date.now() < meal.detail.until ? html`<button type="button" class="btn main icon" aria-label="Изменить" title="Изменить" onClick=${() => openEdit(id)}><${Icon} name="pencil" /></button>` : null}
+        <button type="button" class="btn danger icon" aria-label="Удалить пост" title="Удалить пост" onClick=${() => removePost(id)}><${Icon} name="trash-2" /></button>
+      </span>` : null}
       <button type="button" class="close" aria-label="Закрыть" onClick=${() => closeLayer('post')}><${Icon} name="x" /></button>
     </div>
     <p class="kcal-big">~${number(mid)} ккал</p>
     <p class="kcal-sub">${sub}</p>
-    <ul class="dishes">${meal.detail ? meal.detail.items.map((i) => html`<li key=${i.base}><span>${i.name}</span><span>${number(i.grams)} г, ${number(i.kcal)} ккал</span></li>`)
+    <ul class="dishes">${meal.detail ? meal.detail.items.map((i) => html`<li key=${i.base}><span>${i.name}</span><span>${number(i.grams)} г, ${number(i.kcal)} ккал</span></li>`)
       : meal.items.map((name, k) => html`<li key=${k}><span>${name}</span></li>`)}</ul>
     <div class="like-row"><${LikeButton} meal=${meal} />${likers ? html`<p class="likers">${likers}</p>` : null}</div>
     <p class="joke">Это ≈ ${decimal(mid / SHAWARMA_KCAL)} шаурмы. Или ${minutes} ${plural(minutes, 'минута', 'минуты', 'минут')} убегать от МВД Добрянки.</p>
-    ${meal.mine ? html`<div class="own">
-      ${meal.detail && Date.now() < meal.detail.until ? html`<button type="button" class="btn main" onClick=${() => openEdit(id)}><${Icon} name="pencil" />Изменить</button>` : null}
-      <button type="button" class="btn danger" onClick=${() => removePost(id)}><${Icon} name="trash-2" />Удалить</button>
-    </div>` : null}
   </article>`;
 }
 
@@ -855,7 +855,7 @@ function EditCard({ e }) {
       const fresh = saved[i] && saved[i].grams === part.grams;
       return html`<div key=${i} class="dish"><span class="dish-name">${b.name}</span>
         <button type="button" class="step" aria-label=${'Меньше: ' + b.name} disabled=${e.busy} onClick=${() => change(-step)}><${Icon} name="minus" /></button>
-        <span class="dish-g">${number(part.grams)} г</span>
+        <span class="dish-g">${number(part.grams)} г</span>
         <button type="button" class="step" aria-label=${'Больше: ' + b.name} disabled=${e.busy} onClick=${() => change(step)}><${Icon} name="plus" /></button>
         <span class=${'dish-k' + (fresh ? '' : ' stale')}>${saved[i] ? number(saved[i].kcal) + ' ккал' : BLANK}</span>
         <button type="button" class="drop" aria-label=${'Убрать: ' + b.name} disabled=${e.busy || e.parts.length < 2} onClick=${() => { if (e.parts.length > 1) setParts(e.parts.filter((x) => x.base !== i)); }}><${Icon} name="x" /></button>
