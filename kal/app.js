@@ -7,7 +7,7 @@ const CHANNEL = '«Добрянка RolePlay»';
 const SIDE = 1024, SHAWARMA_KCAL = 650, RUN_KCAL_PER_MIN = 10;
 const DOUBLE_TAP_MS = 320, TAP_MS = 280, SWIPE_PX = 60, DAY_MS = 864e5, ZONE = 'Asia/Yekaterinburg', ZONE_MS = 5 * 36e5;
 const UNDO_POST_MS = 10000, UNDO_DELETE_MS = 5000, EDIT_DEBOUNCE_MS = 350, STALE_MS = 10 * 6e4;
-const GHOST_TILES = 6, GHOST_PEOPLE = 4, GHOST_ROWS = 6, BLANK = '\u00a0';
+const GHOST_TILES = 6, GHOST_PERSON = 3, GHOST_PEOPLE = 4, GHOST_ROWS = 4, EXIT_MS = 200, BLANK = '\u00a0';
 const PORTIONS = [[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']];
 const UNREADABLE = 'Не получилось открыть фото. Попробуй другое.';
 const RUBRICS = [
@@ -78,9 +78,10 @@ function revealText(kind, pin) {
 }
 const rubric = (kind) => RUBRICS.find((r) => r.kind === kind);
 const middle = (meal) => Math.round((meal.kcal_min + meal.kcal_max) / 2);
-const kcalText = (meal) => number(meal.kcal_min) + '–' + number(meal.kcal_max) + ' ккал';
+const kcalText = (meal) => number(meal.kcal_min) + '–' + number(meal.kcal_max) + ' ккал';
 const isMayor = (id) => !!(state.home && state.home.mayor && state.home.mayor.id === id);
 const nameOf = (id, name) => (state.me && state.me.id === id ? 'Ты' : name);
+const isMyName = (name) => !!state.me && name === state.me.name;
 const visibleIds = (ids) => ids.filter((id) => !state.hidden[id] && state.known[id]);
 
 function api(path, body, keepalive) {
@@ -313,7 +314,8 @@ function like(id, on) {
   const before = { likes: meal.likes, liked: meal.liked, likers: meal.likers };
   const turn = (likeTurns[id] || 0) + 1;
   likeTurns[id] = turn;
-  remember(Object.assign({}, meal, { liked: on, likes: meal.likes + (on ? 1 : -1) }));
+  const others = (meal.likers || []).filter((n) => !isMyName(n));
+  remember(Object.assign({}, meal, { liked: on, likes: meal.likes + (on ? 1 : -1), likers: on ? [state.me.name].concat(others).slice(0, 2) : others }));
   api('/like', { id, liked: on }).then((r) => {
     if (likeTurns[id] === turn) remember(r);
   }, (err) => {
@@ -400,7 +402,7 @@ function toast(text, action, ms, onAction, onExpire) {
     set({ toast: null });
     onAction();
   };
-  set({ toast: { text, action: action || '', left: Math.round(duration / 1000), press: action ? press : null } });
+  set({ toast: { text, action: action || '', left: Math.round(duration / 1000), press: action ? press : null, born: Date.now() } });
   if (action) timers.tick = setInterval(() => set((s) => (s.toast ? { toast: Object.assign({}, s.toast, { left: Math.max(0, s.toast.left - 1) }) } : {})), 1000);
   timers.timer = setTimeout(finishToast, duration);
 }
@@ -458,6 +460,16 @@ function shrink(blob) {
     img.src = url;
   });
 }
+function withMyPost(home, meal) {
+  const start = home.days.length && dayKey(home.days[0].start) === dayKey(meal.at) ? home.days[0] : null;
+  const ateToday = home.meals.some((id) => state.known[id] && state.known[id].mine && id !== meal.id && dayKey(state.known[id].at) === dayKey(meal.at));
+  const today = start ? Object.assign({}, start, { meals: start.meals + 1, people: start.people + (ateToday ? 0 : 1), kcal: start.kcal + middle(meal) })
+    : { start: meal.at, meals: 1, people: 1, kcal: middle(meal) };
+  const mine = home.fresh.find((p) => p.id === meal.author);
+  const fresh = [{ id: meal.author, name: mine ? mine.name : state.me.name, avatar: mine ? mine.avatar : state.me.avatar, meals: (mine ? mine.meals : []).concat(meal.id) }]
+    .concat(home.fresh.filter((p) => p.id !== meal.author));
+  return Object.assign({}, home, { meals: [meal.id].concat(home.meals.filter((x) => x !== meal.id)), days: [today].concat(start ? home.days.slice(1) : home.days), fresh });
+}
 function addMeal(chosen) {
   finishToast();
   let preview = '';
@@ -475,7 +487,7 @@ function addMeal(chosen) {
         return toast('Еды не нашёл. МВД Добрянки тоже ничего не нашло.');
       }
       const [id] = remember(Object.assign({}, r.post, { preview }));
-      set((s) => ({ pending: null, home: s.home ? Object.assign({}, s.home, { meals: [id].concat(s.home.meals.filter((x) => x !== id)) }) : s.home }));
+      set((s) => ({ pending: null, home: s.home ? withMyPost(s.home, state.known[id]) : s.home }));
       toast('Опубликовано: ' + kcalText(r.post), 'Отменить', UNDO_POST_MS, () => {
         hide(id, true);
         api('/delete', { id }).then(() => { forget(id); afterChange(); }, (err) => {
@@ -688,7 +700,7 @@ function Person({ id }) {
   const list = () => visibleIds((state.people[id] && state.people[id].meals) || []);
   let grid;
   if (p && p.error) grid = html`<p class="empty">${p.error}</p>`;
-  else if (!loaded) grid = html`<${Ghosts} count=${GHOST_TILES} />`;
+  else if (!loaded) grid = html`<${Ghosts} count=${GHOST_PERSON} />`;
   else {
     const ids = list();
     grid = ids.length ? html`<div class="grid">${ids.map((mid) => html`<${Tile} key=${mid} id=${mid} list=${list} />`)}</div>`
@@ -711,7 +723,7 @@ function Board() {
     rows = Array.from({ length: GHOST_ROWS }, (_, i) => html`<li key=${i}><div class="row wait"><span></span><span class="ava"></span><span></span><span></span></div></li>`);
   } else {
     const m = b.mayor, list = b[period] || [];
-    mayor = m ? html`<button type="button" class="mayor" onClick=${() => openPerson(m.id)}><${Avatar} name=${m.name} src=${m.avatar} crowned=${true} /><span><b>Мэр Добрянки: ${m.name}</b><small>Прошлая неделя, ${number(m.kcal)} ккал</small></span></button><p class="race">Гонка за следующий срок</p>`
+    mayor = m ? html`<button type="button" class="mayor" onClick=${() => openPerson(m.id)}><${Avatar} name=${m.name} src=${m.avatar} crowned=${true} /><span><b>Мэр Добрянки: ${m.name}</b><small>Прошлая неделя, ${number(m.kcal)} ккал</small></span></button><p class="race">Гонка за следующий срок</p>`
       : html`<p class="race">Мэра выберут в понедельник: кто съест больше всех за неделю.</p>`;
     rows = list.length ? list.map((row, i) => html`<li key=${row.id} class=${row.me ? 'me' : ''}>
       <button type="button" class="row" onClick=${() => openPerson(row.id)}>
@@ -731,27 +743,37 @@ function Board() {
 function Toast() {
   const t = state.toast;
   if (!t) return null;
-  return html`<div id="toast" class="toast" role="status"><span>${t.text}</span>${t.press ? html`<button type="button" onClick=${t.press}>${t.action} (${t.left})</button>` : null}</div>`;
+  return html`<div id="toast" class=${'toast' + (Date.now() - t.born < 250 ? ' enter' : '')} role="status"><span>${t.text}</span>${t.press ? html`<button type="button" onClick=${t.press}>${t.action} (${t.left})</button>` : null}</div>`;
 }
 
 function Modal({ kind, cls, label, style, children }) {
-  const ref = useRef(null), down = useRef(false), open = isOpen(kind);
+  const ref = useRef(null), down = useRef(false), last = useRef(null), open = isOpen(kind);
+  const [closing, setClosing] = useState(false);
+  if (open) last.current = children;
   useLayoutEffect(() => {
     const d = ref.current;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
+    if (open) {
+      setClosing(false);
+      if (!d.open) d.showModal();
+      return undefined;
+    }
+    if (!d.open) return undefined;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { d.close(); return undefined; }
+    setClosing(true);
+    const timer = setTimeout(() => { d.close(); setClosing(false); }, EXIT_MS);
+    return () => clearTimeout(timer);
   }, [open]);
-  return html`<dialog ref=${ref} id=${kind} class=${cls} aria-label=${label} style=${style}
+  return html`<dialog ref=${ref} id=${kind} class=${cls + (closing ? ' closing' : '')} aria-label=${label} style=${style} inert=${closing}
     onCancel=${(e) => { e.preventDefault(); closeLayer(kind); }}
     onPointerDown=${(e) => { down.current = e.target === ref.current; }}
     onClick=${(e) => { if (down.current && e.target === ref.current) closeLayer(kind); down.current = false; }}>
-    ${open ? children : null}
+    ${open ? children : closing ? last.current : null}
     ${open && topDialog() === kind ? html`<${Toast} />` : null}
   </dialog>`;
 }
 
 function likersText(meal) {
-  const names = meal.likers || [], rest = meal.likes - names.length;
+  const names = (meal.likers || []).map((n) => (isMyName(n) ? 'Ты' : n)), rest = meal.likes - names.length;
   if (!meal.likes || !names.length) return '';
   if (rest > 0) return 'Нравится: ' + names.join(', ') + ' и ещё ' + number(rest);
   return 'Нравится: ' + names.join(' и ');
@@ -764,15 +786,16 @@ function LikeButton({ meal }) {
 function PostCard() {
   const v = state.viewing, id = v.ids[v.at], meal = state.known[id];
   const swipe = useRef(null), lastTap = useRef(0);
+  const [burst, setBurst] = useState(0);
   if (!meal || state.hidden[id]) return null;
   const mid = middle(meal), minutes = Math.round(mid / RUN_KCAL_PER_MIN);
-  let sub = 'От ' + number(meal.kcal_min) + ' до ' + number(meal.kcal_max) + ' ккал';
+  let sub = 'От ' + number(meal.kcal_min) + ' до ' + number(meal.kcal_max) + ' ккал';
   if (meal.detail) sub += '. Белки ' + meal.detail.protein + ' г, жиры ' + meal.detail.fat + ' г, углеводы ' + meal.detail.carbs + ' г';
   const likers = likersText(meal);
   const onTap = () => {
     if (meal.mine) return;
     const now = Date.now();
-    if (now - lastTap.current < DOUBLE_TAP_MS) { lastTap.current = 0; like(id, true); } else lastTap.current = now;
+    if (now - lastTap.current < DOUBLE_TAP_MS) { lastTap.current = 0; setBurst((n) => n + 1); like(id, true); } else lastTap.current = now;
   };
   const onUp = (e) => {
     const start = swipe.current;
@@ -780,22 +803,22 @@ function PostCard() {
     if (!start) return;
     const dx = e.clientX - start.x, dy = e.clientY - start.y;
     if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) stepPost(dx < 0 ? 1 : -1);
-    else if (dy > SWIPE_PX * 1.4 && Math.abs(dy) > Math.abs(dx)) closeLayer('post');
   };
-  return html`<article class="card" onKeyDown=${(e) => { if (e.key === 'ArrowLeft') stepPost(-1); if (e.key === 'ArrowRight') stepPost(1); }}>
+  return html`<article class="card" tabindex="-1" autofocus onKeyDown=${(e) => { if (e.key === 'ArrowLeft') stepPost(-1); if (e.key === 'ArrowRight') stepPost(1); }}>
     <div class="photo" onPointerDown=${(e) => { swipe.current = { x: e.clientX, y: e.clientY }; }} onPointerUp=${onUp} onClick=${onTap}>
       ${meal.preview ? html`<img class="preview" src=${meal.preview} alt="" />` : null}
       <${Photo} key=${id} src=${ORIGIN + meal.photo} alt=${meal.items.join(', ')} />
       ${(meal.wins || []).length ? html`<div class="ribbons">${meal.wins.map((w) => (rubric(w.kind) ? html`<span key=${w.kind + w.start} class="ribbon"><${Icon} name="pin" /><span>${rubric(w.kind).title}, ${periodLabel(w.kind, w.start)}</span></span>` : null))}</div>` : null}
       ${v.ids.length > 1 ? html`<span class="counter">${v.at + 1} / ${v.ids.length}</span>` : null}
+      ${burst ? html`<span key=${burst} class="burst"><${Icon} name="heart" /></span>` : null}
     </div>
     <div class="who-row">
       <button type="button" class="who" onClick=${() => openPerson(meal.author)}><${Avatar} name=${meal.name} src=${meal.avatar} crowned=${isMayor(meal.author)} /><span><b>${nameOf(meal.author, meal.name)}</b><small>${when(meal.at)}</small></span></button>
       <button type="button" class="close" aria-label="Закрыть" onClick=${() => closeLayer('post')}><${Icon} name="x" /></button>
     </div>
-    <p class="kcal-big">~${number(mid)} ккал</p>
+    <p class="kcal-big">~${number(mid)} ккал</p>
     <p class="kcal-sub">${sub}</p>
-    <ul class="dishes">${meal.detail ? meal.detail.items.map((i) => html`<li key=${i.base}><span>${i.name}</span><span>${number(i.grams)} г, ${number(i.kcal)} ккал</span></li>`)
+    <ul class="dishes">${meal.detail ? meal.detail.items.map((i) => html`<li key=${i.base}><span>${i.name}</span><span>${number(i.grams)} г, ${number(i.kcal)} ккал</span></li>`)
       : meal.items.map((name, k) => html`<li key=${k}><span>${name}</span></li>`)}</ul>
     <div class="like-row"><${LikeButton} meal=${meal} />${likers ? html`<p class="likers">${likers}</p>` : null}</div>
     <p class="joke">Это ≈ ${decimal(mid / SHAWARMA_KCAL)} шаурмы. Или ${minutes} ${plural(minutes, 'минута', 'минуты', 'минут')} убегать от МВД Добрянки.</p>
@@ -819,12 +842,12 @@ function useViewport(active) {
   }, [active]);
   return active ? box : null;
 }
-function EditCard() {
-  const e = state.editing, meal = e && state.known[e.id], input = useRef(null);
+function EditCard({ e }) {
+  const meal = e && state.known[e.id], input = useRef(null);
   if (!meal || !meal.detail) return null;
   const base = meal.detail.base, saved = {}, current = portionOf(base, e.parts), counting = e.waiting || e.busy;
   meal.detail.items.forEach((i) => { saved[i.base] = i; });
-  return html`<div class="card">
+  return html`<div class="card" tabindex="-1" autofocus>
     <div class="sheet-head"><h3>Твоя тарелка</h3><button type="button" class="btn main" onClick=${() => closeLayer('edit')}>Готово</button></div>
     <div class="total"><span>${counting ? 'Считаю…' : 'Итого'}</span><b class=${counting ? 'stale' : ''}>${kcalText(meal)}</b></div>
     <p class="label">Сколько съел</p>
@@ -839,7 +862,7 @@ function EditCard() {
         <button type="button" class="step" aria-label=${'Меньше: ' + b.name} disabled=${e.busy} onClick=${() => change(-step)}><${Icon} name="minus" /></button>
         <span class="dish-g">${number(part.grams)} г</span>
         <button type="button" class="step" aria-label=${'Больше: ' + b.name} disabled=${e.busy} onClick=${() => change(step)}><${Icon} name="plus" /></button>
-        <span class=${'dish-k' + (fresh ? '' : ' stale')}>${saved[i] ? number(saved[i].kcal) + ' ккал' : BLANK}</span>
+        <span class=${'dish-k' + (fresh ? '' : ' stale')}>${saved[i] ? number(saved[i].kcal) + ' ккал' : BLANK}</span>
         <button type="button" class="drop" aria-label=${'Убрать: ' + b.name} disabled=${e.busy || e.parts.length < 2} onClick=${() => { if (e.parts.length > 1) setParts(e.parts.filter((x) => x.base !== i)); }}><${Icon} name="x" /></button>
       </div>`;
     })}</div>
@@ -854,11 +877,11 @@ function EditCard() {
 }
 function EditSheet() {
   const box = useViewport(isOpen('edit'));
-  return html`<${Modal} kind="edit" cls="sheet" label="Твоя тарелка" style=${box ? { '--vvh': box.h + 'px', '--vvt': box.t + 'px' } : null}><${EditCard} /><//>`;
+  return html`<${Modal} kind="edit" cls="sheet" label="Твоя тарелка" style=${box ? { '--vvh': box.h + 'px', '--vvt': box.t + 'px' } : null}><${EditCard} e=${state.editing} /><//>`;
 }
 
-function StoryCard() {
-  const s = state.story, press = useRef(null);
+function StoryCard({ s }) {
+  const press = useRef(null);
   const eater = s && s.people[s.p], id = eater && eater.meals[s.i], meal = id && state.known[id];
   useEffect(() => {
     const away = () => set((st) => (st.story ? { story: Object.assign({}, st.story, { away: document.hidden }) } : {}));
@@ -879,6 +902,7 @@ function StoryCard() {
     press.current = null;
     if (!start || !state.story) return;
     hold(false);
+    if (!isOpen('story')) return;
     const dx = e.clientX - start.x, dy = e.clientY - start.y;
     if (dy > SWIPE_PX * 1.4 && Math.abs(dy) > Math.abs(dx)) return closeLayer('story');
     if (Date.now() - start.at > TAP_MS || Math.abs(dx) > 16 || Math.abs(dy) > 16) return;
@@ -886,7 +910,7 @@ function StoryCard() {
     if (e.clientX - box.left < box.width / 3) showStory(s.p, s.i - 1, -1);
     else showStory(s.p, s.i + 1, 1);
   };
-  return html`<div class="story-card" onPointerDown=${onDown} onPointerUp=${onUp} onPointerCancel=${() => { press.current = null; hold(false); }}
+  return html`<div class="story-card" tabindex="-1" autofocus onPointerDown=${onDown} onPointerUp=${onUp} onPointerCancel=${() => { press.current = null; hold(false); }}
     onKeyDown=${(e) => { if (e.key === 'ArrowLeft') showStory(s.p, s.i - 1, -1); if (e.key === 'ArrowRight') showStory(s.p, s.i + 1, 1); }}>
     <div class="story-top">
       <div id="segs" class="segs">${eater.meals.map((mid, k) => html`<span key=${eater.id + ':' + k}>${k === s.i
@@ -898,7 +922,7 @@ function StoryCard() {
       </div>
     </div>
     <div class="story-stage"><${Photo} key=${id} src=${ORIGIN + meal.photo} alt=${meal.items.join(', ')} /></div>
-    <div class="story-foot"><p><b>~${number(middle(meal))} ккал</b>${meal.items.join(', ')}</p><${LikeButton} meal=${meal} /></div>
+    <div class="story-foot"><p><b>~${number(middle(meal))} ккал</b>${meal.items.join(', ')}</p><${LikeButton} meal=${meal} /></div>
   </div>`;
 }
 
@@ -924,7 +948,7 @@ function App() {
     <input ref=${fileRef} id="file" type="file" accept="image/*" hidden onChange=${(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) addMeal(f); }} />
     <${Modal} kind="post" cls="viewer" label="Тарелка"><${PostCard} /><//>
     <${EditSheet} />
-    <${Modal} kind="story" cls="story" label="История"><${StoryCard} /><//>
+    <${Modal} kind="story" cls="story" label="История"><${StoryCard} s=${state.story} /><//>
     ${topDialog() ? null : html`<${Toast} />`}`;
 }
 
@@ -940,6 +964,8 @@ function wake() {
 document.addEventListener('visibilitychange', wake);
 addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
 
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+document.addEventListener('touchstart', () => {}, { passive: true });
 if (location.hash) history.replaceState(null, '', location.pathname + location.search);
 render(html`<${App} />`, document.getElementById('app'));
 prepare();
