@@ -279,6 +279,8 @@ export function createApp({
       FROM meals WHERE published = 1 AND at >= ? AND at < ? GROUP BY start ORDER BY start DESC`),
     eatenToday: db.prepare(`SELECT u.id, u.name, u.picture, max(m.at) AS last FROM meals m JOIN users u ON u.id = m.user
       WHERE m.published = 1 AND m.at >= ? GROUP BY m.user ORDER BY last DESC`),
+    eatenLately: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, u.name, u.picture FROM meals m JOIN users u ON u.id = m.user
+      WHERE m.photo = 1 AND m.published = 1 AND m.at >= ? ORDER BY m.at, m.id`),
     resident: db.prepare('SELECT id, name, picture FROM users WHERE id = ?'),
     avatar: db.prepare('SELECT at, data FROM avatars WHERE user = ?'),
     saveAvatar: db.prepare('INSERT INTO avatars (user, at, data) VALUES (?, ?, ?) ON CONFLICT (user) DO UPDATE SET at = excluded.at, data = excluded.data'),
@@ -575,6 +577,23 @@ export function createApp({
     return row ? { id: row.user, name: row.name, avatar: avatarUrl(row.user), kcal: row.kcal, photos: row.photos, start } : null;
   };
 
+  const eatenLately = (user, wins) => {
+    const people = new Map();
+    for (const m of q.eatenLately.all(now() - DAY)) {
+      const person = people.get(m.user) || { id: m.user, name: m.name, avatar: avatarUrl(m.user), at: 0, meals: [] };
+      person.at = m.at;
+      person.meals.push(present(m, user, wins));
+      people.set(m.user, person);
+    }
+    return [...people.values()].sort((a, b) => b.at - a.at);
+  };
+
+  const rubrics = (user, wins) => Object.fromEntries(KINDS.map((kind) => {
+    const end = PERIODS[kind].start(now()), start = PERIODS[kind].start(end - 1);
+    const id = [...wins].find(([, list]) => list.some((w) => w.kind === kind && w.start === start))?.[0];
+    return [kind, { start, end, meal: id ? present(q.post.get(id), user, wins) : null }];
+  }));
+
   const feed = async (req, url) => {
     const user = await member(req);
     const cursor = Number(url.searchParams.get('before'));
@@ -586,6 +605,8 @@ export function createApp({
     const first = cursor ? {} : {
       today: q.eatenToday.all(dayStart(now())).map((r) => ({ id: r.id, name: r.name, avatar: avatarUrl(r.id), at: r.last })),
       mayor: mayor(),
+      fresh: eatenLately(user, wins),
+      pins: rubrics(user, wins),
     };
     return { meals, more: meals.length === FEED_PAGE, days, ...first };
   };
@@ -618,15 +639,7 @@ export function createApp({
     return { post: present(q.post.get(meal.id), user, winsById()) };
   };
 
-  const stories = async (req) => {
-    const user = await member(req);
-    const wins = winsById();
-    return Object.fromEntries(KINDS.map((kind) => {
-      const end = PERIODS[kind].start(now()), start = PERIODS[kind].start(end - 1);
-      const id = [...wins].find(([, list]) => list.some((w) => w.kind === kind && w.start === start))?.[0];
-      return [kind, { start, end, meal: id ? present(q.post.get(id), user, wins) : null }];
-    }));
-  };
+  const stories = async (req) => rubrics(await member(req), winsById());
 
   const top = async (req) => {
     const user = await member(req);

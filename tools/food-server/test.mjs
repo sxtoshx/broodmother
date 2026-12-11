@@ -787,3 +787,37 @@ test('a post saved before bases existed keeps its first dishes as the base after
   assert.equal(res.status, 200);
   assert.deepEqual((await res.json()).post.detail.base, TWO.items);
 });
+
+test('the first feed page carries everyone who ate in the last 24 hours with their plates, freshest first', async (t) => {
+  const { app, at } = await scene(t, '2026-12-07T08:00:00');
+  await app.post(await at('2026-12-07T08:00:00', 'token-eve'), jpeg(1));
+  const old = await app.post(await at('2026-12-07T12:00:00', 'token-ann'), jpeg(2));
+  const b1 = await app.post(await at('2026-12-08T08:00:00', 'token-bob'), jpeg(4));
+  const a1 = await app.post(await at('2026-12-08T09:00:00', 'token-ann'), jpeg(3));
+  const a2 = await app.post(await at('2026-12-08T12:00:00', 'token-ann'), jpeg(5));
+  const session = await at('2026-12-08T13:00:00', 'token-eve');
+  const page = await (await app.call('/api/food/feed', { session })).json();
+  assert.deepEqual(page.fresh.map(({ id, name, avatar, at: last, meals }) => ({ id, name, avatar: AVATAR.test(avatar), at: last, meals: meals.map((m) => m.id) })), [
+    { id: 101, name: 'Аня', avatar: true, at: perm('2026-12-08T12:00:00'), meals: [a1, a2] },
+    { id: 202, name: 'Боб', avatar: true, at: perm('2026-12-08T08:00:00'), meals: [b1] },
+  ]);
+  const first = page.fresh[0].meals[0];
+  assert.deepEqual([first.author, first.name, first.items, first.likes, first.mine], [101, 'Аня', ['Борщ'], 0, false]);
+  assert.match(first.photo, /^\/api\/food\/photo\/\d+\?exp=/);
+  assert.ok(!page.fresh.flatMap((p) => p.meals).some((m) => m.id === old));
+  const next = await (await app.call(`/api/food/feed?before=${page.meals.at(-1).id}`, { session })).json();
+  assert.equal(next.fresh, undefined);
+});
+
+test('the first feed page pins the same winners as stories', async (t) => {
+  const { app, at } = await scene(t, '2026-12-08T10:00:00');
+  const a = await app.post(await at('2026-12-08T10:00:00', 'token-ann'), jpeg(1));
+  await app.like(await at('2026-12-08T12:00:00', 'token-bob'), a);
+  const session = await at('2026-12-09T12:00:00', 'token-eve');
+  const page = await (await app.call('/api/food/feed', { session })).json();
+  const pinned = await stories(app, session);
+  assert.deepEqual(page.pins, pinned);
+  assert.equal(page.pins.day.meal.id, a);
+  const next = await (await app.call(`/api/food/feed?before=${page.meals.at(-1).id}`, { session })).json();
+  assert.equal(next.pins, undefined);
+});
