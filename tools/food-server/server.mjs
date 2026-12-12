@@ -5,6 +5,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { telegramVerifier } from '../telegram-login.mjs';
+import { badgesOf, favoriteOf, streakOf, weekChart } from './stats.mjs';
 
 const MAX_BODY = 3_000_000;
 const MAX_PHOTO = 1_000_000;
@@ -309,6 +310,10 @@ export function createApp({
     resident: db.prepare('SELECT id, name, picture FROM users WHERE id = ?'),
     avatar: db.prepare('SELECT at, data FROM avatars WHERE user = ?'),
     saveAvatar: db.prepare('INSERT INTO avatars (user, at, data) VALUES (?, ?, ?) ON CONFLICT (user) DO UPDATE SET at = excluded.at, data = excluded.data'),
+    days: db.prepare("SELECT DISTINCT period_start('day', at) AS day FROM meals WHERE user = ? AND published = 1"),
+    personMeals: db.prepare('SELECT id, at, kcal, items FROM meals WHERE user = ? AND published = 1'),
+    weekTotals: db.prepare(`SELECT period_start('week', at) AS week, user, sum(kcal) AS kcal, count(*) AS photos FROM meals
+      WHERE published = 1 AND at < ? GROUP BY week, user`),
     residentTotals: db.prepare('SELECT count(*) AS total, max(at) AS last FROM meals WHERE user = ? AND published = 1'),
     residentMeals: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, u.name, u.picture FROM meals m JOIN users u ON u.id = m.user
       WHERE m.user = ? AND m.photo = 1 AND m.published = 1 ORDER BY m.id DESC LIMIT ${PERSON_PAGE}`),
@@ -602,16 +607,40 @@ export function createApp({
   });
 
   const board = (since, until = Number.MAX_SAFE_INTEGER, limit = TOP_ROWS) => q.top.all(since, until, limit);
+  const weekMayors = () => {
+    const best = new Map();
+    for (const r of q.weekTotals.all(weekStart(now()))) {
+      const held = best.get(r.week);
+      if (!held || r.kcal > held.kcal || (r.kcal === held.kcal && (r.photos > held.photos || (r.photos === held.photos && r.user < held.user)))) best.set(r.week, r);
+    }
+    return best;
+  };
   const mayor = () => {
-    const until = weekStart(now()), start = weekStart(until - 1);
-    const row = board(start, until, 1)[0];
-    return row ? { id: row.user, name: row.name, avatar: avatarUrl(row.user), kcal: row.kcal, photos: row.photos, start } : null;
+    const start = weekStart(weekStart(now()) - 1);
+    const row = weekMayors().get(start);
+    return row ? { id: row.user, name: q.resident.get(row.user).name, avatar: avatarUrl(row.user), kcal: row.kcal, photos: row.photos, start } : null;
+  };
+  const streakNow = (user) => streakOf(q.days.all(user).map((r) => r.day), dayStart(now()));
+  const profile = (user, wins) => {
+    const today = dayStart(now()), week = weekStart(now());
+    const meals = q.personMeals.all(user).map((m) => ({
+      id: m.id, at: m.at, day: dayStart(m.at), hour: new Date(m.at + DAY_OFFSET).getUTCHours(), kcal: m.kcal, names: JSON.parse(m.items).map((i) => i.name),
+    }));
+    const streak = streakOf(meals.map((m) => m.day), today);
+    const theirWins = meals.flatMap((m) => wins.get(m.id) || []);
+    const mayorWeeks = [...weekMayors().values()].filter((r) => r.user === user).length;
+    return {
+      streak,
+      chart: weekChart(meals.filter((m) => m.day >= week), week, today),
+      favorite: favoriteOf(meals),
+      badges: badgesOf({ meals, wins: theirWins, mayorWeeks, best: streak.best }),
+    };
   };
 
   const eatenLately = (user, wins) => {
     const people = new Map();
     for (const m of q.eatenLately.all(now() - DAY)) {
-      const person = people.get(m.user) || { id: m.user, name: m.name, avatar: avatarUrl(m.user), at: 0, meals: [] };
+      const person = people.get(m.user) || { id: m.user, name: m.name, avatar: avatarUrl(m.user), at: 0, streak: streakNow(m.user).now, meals: [] };
       person.at = m.at;
       person.meals.push(present(m, user, wins));
       people.set(m.user, person);
@@ -654,6 +683,7 @@ export function createApp({
       id: who.id, name: who.name, avatar: avatarUrl(who.id), mayor: mayor()?.id === who.id, me: who.id === user,
       week: { kcal: place < 0 ? 0 : week[place].kcal, place: place < 0 ? null : place + 1 },
       total, last, meals: q.residentMeals.all(who.id).map((m) => present(m, user, wins)),
+      ...profile(who.id, wins),
     };
   };
 

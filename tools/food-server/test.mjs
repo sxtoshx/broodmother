@@ -861,13 +861,15 @@ test('a person page shows their plates, their week and whether they are the mayo
   const b2 = await app.post(await at('2026-12-15T10:00:00', 'token-bob'), jpeg(4));
   const eve = await at('2026-12-15T12:00:00', 'token-eve');
   const person = async (id, session = eve) => app.call(`/api/food/person?id=${id}`, { session });
-  const bob = await (await person(202)).json();
+  const { streak, chart, favorite, badges, ...bob } = await (await person(202)).json();
+  assert.deepEqual([streak, favorite, badges.map((b) => b.code)], [{ now: 1, best: 1 }, { name: 'Борщ', count: 2 }, []]);
   assert.deepEqual({ ...bob, avatar: AVATAR.test(bob.avatar), meals: bob.meals.map((m) => [m.id, m.author, m.mine]) }, {
     id: 202, name: 'Боб', avatar: true, mayor: false, me: false, week: { kcal: 200, place: 1 }, total: 2, last: perm('2026-12-15T10:00:00'),
     meals: [[b2, 202, false], [b1, 202, false]],
   });
   const ann = await (await person(101, await at('2026-12-15T12:00:00', 'token-ann'))).json();
   assert.deepEqual([ann.mayor, ann.me, ann.week, ann.total, !!ann.meals[0].detail], [true, true, { kcal: 0, place: null }, 2, true]);
+  assert.deepEqual(ann.badges.map((b) => [b.code, b.count]), [['mayor', undefined]]);
   assert.equal((await person(999)).status, 404);
   assert.equal((await person(202, await at('2026-12-15T12:00:00', 'token-eve').then(() => app.login('token-eve')))).status, 200);
   const outsider = await serve(t, { dir: app.dir, clock: app.clock, members: new Set([101]) });
@@ -940,4 +942,19 @@ test('the first feed page pins the same winners as stories', async (t) => {
   assert.equal(page.pins.day.meal.id, a);
   const next = await (await app.call(`/api/food/feed?before=${page.meals.at(-1).id}`, { session })).json();
   assert.equal(next.pins, undefined);
+});
+
+test('a person page carries the streak, the week, the favourite and badges, and a deleted plate shortens the streak', async (t) => {
+  const { app, at } = await scene(t, '2026-12-07T10:00:00');
+  await app.post(await at('2026-12-07T10:00:00', 'token-ann'), jpeg(1));
+  const tuesday = await app.post(await at('2026-12-08T10:00:00', 'token-ann'), jpeg(2));
+  await app.post(await at('2026-12-09T10:00:00', 'token-ann'), jpeg(3));
+  const bob = await at('2026-12-09T12:00:00', 'token-bob');
+  const person = async () => (await app.call('/api/food/person?id=101', { session: bob })).json();
+  const p = await person();
+  assert.deepEqual([p.streak, p.chart, p.favorite, p.badges], [{ now: 3, best: 3 }, [200, 200, 200, null, null, null, null], { name: 'Борщ', count: 3 }, []]);
+  const { fresh } = await (await app.call('/api/food/feed', { session: bob })).json();
+  assert.equal(fresh.find((f) => f.id === 101).streak, 3);
+  assert.equal((await app.call('/api/food/delete', { body: { id: tuesday }, session: await at('2026-12-09T12:00:00', 'token-ann') })).status, 200);
+  assert.deepEqual((await person()).streak, { now: 1, best: 1 });
 });
