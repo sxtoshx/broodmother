@@ -186,9 +186,17 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
   - Measure layout shift with an artificially slow network, in WebKit too.
 - **iOS keyboard:**
   - Never reposition sheets with `visualViewport`. It was tried, it lagged, and the owner rejected it.
-  - Text inputs live only in top-anchored dialogs (`.ask`), so the keyboard can't cover them. The bottom sheet (`.sheet`, edit) has only buttons and steppers.
+  - Text inputs live only in top-anchored dialogs (`.ask`: recount, comment, forget), so the keyboard can't cover them. The bottom sheet (`.sheet`, edit) has only buttons and steppers.
   - Inputs use 16px text so iOS doesn't zoom.
-- **PWA:** a manifest and no service worker yet. Web push is being built on the server; a worker that lands should follow the cache rules of `dvizh/sw.js`. `kal/index.html` uses the `black-translucent` status bar, unlike ДВИЖ; if iOS layout looks short in the installed app, check this first.
+- **PWA and push:**
+  - `kal/sw.js` only shows pushes and opens the app on a notification tap (posts `{open: '#p<id>'}` to an open window). It has no fetch handler and caches nothing.
+  - Browser checks of `kal/` must create contexts with `serviceWorkers:'block'`: once the worker controls the page, Playwright routes stop seeing its API requests and they go to production.
+  - Web Push is our own code in `tools/food-server/push.mjs` (RFC 8291 encryption, VAPID key derived from the bot token). The server decides pushes once a minute from current state and a `sent` log: three kinds (wins, comments, streak), at most 3 a day, nothing 00:00–09:00 UTC+5.
+  - On iPhone push works only in the app added to the Home Screen; the settings screen says so in Safari.
+  - `kal/index.html` uses the `black-translucent` status bar, unlike ДВИЖ; if iOS layout looks short in the installed app, check this first.
+- **Live data:** the app polls the first `/feed` page every 20 s while visible and an open post's comments every 5 s. New plates never shift a scrolled grid; they wait behind the «N новых» pill.
+- **Reactions are votes:** `likes.kind` holds the reaction; switching keeps the row and its time, so `WINS` never looks at the kind. The client field is `reaction` (`mine` already means "my plate").
+- **Privacy settings:** «не участвовать в рейтингах» is stored as intervals (`hidden`), like likes, so past winners never change; «удалить все мои данные» keeps the person's votes on other plates under an anonymous negative user id.
 - **Login:** both apps preload `/config` and Telegram's login script, so `Telegram.Login.auth` runs inside the tap gesture; iOS blocks the popup otherwise.
 
 ## Угадай героя (`guess/`)
