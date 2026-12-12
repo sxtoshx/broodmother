@@ -48,45 +48,54 @@ html:has(#loginWrap:not([hidden]),#lightbox:not([hidden])) :is(#heroesView,#phot
 }
 @keyframes site-soft{from{opacity:.7}}
 
-/* A stable hit target; only its surface and contents move towards the visitor. */
-html.bm-site:not(.serious):not(.fx-muted) body #menu .menu-btn{
-  isolation:isolate;transform:none;--door-lift:0px;--door-scale:1;
-  background:transparent!important;border-color:transparent!important;box-shadow:none!important;
-  color:#edfaff!important;
-}
-html.bm-site:not(.serious):not(.fx-muted) body #menu .menu-btn::before{
-  content:"";position:absolute;inset:-1px;z-index:-1;pointer-events:none;
-  border-radius:inherit;background:linear-gradient(155deg,color-mix(in srgb,var(--bg2) 77%,#081321),var(--bg));border:1px solid #7199af80;
-  transform:translateY(var(--door-lift)) scale(var(--door-scale));
-  box-shadow:0 6px 18px #02091655;
-  transition:transform .28s cubic-bezier(.16,1,.3,1),box-shadow .24s ease,border-color .2s ease;
-}
-html.bm-site:not(.serious):not(.fx-muted) body #menu .menu-btn>:is(img,span){
-  scale:1;transform:translateY(var(--door-lift)) scale(var(--door-scale));
-  transition:transform .28s cubic-bezier(.16,1,.3,1);
-}
-html.bm-site:not(.serious):not(.fx-muted) body #menu .menu-btn:active{
-  --door-lift:1px;--door-scale:.98;transform:none;
-}
-html.bm-site:not(.serious):not(.fx-muted) body #menu .menu-btn:focus-visible::before{
-  border-color:#ffd294;box-shadow:0 8px 26px #02091680,0 0 18px #f4ba6226;
-}
-@media(hover:hover) and (pointer:fine){
-  html.web:not(.serious):not(.fx-muted) :is(.hero,#bgBeast){transition:filter .25s ease}
-  html.web:not(.section-open):not(.serious):not(.fx-muted):has(#menu .menu-btn:hover) :is(.hero,#bgBeast){filter:blur(6px) brightness(.66)}
-  html.bm-site:not(.serious):not(.fx-muted) body #menu .menu-btn:hover{
-    --door-lift:-12px;--door-scale:1.16;z-index:4;
+/* Размываем весь кадр одним слоем под активной кнопкой. */
+@media (any-hover:hover) and (any-pointer:fine) {
+  html.bm-site:not(.serious):not(.fx-muted):not(.section-open) #menu {
+    transition:z-index 0s .24s;
   }
-  html.bm-site:not(.serious):not(.fx-muted) body #menu .menu-btn:hover::before{
-    border-color:#d1edffbb;box-shadow:0 24px 48px #020916cc,0 0 34px #77c8ef99,0 0 70px #459be64d,inset 0 1px #e6f7ff99;
+  html.bm-site:not(.serious):not(.fx-muted):not(.section-open) #menu:has(.menu-btn.is-spotlit) {
+    z-index:1000;
+    transition-delay:0s;
   }
-  html.bm-site:not(.serious):not(.fx-muted) body #menu .menu-btn:active{--door-lift:-1px;--door-scale:1.01}
+  #menu::before {
+    content:"";
+    position:fixed;
+    inset:0;
+    z-index:10;
+    pointer-events:none;
+    background:rgba(2,10,24,.36);
+    -webkit-backdrop-filter:blur(9px);
+    backdrop-filter:blur(9px);
+    opacity:0;
+    visibility:hidden;
+    transition:opacity .2s ease, visibility 0s .2s;
+  }
+  html:not(.serious):not(.fx-muted):not(.section-open) #menu:has(.menu-btn.is-spotlit)::before {
+    visibility:visible;
+    opacity:1;
+    transition-delay:0s;
+  }
+  html.bm-site:not(.serious):not(.fx-muted) body #menu .menu-btn {
+    transform:none;
+    z-index:1;
+    transition:transform .28s var(--bm-out), box-shadow .22s ease, border-color .2s ease, z-index 0s .2s;
+  }
+  html.bm-site:not(.serious):not(.fx-muted) body #menu .menu-btn > img {
+    scale:1;
+  }
+  html.bm-site:not(.serious):not(.fx-muted):not(.section-open) body #menu .menu-btn.is-spotlit {
+    z-index:11;
+    transform:translate(var(--focus-x),var(--focus-y)) scale(var(--focus-scale));
+    transition-delay:0s;
+    border-color:#c1eaff;
+    box-shadow:0 20px 46px #010817aa, 0 0 30px #66c5ff75, inset 0 1px #ffffff38;
+  }
+  @media (prefers-reduced-motion:reduce) {
+    html.bm-site:not(.serious):not(.fx-muted) body #menu .menu-btn {
+      transition-property:box-shadow,border-color;
+    }
+  }
 }
 html.web .bm-portal-panel.site-door-panel{transform-origin:0 0;overflow:hidden;box-shadow:0 24px 90px #000b,0 0 60px #7fcbf94d,inset 0 0 0 1px #a3ddff66}
 .bm-portal-web.site-door-web{display:none}
-.site-door-web .bm-silk-anchor,.site-door-web .bm-silk-halo{display:none}
 html.web:not(.serious).sheet-open .sheet-bar{padding-left:max(16px,env(safe-area-inset-left))}
-@media(prefers-reduced-motion:reduce){
-  html.bm-site:not(.serious):not(.fx-muted) body #menu .menu-btn:is(:hover,:active){--door-lift:0px;--door-scale:1}
-  html.web:not(.section-open):not(.serious):not(.fx-muted):has(#menu .menu-btn:hover) :is(.hero,#bgBeast){filter:brightness(.94)}
-}

@@ -225,14 +225,14 @@
     stopPortal(false);
     if (!next && active && effects()) {
       var previous = active;
-      var prior = previous.origin;
-      var origin = prior && prior.w === innerWidth && prior.h === innerHeight ? prior : geometry(previous);
+      // The menu keeps its layout while hidden. Return to the resting button size.
+      var origin = geometry(previous);
       startPortal(previous, origin, true, function () { applySection(null); }, from);
       return true;
     }
     var origin = next && openFromNode && effects() ? geometry(next) : null;
     applySection(next);
-    if (origin) { next.origin = origin; startPortal(next, origin, false); }
+    if (origin) startPortal(next, origin, false);
     else if (next && window.SiteMotion) window.SiteMotion.enter(next.panel);
     return !!origin;
   }

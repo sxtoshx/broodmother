@@ -3,23 +3,42 @@
   'use strict';
   var root = document.documentElement, running = new Map();
   var gentle = matchMedia('(prefers-reduced-motion: reduce)');
-  // Give the separate image and label one shared centre of enlargement.
-  // The actual button stays fixed, so its hover boundary never jumps.
-  var menuButtons = [].slice.call(document.querySelectorAll('#menu .menu-btn'));
-  function alignMenuSurfaces() {
-    menuButtons.forEach(function (button) {
-      [].slice.call(button.children).forEach(function (child) {
-        child.style.transformOrigin = (button.clientWidth / 2 - child.offsetLeft) + 'px ' +
-          (button.clientHeight / 2 - child.offsetTop) + 'px';
-      });
+  var menu = document.getElementById('menu');
+  var spotlight = null;
+  function clearSpotlight() {
+    if (spotlight) spotlight.classList.remove('is-spotlit');
+    spotlight = null;
+  }
+  function focusButton(event) {
+    var button = event.currentTarget;
+    if (event.pointerType === 'touch' || !enabled() || root.matches('.section-open')) return;
+    clearSpotlight();
+    // Use layout coordinates even when reversing a partially completed zoom.
+    var parent = button.offsetParent.getBoundingClientRect();
+    var x = parent.left + button.offsetLeft;
+    var y = parent.top + button.offsetTop;
+    var width = button.offsetWidth, height = button.offsetHeight;
+    var scale = Math.max(1, Math.min(1.6, (innerWidth - 24) / width, (innerHeight - 24) / height));
+    function shift(start, size, limit, lift) {
+      var extra = size * (scale - 1) / 2;
+      return Math.max(12 + extra - start, Math.min(lift, limit - 12 - start - size - extra));
+    }
+    button.style.setProperty('--focus-scale', scale);
+    button.style.setProperty('--focus-x', shift(x, width, innerWidth, 0) + 'px');
+    button.style.setProperty('--focus-y', shift(y, height, innerHeight, -12) + 'px');
+    spotlight = button;
+    button.classList.add('is-spotlit');
+  }
+  menu.querySelectorAll('.menu-btn').forEach(function (button) {
+    button.addEventListener('pointerenter', focusButton);
+    button.addEventListener('pointerleave', function () {
+      if (spotlight === button) clearSpotlight();
     });
-  }
-  if (window.ResizeObserver) {
-    var menuObserver = new ResizeObserver(alignMenuSurfaces);
-    menuButtons.forEach(function (button) { menuObserver.observe(button); });
-  }
-  addEventListener('bm:web', alignMenuSurfaces);
-  alignMenuSurfaces();
+  });
+  addEventListener('blur', clearSpotlight);
+  addEventListener('resize', clearSpotlight);
+  addEventListener('view:open', clearSpotlight);
+  addEventListener('pagehide', clearSpotlight);
   function enabled() { return !root.matches('.fx-muted,.serious'); }
   function cancel(node) {
     var animation = running.get(node);
