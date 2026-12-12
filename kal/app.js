@@ -6,7 +6,7 @@ const SESSION_KEY = 'bmFoodSession', SEEN_KEY = 'kalSeen';
 const CHANNEL = '«Добрянка RolePlay»';
 const SIDE = 1024, SHAWARMA_KCAL = 650, RUN_KCAL_PER_MIN = 10;
 const DOUBLE_TAP_MS = 320, TAP_MS = 280, SWIPE_PX = 60, DAY_MS = 864e5, ZONE = 'Asia/Yekaterinburg', ZONE_MS = 5 * 36e5;
-const UNDO_POST_MS = 10000, UNDO_DELETE_MS = 5000, EDIT_DEBOUNCE_MS = 350, STALE_MS = 10 * 6e4, COMMENT_POLL_MS = 5000, MAX_COMMENT = 300;
+const UNDO_POST_MS = 10000, UNDO_DELETE_MS = 5000, EDIT_DEBOUNCE_MS = 350, FEED_POLL_MS = 20000, COMMENT_POLL_MS = 5000, MAX_COMMENT = 300, TOP_PX = 40;
 const GHOST_TILES = 6, GHOST_PERSON = 3, GHOST_PEOPLE = 4, GHOST_ROWS = 4, EXIT_MS = 200, BLANK = '\u00a0';
 const PORTIONS = [[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']];
 const UNREADABLE = 'Не получилось открыть фото. Попробуй другое.';
@@ -33,7 +33,7 @@ let state = {
   gate: { text: '', recheck: false, note: '' },
   me: null, home: null, known: {}, who: {}, hidden: {}, pending: null,
   layers: [], viewing: { ids: [], at: 0 }, editing: null, people: {}, board: null, period: 'week',
-  story: null, toast: null, loadingMore: false, picking: null, threads: {}, saying: null,
+  story: null, toast: null, loadingMore: false, picking: null, threads: {}, saying: null, incoming: [],
 };
 let rerender = () => {};
 let homeTurn = 0, leaving = false, savedScroll = 0, refreshedAt = 0;
@@ -226,16 +226,22 @@ function remember(meals) {
   set({ known, who });
   return ids;
 }
-function refreshHome() {
+const atTop = () => scrollY < TOP_PX && !subScreen();
+const newestFirst = (a, b) => b - a;
+function showIncoming() {
+  if (!state.incoming.length || !state.home) return;
+  set((s) => ({ incoming: [], home: Object.assign({}, s.home, { meals: s.incoming.concat(s.home.meals.filter((id) => !s.incoming.includes(id))).sort(newestFirst) }) }));
+}
+function refreshHome(live) {
   const turn = ++homeTurn;
   return api('/feed').then((data) => {
     if (turn !== homeTurn) return;
     const known = Object.assign({}, state.known), who = Object.assign({}, state.who);
     const keep = (m) => merge(known, who, m);
     let meals = data.meals.map(keep), days = data.days, more = data.more;
-    const fresh = (data.fresh || []).map((p) => {
+    const freshList = (data.fresh || []).map((p) => {
       who[p.id] = { name: p.name, avatar: p.avatar };
-      return { id: p.id, name: p.name, avatar: p.avatar, meals: p.meals.map(keep) };
+      return { id: p.id, name: p.name, avatar: p.avatar, streak: p.streak, meals: p.meals.map(keep) };
     });
     const pins = {};
     RUBRICS.forEach((r) => {
@@ -244,6 +250,18 @@ function refreshHome() {
     });
     if (data.mayor) who[data.mayor.id] = { name: data.mayor.name, avatar: data.mayor.avatar };
     const old = state.home;
+    if (live && old && meals.length && !atTop()) {
+      const oldest = meals[meals.length - 1], fresh = meals;
+      const added = fresh.filter((id) => !old.meals.includes(id));
+      const keys = days.map((d) => d.start);
+      refreshedAt = Date.now();
+      set((st) => ({
+        known, who,
+        incoming: st.incoming.filter((id) => fresh.includes(id)).concat(added.filter((id) => !st.incoming.includes(id))).sort(newestFirst),
+        home: { meals: old.meals.filter((id) => id < oldest || fresh.includes(id)), days: days.concat(old.days.filter((d) => !keys.includes(d.start))), more: old.more, fresh: freshList, pins, mayor: data.mayor || null },
+      }));
+      return;
+    }
     if (old && old.meals.length > meals.length && meals.length) {
       const oldest = meals[meals.length - 1], keys = days.map((d) => d.start);
       const older = old.meals.filter((id) => id < oldest);
@@ -254,7 +272,7 @@ function refreshHome() {
       }
     }
     refreshedAt = Date.now();
-    set({ known, who, home: { meals, days, more, fresh, pins, mayor: data.mayor || null } });
+    set({ known, who, incoming: [], home: { meals, days, more, fresh: freshList, pins, mayor: data.mayor || null } });
   }, lostAccess);
 }
 function loadMore() {
@@ -738,8 +756,10 @@ function Feed() {
   })}</div>`;
 }
 function Home({ hidden, pick }) {
-  const home = state.home;
+  const home = state.home, waiting = state.incoming.length;
   return html`<section id="home" hidden=${hidden}>
+    ${waiting && !hidden ? html`<button type="button" id="incoming" class="fresh-pill" onClick=${() => { showIncoming(); scrollTo({ top: 0, behavior: 'smooth' }); }}>
+      <${Icon} name="arrow-up" />${number(waiting)} ${plural(waiting, 'новая', 'новые', 'новых')}</button>` : null}
     <${Stories} pick=${pick} />
     <${Pins} />
     <${Feed} />
@@ -1081,10 +1101,18 @@ addEventListener('popstate', (e) => {
   popTo(e.state && e.state.kal ? e.state.depth : 0);
 });
 addEventListener('pagehide', () => { flushEdit(true); finishToast(); });
-function wake() {
-  if (document.hidden) return;
-  if (state.me && state.home && Date.now() - refreshedAt > STALE_MS) afterChange();
+function live() {
+  if (document.hidden || !state.me || !state.home || state.loadingMore) return;
+  refreshHome(true);
+  const sub = subScreen();
+  if (sub && sub.kind === 'person') loadPerson(sub.id);
+  if (sub && sub.kind === 'board') loadBoard();
 }
+function wake() {
+  if (!document.hidden && Date.now() - refreshedAt > FEED_POLL_MS) live();
+}
+setInterval(live, FEED_POLL_MS);
+addEventListener('scroll', () => { if (state.incoming.length && atTop()) showIncoming(); }, { passive: true });
 document.addEventListener('visibilitychange', wake);
 addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
 
