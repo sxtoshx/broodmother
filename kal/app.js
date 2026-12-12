@@ -879,9 +879,9 @@ function Person({ id }) {
   else if (streak && me) tag = html`<${Icon} name="flame" />${streak.best ? 'Рекорд ' + streak.best + '. Поешь сегодня — начнётся новая серия' : 'Поешь сегодня — начнётся серия'}`;
   return html`<section id="person">
     <div class="person-head"><${Avatar} name=${name} src=${avatar} crowned=${mayor} /><div><h2>${name || BLANK}</h2><p>${loaded || mayor ? status : BLANK}</p>
-      <span class=${'streak-tag' + (tag ? '' : ' empty') + (streak && !streak.now ? ' cold' : '')}>${tag || BLANK}</span></div></div>
+      <span class=${'streak-tag' + (tag ? '' : ' unset') + (streak && !streak.now ? ' cold' : '')}>${tag || BLANK}</span></div></div>
     <div class="stats">${stats.map((s) => html`<div key=${s[0]} class=${'stat' + (loaded ? '' : ' wait')}><${Icon} name=${s[0]} /><b class="num">${s[1]}</b><span>${s[2]}</span></div>`)}</div>
-    ${loaded ? html`<${Profile} p=${p} />` : html`<div class="pcard wait"></div><div class="pcard wait small"></div>`}
+    ${loaded ? html`<${Profile} p=${p} />` : html`<div class="profile"><div class="pcard wait"></div><div class="pcard wait small"></div><div class="badges wait"></div></div>`}
     ${grid}
   </section>`;
 }
@@ -891,13 +891,18 @@ function Spark({ chart }) {
   return html`<div class="spark" aria-hidden="true">${chart.map((v, i) => html`<i key=${i} class=${i === today ? 'today' : v ? '' : 'none'} style=${v ? 'height:' + Math.max(8, Math.round(v / top * 100)) + '%' : ''}></i>`)}</div>`;
 }
 function Profile({ p }) {
-  if (!p.chart) return null;
-  const days = p.chart.filter((v) => v !== null), sum = days.reduce((a, v) => a + v, 0), average = days.length ? Math.round(sum / days.length) : 0;
+  if (!p.streak) {
+    return html`<div class="profile"><div class="pcard veil"><${Icon} name="eye-off" /><div class="pline"><b>Статистика скрыта</b><span>Серию, неделю и значки видит только сам человек</span></div></div></div>`;
+  }
+  const days = (p.chart || []).filter((v) => v !== null), sum = days.reduce((a, v) => a + v, 0), average = days.length ? Math.round(sum / days.length) : 0;
+  const week = !p.chart ? 'калории скрыты' : sum ? 'в среднем ' + number(average) + ' ккал в день' : 'пока пусто';
   return html`<div class="profile">
-    <div class="pcard"><div class="pline"><b>Эта неделя</b><span>${sum ? 'в среднем ' + number(average) + ' ккал в день' : 'пока пусто'}</span></div><${Spark} chart=${p.chart} /></div>
-    ${p.favorite ? html`<div class="pcard small"><${Icon} name="utensils" /><div class="pline"><b>${p.favorite.name}</b><span>любимое блюдо, ${p.favorite.count} ${plural(p.favorite.count, 'тарелка', 'тарелки', 'тарелок')}</span></div></div>` : null}
-    ${p.badges && p.badges.length ? html`<div class="badges" aria-label="Значки">${p.badges.map((b) => html`<button key=${b.code} type="button" class="badge-chip" onClick=${() => toast(b.title + ': ' + b.why.charAt(0).toLowerCase() + b.why.slice(1))}>
-      <${Icon} name=${BADGE_ICONS[b.code] || 'award'} />${b.title}${b.count ? ' ×' + b.count : ''}</button>`)}</div>` : null}
+    <div class="pcard"><div class="pline"><b>Эта неделя</b><span>${week}</span></div>${p.chart ? html`<${Spark} chart=${p.chart} />` : null}</div>
+    <div class="pcard small"><${Icon} name="utensils" /><div class="pline">${p.favorite
+      ? html`<b>${p.favorite.name}</b><span>любимое блюдо, ${p.favorite.count} ${plural(p.favorite.count, 'тарелка', 'тарелки', 'тарелок')}</span>`
+      : html`<b>Любимого блюда пока нет</b><span>появится после первых тарелок</span>`}</div></div>
+    <div class="badges" aria-label="Значки">${p.badges.length ? p.badges.map((b) => html`<button key=${b.code} type="button" class="badge-chip" onClick=${() => toast(b.title + ': ' + b.why.charAt(0).toLowerCase() + b.why.slice(1))}>
+      <${Icon} name=${BADGE_ICONS[b.code] || 'award'} />${b.title}${b.count ? ' ×' + b.count : ''}</button>`) : html`<span class="badges-none">Значков пока нет</span>`}</div>
   </div>`;
 }
 
