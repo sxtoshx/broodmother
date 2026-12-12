@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
-import { createHmac } from 'node:crypto';
+import { createDecipheriv, createECDH, createHmac, hkdfSync, randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -78,7 +78,7 @@ const serve = async (t, options = {}) => {
   const like = (session, id, liked = true) => call('/api/food/like', { body: { id, liked }, session });
   const react = (session, id, kind) => call('/api/food/like', { body: { id, kind }, session });
   const feed = async (session) => (await (await call('/api/food/feed', { session })).json()).meals;
-  return { url, call, login, upload, publish, post, fix, like, react, feed, dir, clock, port: server.address().port };
+  return { url, call, login, upload, publish, post, fix, like, react, feed, dir, clock, notify: app.notify, port: server.address().port };
 };
 
 test('only real JPEG bytes pass, whatever the data URL claims', () => {
@@ -115,7 +115,7 @@ test('login hands out a session and says whether the person is subscribed', asyn
   assert.equal((await (await app.call('/api/food/login', { body: { id_token: 'token-eve' } })).json()).eligible, 'not_subscribed');
   assert.equal((await app.call('/api/food/login', { body: { id_token: 'forged' } })).status, 401);
   assert.equal((await app.call('/api/food/login', { body: { id_token: 'down' } })).status, 503);
-  assert.deepEqual(await (await app.call('/api/food/config')).json(), { client_id: '9137358066' });
+  assert.equal((await (await app.call('/api/food/config')).json()).client_id, '9137358066');
 });
 
 test('nothing is visible or uploadable without a session, and non-subscribers are turned away', async (t) => {
@@ -1056,4 +1056,188 @@ test('hidden stats leave others only the name, the grid, the place and the plate
   assert.deepEqual([own.streak, own.week.kcal], [{ now: 1, best: 1 }, 200]);
   const { fresh } = await (await app.call('/api/food/feed', { session: bob })).json();
   assert.equal(fresh[0].streak, null);
+});
+
+const phone = (endpoint = `https://web.push.apple.com/${randomBytes(6).toString('hex')}`) => {
+  const ecdh = createECDH('prime256v1');
+  ecdh.generateKeys();
+  const auth = randomBytes(16);
+  const subscription = { endpoint, keys: { p256dh: ecdh.getPublicKey().toString('base64url'), auth: auth.toString('base64url') } };
+  const read = (body) => {
+    const salt = body.subarray(0, 16), idlen = body[20], sender = body.subarray(21, 21 + idlen), sealed = body.subarray(21 + idlen);
+    const hkdf = (secret, s2, info, n) => Buffer.from(hkdfSync('sha256', secret, s2, info, n));
+    const ikm = hkdf(ecdh.computeSecret(sender), auth, Buffer.concat([Buffer.from('WebPush: info\0'), ecdh.getPublicKey(), sender]), 32);
+    const decipher = createDecipheriv('aes-128-gcm', hkdf(ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16), hkdf(ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12));
+    decipher.setAuthTag(sealed.subarray(-16));
+    const plain = Buffer.concat([decipher.update(sealed.subarray(0, -16)), decipher.final()]);
+    return JSON.parse(plain.subarray(0, plain.lastIndexOf(2)).toString());
+  };
+  return { subscription, read };
+};
+const postbox = (status = 201) => {
+  const sent = [];
+  const pusher = async (endpoint, init) => { sent.push({ endpoint, headers: init.headers, body: Buffer.from(init.body) }); return { ok: status < 300, status, body: null }; };
+  return { sent, pusher };
+};
+const subscribe = (app, session, device) => app.call('/api/food/push', { body: device.subscription, session });
+
+test('push subscriptions take only known push services and well-formed keys, and can be dropped', async (t) => {
+  const box = postbox();
+  const app = await serve(t, { pusher: box.pusher });
+  const ann = await app.login('token-ann');
+  const config = await (await app.call('/api/food/config')).json();
+  assert.equal(Buffer.from(config.vapid, 'base64url').length, 65);
+  const device = phone();
+  assert.equal((await subscribe(app, ann, device)).status, 200);
+  for (const endpoint of ['https://172.30.8.1/x', 'http://web.push.apple.com/x', 'https://evil.com/web.push.apple.com']) {
+    assert.equal((await subscribe(app, ann, phone(endpoint))).status, 400, endpoint);
+  }
+  assert.equal((await app.call('/api/food/push', { body: { ...device.subscription, keys: { p256dh: 'AAAA', auth: 'BBBB' } }, session: ann })).status, 400);
+  assert.equal((await app.call('/api/food/unpush', { body: { endpoint: device.subscription.endpoint }, session: ann })).status, 200);
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(join(app.dir, 'food.db'));
+  assert.equal(db.prepare('SELECT count(*) AS n FROM pushes').get().n, 0);
+  db.close();
+});
+
+test('a post link opens one plate', async (t) => {
+  const app = await serve(t);
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  const id = await app.post(ann);
+  const post = await (await app.call(`/api/food/post?id=${id}`, { session: bob })).json();
+  assert.deepEqual([post.id, post.items, post.mine], [id, ['Борщ'], false]);
+  assert.equal((await app.call(`/api/food/post?id=${id + 1}`, { session: bob })).status, 404);
+});
+
+test('a win waits for nine in the morning and arrives once', async (t) => {
+  const box = postbox();
+  const { app, at } = await scene(t, '2026-12-08T10:00:00', { pusher: box.pusher });
+  const device = phone();
+  const ann = await at('2026-12-08T10:00:00', 'token-ann');
+  const a = await app.post(ann, jpeg(1));
+  await subscribe(app, ann, device);
+  await app.react(await at('2026-12-08T12:00:00', 'token-eve'), a, 'heart');
+  for (const time of ['2026-12-09T00:30:00', '2026-12-09T08:59:00']) {
+    app.clock.now = perm(time);
+    await app.notify();
+  }
+  assert.equal(box.sent.length, 0);
+  app.clock.now = perm('2026-12-09T09:00:00');
+  await app.notify();
+  app.clock.now = perm('2026-12-09T09:01:00');
+  await app.notify();
+  assert.equal(box.sent.length, 1);
+  const [push] = box.sent;
+  assert.equal(push.endpoint, device.subscription.endpoint);
+  assert.deepEqual([push.headers['Content-Encoding'], push.headers.TTL], ['aes128gcm', '43200']);
+  assert.match(push.headers.Authorization, /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=[\w-]+$/);
+  const message = device.read(push.body);
+  assert.match(message.body, /блюдо дня/);
+  assert.deepEqual([message.url, message.tag], [`./#p${a}`, 'won']);
+});
+
+test('wins due together come as one notification, and with the comments that is all', async (t) => {
+  const box = postbox();
+  const { app, at } = await scene(t, '2027-01-31T10:00:00', { pusher: box.pusher });
+  const device = phone();
+  const ann = await at('2027-01-31T10:00:00', 'token-ann');
+  const a = await app.post(ann, jpeg(1));
+  await subscribe(app, await at('2027-01-31T10:01:00', 'token-ann'), device);
+  await app.react(await at('2027-01-31T12:00:00', 'token-eve'), a, 'heart');
+  await say(app, await at('2027-01-31T20:00:00', 'token-bob'), a, 'дай кусочек');
+  for (const time of ['2027-02-01T09:00:00', '2027-02-01T09:01:00', '2027-02-01T20:00:00']) {
+    app.clock.now = perm(time);
+    await app.notify();
+  }
+  const messages = box.sent.map((p) => device.read(p.body));
+  assert.deepEqual(messages.map((m) => m.tag), ['won', 'comments']);
+  for (const word of ['блюдо дня', 'блюдо недели', 'блюдо месяца', 'мэр']) assert.match(messages[0].body, new RegExp(word));
+  assert.match(messages[1].body, /1 новый комментарий/);
+});
+
+test('comments the person already saw in the app are not pushed, and replies count anywhere', async (t) => {
+  const box = postbox();
+  const { app, at } = await scene(t, '2026-12-08T10:00:00', { pusher: box.pusher });
+  const device = phone();
+  const ann = await at('2026-12-08T10:00:00', 'token-ann');
+  const a = await app.post(ann, jpeg(1));
+  await subscribe(app, ann, device);
+  const tick = async (time) => { app.clock.now = perm(time); await app.notify(); };
+  await say(app, await at('2026-12-08T12:00:00', 'token-bob'), a, 'видел?');
+  await app.feed(await at('2026-12-08T12:01:00', 'token-ann'));
+  await tick('2026-12-08T12:05:00');
+  assert.equal(box.sent.length, 0);
+  await say(app, await at('2026-12-08T12:30:00', 'token-bob'), a, 'а теперь?');
+  await tick('2026-12-08T12:35:00');
+  await say(app, await at('2026-12-08T13:00:00', 'token-bob'), a, 'ау');
+  await tick('2026-12-08T13:05:00');
+  assert.equal(box.sent.length, 1);
+  const b = await app.post(await at('2026-12-08T13:10:00', 'token-bob'), jpeg(2));
+  await say(app, await at('2026-12-08T13:20:00', 'token-eve'), b, '@Аня ты где', 101);
+  await tick('2026-12-08T14:36:00');
+  assert.equal(box.sent.length, 2);
+  assert.match(device.read(box.sent[1].body).body, /2 новых комментария/);
+});
+
+test('a streak reminder comes from eight in the evening, only for two days or more and an empty today', async (t) => {
+  const box = postbox();
+  const { app, at } = await scene(t, '2026-12-07T10:00:00', { pusher: box.pusher });
+  const device = phone();
+  await app.post(await at('2026-12-07T10:00:00', 'token-ann'), jpeg(1));
+  const ann = await at('2026-12-08T10:00:00', 'token-ann');
+  await app.post(ann, jpeg(2));
+  await subscribe(app, ann, device);
+  const tick = async (time) => { app.clock.now = perm(time); await app.notify(); };
+  await tick('2026-12-09T19:59:00');
+  await tick('2026-12-09T20:00:00');
+  await tick('2026-12-09T21:00:00');
+  assert.deepEqual(box.sent.map((p) => device.read(p.body).tag), ['streak']);
+  assert.match(device.read(box.sent[0].body).body, /2 дня подряд/);
+  await app.post(await at('2026-12-10T10:00:00', 'token-ann'), jpeg(3));
+  await tick('2026-12-10T20:00:00');
+  assert.equal(box.sent.length, 1);
+});
+
+test('the third push of a day is the last, and a switched-off kind stays silent', async (t) => {
+  const box = postbox();
+  const { app, at } = await scene(t, '2026-12-07T10:00:00', { pusher: box.pusher });
+  const device = phone();
+  await app.post(await at('2026-12-07T10:00:00', 'token-ann'), jpeg(1));
+  const ann = await at('2026-12-08T10:00:00', 'token-ann');
+  const a = await app.post(ann, jpeg(2));
+  await subscribe(app, ann, device);
+  await app.react(await at('2026-12-08T12:00:00', 'token-eve'), a, 'heart');
+  const tick = async (time) => { app.clock.now = perm(time); await app.notify(); };
+  await tick('2026-12-09T09:00:00');
+  await say(app, await at('2026-12-09T11:00:00', 'token-bob'), a, 'раз');
+  await tick('2026-12-09T11:01:00');
+  await say(app, await at('2026-12-09T13:30:00', 'token-bob'), a, 'два');
+  await tick('2026-12-09T13:31:00');
+  await tick('2026-12-09T20:00:00');
+  assert.deepEqual(box.sent.map((p) => device.read(p.body).tag), ['won', 'comments', 'comments']);
+  await settle(app, await at('2026-12-10T08:00:00', 'token-ann'), { push_comments: false });
+  await say(app, await at('2026-12-10T11:00:00', 'token-bob'), a, 'три');
+  await tick('2026-12-10T11:01:00');
+  assert.equal(box.sent.length, 3);
+});
+
+test('a gone subscription is dropped, and an old win never reaches a new subscriber', async (t) => {
+  const box = postbox(410);
+  const { app, at } = await scene(t, '2026-12-01T10:00:00', { pusher: box.pusher });
+  const a = await app.post(await at('2026-12-01T10:00:00', 'token-ann'), jpeg(1));
+  await app.react(await at('2026-12-01T12:00:00', 'token-eve'), a, 'heart');
+  const ann = await at('2026-12-09T10:00:00', 'token-ann');
+  await subscribe(app, ann, phone());
+  app.clock.now = perm('2026-12-09T20:00:00');
+  await app.notify();
+  assert.equal(box.sent.length, 0);
+  await say(app, await at('2026-12-09T21:00:00', 'token-bob'), a, 'старьё');
+  app.clock.now = perm('2026-12-09T21:01:00');
+  await app.notify();
+  await app.notify();
+  assert.equal(box.sent.length, 1);
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(join(app.dir, 'food.db'));
+  assert.equal(db.prepare('SELECT count(*) AS n FROM pushes').get().n, 0);
+  db.close();
 });

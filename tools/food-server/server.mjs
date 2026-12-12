@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { telegramVerifier } from '../telegram-login.mjs';
 import { badgesOf, favoriteOf, streakOf, weekChart } from './stats.mjs';
+import { encryptPush, vapidAuth, vapidKeys } from './push.mjs';
 
 const MAX_BODY = 3_000_000;
 const MAX_PHOTO = 1_000_000;
@@ -14,6 +15,15 @@ const MAX_ITEMS = 12;
 const MAX_NOTE = 200;
 const MAX_COMMENT = 300;
 const FLAGS = ['hide_stats', 'hide_kcal', 'push_won', 'push_comments', 'push_streak'];
+const QUIET_UNTIL = 9;
+const STREAK_FROM = 20;
+const DAILY_PUSHES = 3;
+const COMMENT_GAP = 2 * 3600_000;
+const WIN_FRESH = 36 * 3600_000;
+const SENT_DAYS = 40;
+const PUSH_TTL = '43200';
+const PUSH_HOSTS = [/^web\.push\.apple\.com$/, /\.push\.apple\.com$/, /^fcm\.googleapis\.com$/, /\.push\.services\.mozilla\.com$/, /\.notify\.windows\.com$/];
+const WIN_WORDS = { day: 'блюдо дня', week: 'блюдо недели', month: 'блюдо месяца' };
 const COMMENTS_PER_DAY = 50;
 const DAY_OFFSET = 5 * 3600_000;
 
@@ -192,6 +202,21 @@ const WINS = `
   )
   SELECT kind, starts, ends, id, likes FROM ranked WHERE place = 1`;
 
+const plural = (n, one, few, many) => {
+  const last = n % 10, tens = n % 100;
+  if (last === 1 && tens !== 11) return one;
+  return last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? few : many;
+};
+const listRu = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} и ${words.at(-1)}`);
+const pushEndpoint = (value) => {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.port && value.length <= 1000 && PUSH_HOSTS.some((host) => host.test(url.hostname)) ? value : null;
+  } catch {
+    return null;
+  }
+};
+
 const reactionWish = (body) => {
   if (body && 'kind' in body) return body.kind === null || REACTIONS.includes(body.kind) ? { kind: body.kind, keep: false } : null;
   if (typeof body?.liked === 'boolean') return { kind: body.liked ? 'heart' : null, keep: true };
@@ -220,6 +245,7 @@ export function createApp({
   userLimit = 10,
   inflightLimit = 4,
   fetcher = fetch,
+  pusher = fetch,
   files,
   now = Date.now,
   logger = console.log,
@@ -231,6 +257,7 @@ export function createApp({
     .then((r) => (r.ok ? r.arrayBuffer().then((b) => Buffer.from(b)) : null)));
   mkdirSync(photos, { recursive: true });
 
+  const vapid = vapidKeys(botToken);
   const db = new DatabaseSync(file);
   db.exec(`
     PRAGMA journal_mode = WAL;
@@ -254,6 +281,9 @@ export function createApp({
     CREATE INDEX IF NOT EXISTS comments_user ON comments (user, at);
     CREATE TABLE IF NOT EXISTS hidden (id INTEGER PRIMARY KEY AUTOINCREMENT, user INTEGER NOT NULL, at INTEGER NOT NULL, until INTEGER);
     CREATE UNIQUE INDEX IF NOT EXISTS hidden_active ON hidden (user) WHERE until IS NULL;
+    CREATE TABLE IF NOT EXISTS pushes (endpoint TEXT PRIMARY KEY, user INTEGER NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS pushes_user ON pushes (user);
+    CREATE TABLE IF NOT EXISTS sent (user INTEGER NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user, key));
   `);
   db.function('period_start', { deterministic: true }, (kind, t) => PERIODS[kind].start(t));
   db.function('period_end', { deterministic: true }, (kind, t) => PERIODS[kind].end(t));
@@ -324,14 +354,28 @@ export function createApp({
         AND h.at < period_end('week', m.at) AND (h.until IS NULL OR h.until >= period_end('week', m.at)))
       GROUP BY week, m.user`),
     touch: db.prepare('UPDATE users SET active_at = ? WHERE id = ?'),
-    settingsOf: db.prepare('SELECT hide_stats, hide_kcal, push_won, push_comments, push_streak FROM users WHERE id = ?'),
+    settingsOf: db.prepare('SELECT hide_stats, hide_kcal, push_won, push_comments, push_streak, active_at FROM users WHERE id = ?'),
+    savePush: db.prepare(`INSERT INTO pushes (endpoint, user, p256dh, auth, at) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT (endpoint) DO UPDATE SET user = excluded.user, p256dh = excluded.p256dh, auth = excluded.auth, at = excluded.at`),
+    dropPush: db.prepare('DELETE FROM pushes WHERE endpoint = ?'),
+    dropOwnPush: db.prepare('DELETE FROM pushes WHERE endpoint = ? AND user = ?'),
+    subscribers: db.prepare('SELECT user, min(at) AS since FROM pushes GROUP BY user'),
+    devices: db.prepare('SELECT endpoint, p256dh, auth FROM pushes WHERE user = ?'),
+    sentKey: db.prepare('SELECT 1 AS yes FROM sent WHERE user = ? AND key = ?'),
+    markSent: db.prepare('INSERT OR IGNORE INTO sent (user, key, at) VALUES (?, ?, ?)'),
+    sendsSince: db.prepare("SELECT count(*) AS n FROM (SELECT DISTINCT at, substr(key, 1, instr(key, ':') - 1) FROM sent WHERE user = ? AND at >= ?)"),
+    lastCommentsPush: db.prepare("SELECT max(at) AS at FROM sent WHERE user = ? AND key LIKE 'comments:%'"),
+    unseenComments: db.prepare(`SELECT c.meal, m.items FROM comments c JOIN meals m ON m.id = c.meal
+      WHERE c.user != ? AND c.at > ? AND m.published = 1 AND (m.user = ? OR c.reply_to = ?) ORDER BY c.id`),
+    forgetSent: db.prepare('DELETE FROM sent WHERE at < ?'),
     hiddenNow: db.prepare('SELECT 1 AS yes FROM hidden WHERE user = ? AND until IS NULL'),
     hide: db.prepare('INSERT OR IGNORE INTO hidden (user, at) VALUES (?, ?)'),
     unhide: db.prepare('UPDATE hidden SET until = ? WHERE user = ? AND until IS NULL'),
     flags: Object.fromEntries(FLAGS.map((flag) => [flag, db.prepare(`UPDATE users SET ${flag} = ? WHERE id = ?`)])),
     userMeals: db.prepare('SELECT id, media FROM meals WHERE user = ?'),
     forgetUser: ['DELETE FROM meals WHERE user = ?', 'DELETE FROM comments WHERE user = ?', 'UPDATE likes SET user = -id WHERE user = ?',
-      'DELETE FROM hidden WHERE user = ?', 'DELETE FROM avatars WHERE user = ?', 'DELETE FROM users WHERE id = ?'].map((sql) => db.prepare(sql)),
+      'DELETE FROM hidden WHERE user = ?', 'DELETE FROM pushes WHERE user = ?', 'DELETE FROM sent WHERE user = ?',
+      'DELETE FROM avatars WHERE user = ?', 'DELETE FROM users WHERE id = ?'].map((sql) => db.prepare(sql)),
     residentTotals: db.prepare('SELECT count(*) AS total, max(at) AS last FROM meals WHERE user = ? AND published = 1'),
     residentMeals: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
       WHERE m.user = ? AND m.photo = 1 AND m.published = 1 ORDER BY m.id DESC LIMIT ${PERSON_PAGE}`),
@@ -433,6 +477,7 @@ export function createApp({
       q.dropMeal.run(id);
     }
     q.forgetAttempts.run(now() - 2 * DAY);
+    q.forgetSent.run(now() - SENT_DAYS * DAY);
   };
 
   const request = (image, prompt) => JSON.stringify({
@@ -846,6 +891,114 @@ export function createApp({
     return { ok: true };
   };
 
+  const subscribePush = async (req) => {
+    const user = await member(req);
+    const body = await readBody(req);
+    const endpoint = pushEndpoint(body?.endpoint);
+    const p256dh = String(body?.keys?.p256dh || ''), auth = String(body?.keys?.auth || '');
+    const point = Buffer.from(p256dh, 'base64url'), secret = Buffer.from(auth, 'base64url');
+    if (!endpoint || point.length !== 65 || point[0] !== 4 || secret.length !== 16) throw new Fail(400, 'Кривая подписка на уведомления.');
+    q.savePush.run(endpoint, user, p256dh, auth, now());
+    return { ok: true };
+  };
+  const unsubscribePush = async (req) => {
+    const user = sessionUser(req);
+    q.dropOwnPush.run(String((await readBody(req))?.endpoint || ''), user);
+    return { ok: true };
+  };
+  const onePost = async (req, url) => {
+    const user = await member(req);
+    return present(q.post.get(visibleMeal(url.searchParams.get('id')).id), user, winsById());
+  };
+
+  const dishOf = (meal) => JSON.parse(meal.items)[0]?.name || 'тарелка';
+  const winMessage = (items) => {
+    const plates = items.filter((i) => i.meal).sort((a, b) => b.end - a.end);
+    const mayorToo = items.some((i) => i.kind === 'mayor');
+    if (!plates.length) return { title: 'Победа!', body: 'Ты — мэр Добрянки: съел больше всех за неделю.', url: './#board', tag: 'won' };
+    const one = new Set(plates.map((i) => i.meal.id)).size === 1;
+    const who = one ? `Твоя тарелка «${dishOf(plates[0].meal)}»` : 'Твои тарелки';
+    const body = `${who} — ${listRu(plates.map((i) => WIN_WORDS[i.kind]))}${mayorToo ? ', а ты — мэр Добрянки' : ''}.`;
+    return { title: 'Победа!', body, url: `./#p${plates[0].meal.id}`, tag: 'won' };
+  };
+  const commentMessage = (unseen) => {
+    const n = unseen.length, meals = [...new Set(unseen.map((c) => c.meal))];
+    const where = meals.length === 1 ? ` к «${dishOf(unseen[0])}»` : '';
+    return { title: 'Комментарии', body: `${n} ${plural(n, 'новый комментарий', 'новых комментария', 'новых комментариев')}${where}`, url: meals.length === 1 ? `./#p${meals[0]}` : './', tag: 'comments' };
+  };
+  const streakMessage = (run) => ({
+    title: 'Серия под угрозой', body: `🔥 ${run} ${plural(run, 'день', 'дня', 'дней')} подряд сгорят в полночь. Сфоткай, что ешь.`, url: './', tag: 'streak',
+  });
+  const owedWins = (user, t, wins, lastMayor) => {
+    const items = [];
+    for (const [id, list] of wins) {
+      const meal = q.meal.get(id);
+      if (meal?.user !== user) continue;
+      for (const w of list) {
+        const end = PERIODS[w.kind].end(w.start);
+        if (end <= t && t - end <= WIN_FRESH) items.push({ key: `won:${w.kind}:${w.start}`, kind: w.kind, meal, end });
+      }
+    }
+    if (lastMayor?.user === user && t - weekStart(t) <= WIN_FRESH) items.push({ key: `won:mayor:${lastMayor.week}`, kind: 'mayor', end: weekStart(t) });
+    return items.filter((i) => !q.sentKey.get(user, i.key));
+  };
+  const deliver = async (user, { keys, message }, t) => {
+    const payload = JSON.stringify(message);
+    let delivered = false;
+    for (const device of q.devices.all(user)) {
+      let status;
+      try {
+        const res = await pusher(device.endpoint, {
+          method: 'POST',
+          headers: { TTL: PUSH_TTL, Urgency: 'normal', 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', Authorization: vapidAuth(device.endpoint, vapid, t) },
+          body: encryptPush(payload, device),
+          signal: AbortSignal.timeout(10_000),
+        });
+        status = res.status;
+        await res.body?.cancel?.();
+      } catch (err) {
+        logger(`push to user ${user} failed: ${err.message}`);
+        continue;
+      }
+      if (status === 404 || status === 410) q.dropPush.run(device.endpoint);
+      else if (status < 500 && status !== 429) delivered = true;
+      if (status >= 300) logger(`push to user ${user} answered ${status}`);
+    }
+    if (delivered) for (const key of keys) q.markSent.run(user, key, t);
+  };
+  let notifying = false;
+  const notify = async () => {
+    if (notifying) return;
+    notifying = true;
+    try {
+      const t = now(), hour = new Date(t + DAY_OFFSET).getUTCHours(), today = dayStart(t);
+      const subscribers = hour < QUIET_UNTIL ? [] : q.subscribers.all();
+      if (!subscribers.length) return;
+      const wins = winsById(), lastWeek = weekStart(weekStart(t) - 1), lastMayor = weekMayors().get(lastWeek);
+      for (const { user, since } of subscribers) {
+        const flags = q.settingsOf.get(user);
+        if (!flags) continue;
+        const groups = [];
+        const owed = flags.push_won ? owedWins(user, t, wins, lastMayor) : [];
+        if (owed.length) groups.push({ keys: owed.map((i) => i.key), message: winMessage(owed) });
+        const lastComments = q.lastCommentsPush.get(user).at ?? 0;
+        if (flags.push_comments && t - lastComments >= COMMENT_GAP) {
+          const unseen = q.unseenComments.all(user, Math.max(lastComments, since, flags.active_at), user, user);
+          if (unseen.length) groups.push({ keys: [`comments:${t}`], message: commentMessage(unseen) });
+        }
+        if (flags.push_streak && hour >= STREAK_FROM && !q.sentKey.get(user, `streak:${today}`)) {
+          const days = q.days.all(user).map((r) => r.day);
+          const run = days.includes(today) ? 0 : streakOf(days, today).now;
+          if (run >= 2) groups.push({ keys: [`streak:${today}`], message: streakMessage(run) });
+        }
+        const budget = DAILY_PUSHES - q.sendsSince.get(user, today).n;
+        for (const group of groups.slice(0, Math.max(0, budget))) await deliver(user, group, t);
+      }
+    } finally {
+      notifying = false;
+    }
+  };
+
   const photo = (url, id) => {
     const meal = q.meal.get(id);
     if (!signedFor(url, 'photo', id) || !meal?.photo || !meal.published) throw new Fail(404, 'Нет такого фото.');
@@ -853,7 +1006,10 @@ export function createApp({
   };
 
   const routes = {
-    'GET /api/food/config': () => ({ client_id: botId }),
+    'GET /api/food/config': () => ({ client_id: botId, vapid: vapid.publicKey }),
+    'GET /api/food/post': onePost,
+    'POST /api/food/push': subscribePush,
+    'POST /api/food/unpush': unsubscribePush,
     'POST /api/food/login': login,
     'GET /api/food/me': me,
     'POST /api/food/estimate': estimate,
@@ -906,7 +1062,7 @@ export function createApp({
   };
 
   prune();
-  return { handle, prune, close: () => db.close() };
+  return { handle, prune, notify, close: () => db.close() };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -926,6 +1082,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     userLimit: Number(env.FOOD_USER_LIMIT) || undefined,
   });
   setInterval(app.prune, 3600_000).unref();
+  setInterval(() => app.notify().catch((err) => console.error(`food notify failed: ${err.stack || err}`)), 60_000).unref();
   process.on('uncaughtException', (err) => console.error(`food uncaught: ${err.stack || err}`));
   process.on('unhandledRejection', (err) => console.error(`food unhandled: ${err?.stack || err}`));
   createServer(app.handle).listen(port, () => console.log(`food on :${port}, channel ${env.CHANNEL_ID || 'not set'}`));
