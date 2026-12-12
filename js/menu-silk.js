@@ -54,7 +54,7 @@
     ctx.restore();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fff';
-    ctx.font = '800 43px "Site Display", "Golos UI", sans-serif';
+    ctx.font = '800 ' + (label.length > 10 ? 34 : 43) + 'px "Site Display", "Golos UI", sans-serif';
     ctx.fillText(label, 0, 94 + release * 30, 290);
     ctx.restore();
   }
@@ -96,12 +96,17 @@
     canvas.setAttribute('aria-hidden', 'true');
     document.body.appendChild(canvas);
     var clock = run.animations[0], frame;
-    var label = (run.button.querySelector('.node-name') || run.button.querySelector('b')).textContent.trim();
+    var sectionLabel = (run.button.querySelector('.node-name') || run.button.querySelector('b')).textContent.trim();
+    function caption() {
+      return run.closing ? 'АЗАЛИНАПРИСТ' : sectionLabel;
+    }
     if (still) {
       // The same signature without scale, camera movement or flashing particles.
-      ctx.fillStyle = '#091726';
-      ctx.fillRect(0, 0, w, h);
-      crest(ctx, {x:0, y:0, width:w, height:h}, .46, color, label);
+      run.drawCaption = function () {
+        ctx.fillStyle = '#091726';
+        ctx.fillRect(0, 0, w, h);
+        crest(ctx, {x:0, y:0, width:w, height:h}, .46, color, caption());
+      };
       run.animations.push(canvas.animate([
         {opacity:0}, {opacity:1, offset:.35}, {opacity:1, offset:.55}, {opacity:0}
       ], {duration:run.duration, fill:'both', easing:'ease-in-out'}));
@@ -212,7 +217,7 @@
             ctx.stroke();
           });
         }
-        crest(ctx, box, t, color, label);
+        crest(ctx, box, t, color, caption());
       }
       frame = requestAnimationFrame(paint);
     }

@@ -166,6 +166,7 @@
 
   function playPortal(run, closing) {
     run.closing = closing;
+    if (run.drawCaption) run.drawCaption();
     run.panel.inert = closing || run.wasInert;
     run.animations.forEach(function (anim) {
       anim.playbackRate = closing ? -1.36 : 1;
