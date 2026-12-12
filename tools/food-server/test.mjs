@@ -6,7 +6,7 @@ import { createDecipheriv, createECDH, createHmac, hkdfSync, randomBytes } from 
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createApp, monthEnd, monthStart, readJpeg, scale, sniffImage, tidy, weekStart } from './server.mjs';
+import { SYSTEM, SCHEMA, createApp, monthEnd, monthStart, readJpeg, scale, sniffImage, tidy, weekStart } from './server.mjs';
 
 const segment = (marker, payload) => Buffer.concat([Buffer.from([0xff, marker, (payload.length + 2) >> 8, (payload.length + 2) & 255]), Buffer.from(payload)]);
 const latin = (text) => Buffer.from(text, 'latin1');
@@ -138,7 +138,7 @@ test('an estimated photo is stored, shown in the feed through a signed link, and
   const res = await app.upload(ann, jpeg());
   const { post, ...result } = await res.json();
   assert.equal(res.status, 200);
-  assert.deepEqual({ ...result, id: undefined }, { ...ESTIMATE, id: undefined, published: true, left: 9 });
+  assert.deepEqual({ ...result, id: undefined }, { ...ESTIMATE, joke: '', id: undefined, published: true, left: 9 });
   assert.deepEqual([post.id, post.mine, post.author, post.kcal_min], [result.id, true, 101, 150]);
   assert.equal(calls[0].url, 'https://opencode.ai/inference/anthropic/v1/messages');
   assert.equal(calls[0].init.headers.authorization, 'Bearer test-key');
@@ -351,7 +351,7 @@ test('a fix recounts the stored photo with the note and the previous items, and 
   const res = await app.fix(ann, id);
   assert.equal(res.status, 200);
   const { post, ...body } = await res.json();
-  assert.deepEqual(body, { ...CHICKEN, id, published: true, left: 8 });
+  assert.deepEqual(body, { ...CHICKEN, joke: '', id, published: true, left: 8 });
   assert.deepEqual([post.id, post.kcal_min, post.detail.base], [id, 400, CHICKEN.items]);
   const [picture, prompt] = sent[1].messages[0].content;
   assert.deepEqual([picture.source.media_type, picture.source.data], ['image/jpeg', shot(6, { meta: false }).toString('base64')]);
@@ -1240,4 +1240,31 @@ test('a gone subscription is dropped, and an old win never reaches a new subscri
   const db = new DatabaseSync(join(app.dir, 'food.db'));
   assert.equal(db.prepare('SELECT count(*) AS n FROM pushes').get().n, 0);
   db.close();
+});
+
+test('the plate keeps the model\'s joke, shows it, and a fix writes a new one', async (t) => {
+  const answers = [{ ...ESTIMATE, joke: '  Борщ без сметаны — бульон с амбициями  ' }, { ...CHICKEN, joke: 'Курица честнее свинины' }];
+  const bodies = [];
+  const fetcher = async (url, init) => { bodies.push(JSON.parse(init.body)); return reply(answers[bodies.length - 1])(); };
+  const app = await serve(t, { fetcher });
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  const id = await app.post(ann);
+  assert.equal((await app.feed(bob))[0].joke, 'Борщ без сметаны — бульон с амбициями');
+  assert.equal((await app.fix(ann, id)).status, 200);
+  assert.equal((await app.feed(bob))[0].joke, 'Курица честнее свинины');
+  assert.equal(bodies[0].output_config.format.schema.required.includes('joke'), true);
+});
+
+test('a joke is cut at 140 characters and anything else becomes empty', () => {
+  assert.equal(tidy({ ...ESTIMATE, joke: 'х'.repeat(300) }).joke.length, 140);
+  assert.equal(tidy({ ...ESTIMATE, joke: 42 }).joke, '');
+  assert.equal(tidy(ESTIMATE).joke, '');
+});
+
+test('the prompt roasts the food and never the person', () => {
+  assert.match(SYSTEM, /joke/);
+  assert.match(SYSTEM, /мат/);
+  assert.match(SYSTEM, /не шути про тело, вес и внешность/i);
+  assert.match(SYSTEM, /политик/);
+  assert.deepEqual(SCHEMA.properties.joke, { type: 'string' });
 });
