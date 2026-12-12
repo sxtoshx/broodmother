@@ -13,6 +13,7 @@ const MAX_SIDE = 2048;
 const MAX_ITEMS = 12;
 const MAX_NOTE = 200;
 const MAX_COMMENT = 300;
+const FLAGS = ['hide_stats', 'hide_kcal', 'push_won', 'push_comments', 'push_streak'];
 const COMMENTS_PER_DAY = 50;
 const DAY_OFFSET = 5 * 3600_000;
 
@@ -177,13 +178,13 @@ export const REACTIONS = ['heart', 'fire', 'drool', 'lol', 'puke', 'pig'];
 const WINS = `
   WITH kinds (kind) AS (VALUES ${KINDS.map((kind) => `('${kind}')`).join(', ')}),
   entries AS (
-    SELECT k.kind, period_start(k.kind, m.at) AS starts, period_end(k.kind, m.at) AS ends, m.id, m.at
+    SELECT k.kind, period_start(k.kind, m.at) AS starts, period_end(k.kind, m.at) AS ends, m.id, m.at, m.user
     FROM meals m CROSS JOIN kinds k WHERE m.published = 1 AND m.photo = 1
   ),
   scored AS (
     SELECT e.kind, e.starts, e.ends, e.id, e.at, count(*) AS likes
     FROM entries e JOIN likes l ON l.meal = e.id AND l.at < e.ends AND (l.until IS NULL OR l.until >= e.ends)
-    WHERE e.ends <= ?
+    WHERE e.ends <= ? AND NOT EXISTS (SELECT 1 FROM hidden h WHERE h.user = e.user AND h.at < e.ends AND (h.until IS NULL OR h.until >= e.ends))
     GROUP BY e.kind, e.id
   ),
   ranked AS (
@@ -251,6 +252,8 @@ export function createApp({
     CREATE TABLE IF NOT EXISTS comments (id INTEGER PRIMARY KEY AUTOINCREMENT, meal INTEGER NOT NULL, user INTEGER NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL, reply_to INTEGER);
     CREATE INDEX IF NOT EXISTS comments_meal ON comments (meal, id);
     CREATE INDEX IF NOT EXISTS comments_user ON comments (user, at);
+    CREATE TABLE IF NOT EXISTS hidden (id INTEGER PRIMARY KEY AUTOINCREMENT, user INTEGER NOT NULL, at INTEGER NOT NULL, until INTEGER);
+    CREATE UNIQUE INDEX IF NOT EXISTS hidden_active ON hidden (user) WHERE until IS NULL;
   `);
   db.function('period_start', { deterministic: true }, (kind, t) => PERIODS[kind].start(t));
   db.function('period_end', { deterministic: true }, (kind, t) => PERIODS[kind].end(t));
@@ -260,9 +263,13 @@ export function createApp({
   if (!db.prepare('PRAGMA table_info(meals)').all().some((c) => c.name === 'base')) {
     db.exec("ALTER TABLE meals ADD COLUMN base TEXT NOT NULL DEFAULT ''");
   }
-  if (!db.prepare('PRAGMA table_info(likes)').all().some((c) => c.name === 'kind')) {
-    db.exec("ALTER TABLE likes ADD COLUMN kind TEXT NOT NULL DEFAULT 'heart'");
-  }
+  const addColumn = (table, name, type) => {
+    if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+  };
+  addColumn('likes', 'kind', "TEXT NOT NULL DEFAULT 'heart'");
+  for (const flag of ['hide_stats', 'hide_kcal']) addColumn('users', flag, 'INTEGER NOT NULL DEFAULT 0');
+  for (const flag of ['push_won', 'push_comments', 'push_streak']) addColumn('users', flag, 'INTEGER NOT NULL DEFAULT 1');
+  addColumn('users', 'active_at', 'INTEGER NOT NULL DEFAULT 0');
   if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'picture')) {
     db.exec("ALTER TABLE users ADD COLUMN picture TEXT NOT NULL DEFAULT ''");
   }
@@ -297,29 +304,40 @@ export function createApp({
     userComments: db.prepare('SELECT count(*) AS n FROM comments WHERE user = ? AND at >= ?'),
     meal: db.prepare('SELECT * FROM meals WHERE id = ?'),
     dropMeal: db.prepare('DELETE FROM meals WHERE id = ?'),
-    feed: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, u.name, u.picture FROM meals m JOIN users u ON u.id = m.user
+    feed: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
       WHERE m.photo = 1 AND m.published = 1 AND m.id < ? ORDER BY m.id DESC LIMIT ${FEED_PAGE}`),
-    top: db.prepare(`SELECT m.user, u.name, u.picture, sum(m.kcal) AS kcal, count(*) AS photos FROM meals m JOIN users u ON u.id = m.user
-      WHERE m.published = 1 AND m.at >= ? AND m.at < ? GROUP BY m.user ORDER BY kcal DESC, photos DESC, m.user LIMIT ?`),
+    top: db.prepare(`SELECT m.user, u.name, u.picture, u.hide_kcal, sum(m.kcal) AS kcal, count(*) AS photos FROM meals m JOIN users u ON u.id = m.user
+      WHERE m.published = 1 AND m.at >= ? AND m.at < ? AND NOT EXISTS (SELECT 1 FROM hidden h WHERE h.user = m.user AND h.until IS NULL) GROUP BY m.user ORDER BY kcal DESC, photos DESC, m.user LIMIT ?`),
     dayStats: db.prepare(`SELECT period_start('day', at) AS start, count(*) AS meals, count(DISTINCT user) AS people, sum(kcal) AS kcal
       FROM meals WHERE published = 1 AND at >= ? AND at < ? GROUP BY start ORDER BY start DESC`),
     eatenToday: db.prepare(`SELECT u.id, u.name, u.picture, max(m.at) AS last FROM meals m JOIN users u ON u.id = m.user
       WHERE m.published = 1 AND m.at >= ? GROUP BY m.user ORDER BY last DESC`),
-    eatenLately: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, u.name, u.picture FROM meals m JOIN users u ON u.id = m.user
+    eatenLately: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
       WHERE m.photo = 1 AND m.published = 1 AND m.at >= ? ORDER BY m.at, m.id`),
     resident: db.prepare('SELECT id, name, picture FROM users WHERE id = ?'),
     avatar: db.prepare('SELECT at, data FROM avatars WHERE user = ?'),
     saveAvatar: db.prepare('INSERT INTO avatars (user, at, data) VALUES (?, ?, ?) ON CONFLICT (user) DO UPDATE SET at = excluded.at, data = excluded.data'),
     days: db.prepare("SELECT DISTINCT period_start('day', at) AS day FROM meals WHERE user = ? AND published = 1"),
     personMeals: db.prepare('SELECT id, at, kcal, items FROM meals WHERE user = ? AND published = 1'),
-    weekTotals: db.prepare(`SELECT period_start('week', at) AS week, user, sum(kcal) AS kcal, count(*) AS photos FROM meals
-      WHERE published = 1 AND at < ? GROUP BY week, user`),
+    weekTotals: db.prepare(`SELECT period_start('week', m.at) AS week, m.user, sum(m.kcal) AS kcal, count(*) AS photos FROM meals m
+      WHERE m.published = 1 AND m.at < ? AND NOT EXISTS (SELECT 1 FROM hidden h WHERE h.user = m.user
+        AND h.at < period_end('week', m.at) AND (h.until IS NULL OR h.until >= period_end('week', m.at)))
+      GROUP BY week, m.user`),
+    touch: db.prepare('UPDATE users SET active_at = ? WHERE id = ?'),
+    settingsOf: db.prepare('SELECT hide_stats, hide_kcal, push_won, push_comments, push_streak FROM users WHERE id = ?'),
+    hiddenNow: db.prepare('SELECT 1 AS yes FROM hidden WHERE user = ? AND until IS NULL'),
+    hide: db.prepare('INSERT OR IGNORE INTO hidden (user, at) VALUES (?, ?)'),
+    unhide: db.prepare('UPDATE hidden SET until = ? WHERE user = ? AND until IS NULL'),
+    flags: Object.fromEntries(FLAGS.map((flag) => [flag, db.prepare(`UPDATE users SET ${flag} = ? WHERE id = ?`)])),
+    userMeals: db.prepare('SELECT id, media FROM meals WHERE user = ?'),
+    forgetUser: ['DELETE FROM meals WHERE user = ?', 'DELETE FROM comments WHERE user = ?', 'UPDATE likes SET user = -id WHERE user = ?',
+      'DELETE FROM hidden WHERE user = ?', 'DELETE FROM avatars WHERE user = ?', 'DELETE FROM users WHERE id = ?'].map((sql) => db.prepare(sql)),
     residentTotals: db.prepare('SELECT count(*) AS total, max(at) AS last FROM meals WHERE user = ? AND published = 1'),
-    residentMeals: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, u.name, u.picture FROM meals m JOIN users u ON u.id = m.user
+    residentMeals: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
       WHERE m.user = ? AND m.photo = 1 AND m.published = 1 ORDER BY m.id DESC LIMIT ${PERSON_PAGE}`),
     stalePhotos: db.prepare('SELECT id, media, at FROM meals WHERE photo = 1 AND at < ?'),
     wins: db.prepare(WINS),
-    post: db.prepare('SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, u.name, u.picture FROM meals m JOIN users u ON u.id = m.user WHERE m.id = ?'),
+    post: db.prepare('SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user WHERE m.id = ?'),
     retirePhoto: db.prepare('UPDATE meals SET photo = 0 WHERE id = ?'),
     staleDrafts: db.prepare('SELECT id, media FROM meals WHERE published = 0 AND at < ?'),
   };
@@ -382,7 +400,8 @@ export function createApp({
 
   const sessionUser = (req) => {
     const m = /^Session (\d+)\.(\d+)\.([\w-]{43})$/.exec(req.headers.authorization || '');
-    if (!m || Number(m[2]) < now() || !matches(m[3], `session:${m[1]}.${m[2]}`)) throw new Fail(401, 'Войди через Telegram.');
+    if (!m || Number(m[2]) < now() || !matches(m[3], `session:${m[1]}.${m[2]}`) || !q.resident.get(Number(m[1]))) throw new Fail(401, 'Войди через Telegram.');
+    q.touch.run(now(), Number(m[1]));
     return Number(m[1]);
   };
   const member = async (req) => {
@@ -599,8 +618,10 @@ export function createApp({
     protein: m.protein, fat: m.fat, carbs: m.carbs, confidence: m.confidence,
   });
 
+  const kcalHidden = (m, user) => !!m.hide_kcal && m.user !== user;
   const present = (m, user, wins) => ({
-    id: m.id, author: m.user, name: m.name, avatar: avatarUrl(m.user), at: m.at, kcal_min: m.kcal_min, kcal_max: m.kcal_max,
+    id: m.id, author: m.user, name: m.name, avatar: avatarUrl(m.user), at: m.at,
+    kcal_min: kcalHidden(m, user) ? null : m.kcal_min, kcal_max: kcalHidden(m, user) ? null : m.kcal_max, ...(kcalHidden(m, user) ? { kcal_hidden: true } : {}),
     items: JSON.parse(m.items).map((item) => item.name), photo: photoUrl(m.id), mine: m.user === user,
     ...social(m.id, user), comments: q.commentCount.get(m.id).n, wins: wins.get(m.id) || [],
     ...(m.user === user ? { detail: detail(m) } : {}),
@@ -615,10 +636,12 @@ export function createApp({
     }
     return best;
   };
-  const mayor = () => {
+  const mayor = (viewer) => {
     const start = weekStart(weekStart(now()) - 1);
     const row = weekMayors().get(start);
-    return row ? { id: row.user, name: q.resident.get(row.user).name, avatar: avatarUrl(row.user), kcal: row.kcal, photos: row.photos, start } : null;
+    if (!row) return null;
+    const who = q.resident.get(row.user), hidden = !!q.settingsOf.get(row.user)?.hide_kcal && row.user !== viewer;
+    return { id: row.user, name: who.name, avatar: avatarUrl(row.user), kcal: hidden ? null : row.kcal, photos: row.photos, start };
   };
   const streakNow = (user) => streakOf(q.days.all(user).map((r) => r.day), dayStart(now()));
   const profile = (user, wins) => {
@@ -630,6 +653,7 @@ export function createApp({
     const theirWins = meals.flatMap((m) => wins.get(m.id) || []);
     const mayorWeeks = [...weekMayors().values()].filter((r) => r.user === user).length;
     return {
+      weekKcal: meals.filter((m) => m.day >= week).reduce((sum, m) => sum + m.kcal, 0),
       streak,
       chart: weekChart(meals.filter((m) => m.day >= week), week, today),
       favorite: favoriteOf(meals),
@@ -640,7 +664,7 @@ export function createApp({
   const eatenLately = (user, wins) => {
     const people = new Map();
     for (const m of q.eatenLately.all(now() - DAY)) {
-      const person = people.get(m.user) || { id: m.user, name: m.name, avatar: avatarUrl(m.user), at: 0, streak: streakNow(m.user).now, meals: [] };
+      const person = people.get(m.user) || { id: m.user, name: m.name, avatar: avatarUrl(m.user), at: 0, streak: m.hide_stats && m.user !== user ? null : streakNow(m.user).now, meals: [] };
       person.at = m.at;
       person.meals.push(present(m, user, wins));
       people.set(m.user, person);
@@ -664,7 +688,7 @@ export function createApp({
       : [];
     const first = cursor ? {} : {
       today: q.eatenToday.all(dayStart(now())).map((r) => ({ id: r.id, name: r.name, avatar: avatarUrl(r.id), at: r.last })),
-      mayor: mayor(),
+      mayor: mayor(user),
       fresh: eatenLately(user, wins),
       pins: rubrics(user, wins),
     };
@@ -679,11 +703,13 @@ export function createApp({
     const place = week.findIndex((r) => r.user === who.id);
     const { total, last } = q.residentTotals.get(who.id);
     const wins = winsById();
+    const self = who.id === user, flags = q.settingsOf.get(who.id);
+    const { weekKcal, ...stats } = profile(who.id, wins);
     return {
-      id: who.id, name: who.name, avatar: avatarUrl(who.id), mayor: mayor()?.id === who.id, me: who.id === user,
-      week: { kcal: place < 0 ? 0 : week[place].kcal, place: place < 0 ? null : place + 1 },
+      id: who.id, name: who.name, avatar: avatarUrl(who.id), mayor: mayor()?.id === who.id, me: self,
+      week: { kcal: self || (!flags.hide_stats && !flags.hide_kcal) ? weekKcal : null, place: place < 0 ? null : place + 1 },
       total, last, meals: q.residentMeals.all(who.id).map((m) => present(m, user, wins)),
-      ...profile(who.id, wins),
+      ...(self || !flags.hide_stats ? stats : {}),
     };
   };
 
@@ -704,8 +730,10 @@ export function createApp({
 
   const top = async (req) => {
     const user = await member(req);
-    const rows = (since) => board(since).map((r) => ({ id: r.user, name: r.name, avatar: avatarUrl(r.user), kcal: r.kcal, photos: r.photos, me: r.user === user }));
-    return { week: rows(weekStart(now())), all: rows(0), mayor: mayor() };
+    const rows = (since) => board(since).map((r) => ({
+      id: r.user, name: r.name, avatar: avatarUrl(r.user), kcal: r.hide_kcal && r.user !== user ? null : r.kcal, photos: r.photos, me: r.user === user,
+    }));
+    return { week: rows(weekStart(now())), all: rows(0), mayor: mayor(user) };
   };
 
   const publish = async (req) => {
@@ -781,6 +809,43 @@ export function createApp({
     return thread(meal, user);
   };
 
+  const settingsView = (user) => {
+    const flags = q.settingsOf.get(user);
+    return { hide_rank: !!q.hiddenNow.get(user), ...Object.fromEntries(FLAGS.map((flag) => [flag, !!flags[flag]])) };
+  };
+  const settings = async (req) => settingsView(sessionUser(req));
+  const settle = async (req) => {
+    const user = sessionUser(req);
+    const wishes = Object.entries((await readBody(req)) || {});
+    if (!wishes.length || wishes.some(([flag, on]) => typeof on !== 'boolean' || (flag !== 'hide_rank' && !FLAGS.includes(flag)))) throw new Fail(400, 'Кривой запрос.');
+    for (const [flag, on] of wishes) {
+      if (flag === 'hide_rank') {
+        if (on) q.hide.run(user, now());
+        else q.unhide.run(now(), user);
+      } else q.flags[flag].run(on ? 1 : 0, user);
+    }
+    return settingsView(user);
+  };
+  const forget = async (req) => {
+    const user = sessionUser(req);
+    const meals = q.userMeals.all(user);
+    db.exec('BEGIN');
+    try {
+      for (const meal of meals) {
+        q.forgetLikes.run(meal.id);
+        q.forgetComments.run(meal.id);
+      }
+      for (const statement of q.forgetUser) statement.run(user);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+    for (const meal of meals) rmSync(photoPath(meal.id, meal.media), { force: true });
+    memberships.delete(user);
+    return { ok: true };
+  };
+
   const photo = (url, id) => {
     const meal = q.meal.get(id);
     if (!signedFor(url, 'photo', id) || !meal?.photo || !meal.published) throw new Fail(404, 'Нет такого фото.');
@@ -804,6 +869,9 @@ export function createApp({
     'GET /api/food/comments': comments,
     'POST /api/food/comment': comment,
     'POST /api/food/uncomment': uncomment,
+    'GET /api/food/settings': settings,
+    'POST /api/food/settings': settle,
+    'POST /api/food/forget': forget,
   };
 
   const handle = (req, res) => {

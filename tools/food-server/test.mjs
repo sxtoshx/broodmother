@@ -958,3 +958,102 @@ test('a person page carries the streak, the week, the favourite and badges, and 
   assert.equal((await app.call('/api/food/delete', { body: { id: tuesday }, session: await at('2026-12-09T12:00:00', 'token-ann') })).status, 200);
   assert.deepEqual((await person()).streak, { now: 1, best: 1 });
 });
+
+const settle = (app, session, body) => app.call('/api/food/settings', { body, session });
+
+test('settings start with everything shown and every push on, and take only booleans', async (t) => {
+  const app = await serve(t);
+  const ann = await app.login('token-ann');
+  const all = { hide_rank: false, hide_stats: false, hide_kcal: false, push_won: true, push_comments: true, push_streak: true };
+  assert.deepEqual(await (await app.call('/api/food/settings', { session: ann })).json(), all);
+  assert.deepEqual(await (await settle(app, ann, { hide_kcal: true, push_streak: false })).json(), { ...all, hide_kcal: true, push_streak: false });
+  assert.equal((await settle(app, ann, { hide_kcal: 'yes' })).status, 400);
+  assert.equal((await settle(app, ann, { admin: true })).status, 400);
+  assert.equal((await settle(app, null, { hide_kcal: true })).status, 401);
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(join(app.dir, 'food.db'));
+  assert.equal(db.prepare('SELECT active_at FROM users WHERE id = 101').get().active_at, app.clock.now);
+  db.close();
+});
+
+test('hiding from rankings today leaves yesterday\'s winner and last week\'s mayor alone', async (t) => {
+  const { app, at } = await scene(t, '2026-12-12T10:00:00');
+  await app.post(await at('2026-12-12T10:00:00', 'token-ann'), jpeg(1));
+  const a = await app.post(await at('2026-12-13T10:00:00', 'token-ann'), jpeg(2));
+  await app.post(await at('2026-12-13T11:00:00', 'token-bob'), jpeg(3));
+  await app.react(await at('2026-12-13T12:00:00', 'token-eve'), a, 'heart');
+  assert.equal((await settle(app, await at('2026-12-14T10:00:00', 'token-ann'), { hide_rank: true })).status, 200);
+  const eve = await at('2026-12-14T12:00:00', 'token-eve');
+  const story = await stories(app, eve);
+  assert.deepEqual([winner(story.day), winner(story.week)], [a, a]);
+  const page = await (await app.call('/api/food/feed', { session: eve })).json();
+  assert.equal(page.mayor.id, 101);
+  await app.post(await at('2026-12-14T13:00:00', 'token-ann'), jpeg(4));
+  const top = await (await app.call('/api/food/top', { session: eve })).json();
+  assert.deepEqual([top.week.map((r) => r.id), top.all.map((r) => r.id)], [[], [202]]);
+});
+
+test('a plate whose author was hidden at the end of the day cannot win it, even after coming back', async (t) => {
+  const { app, at } = await scene(t, '2026-12-08T09:00:00');
+  await settle(app, await at('2026-12-08T09:00:00', 'token-ann'), { hide_rank: true });
+  const a = await app.post(await at('2026-12-08T10:00:00', 'token-ann'), jpeg(1));
+  const b = await app.post(await at('2026-12-08T11:00:00', 'token-bob'), jpeg(2));
+  await app.react(await at('2026-12-08T12:00:00', 'token-eve'), a, 'heart');
+  await app.react(await at('2026-12-08T12:05:00', 'token-ann'), b, 'fire');
+  await settle(app, await at('2026-12-09T09:00:00', 'token-ann'), { hide_rank: false });
+  assert.equal(winner((await stories(app, await at('2026-12-09T12:00:00', 'token-eve'))).day), b);
+});
+
+test('forgetting removes the person\'s plates and comments, keeps their votes, and ends the session', async (t) => {
+  const { app, at } = await scene(t, '2026-12-08T10:00:00');
+  const a = await app.post(await at('2026-12-08T10:00:00', 'token-ann'), jpeg(1));
+  const b = await app.post(await at('2026-12-08T11:00:00', 'token-bob'), jpeg(2));
+  await app.react(await at('2026-12-08T12:00:00', 'token-eve'), b, 'heart');
+  await app.react(await at('2026-12-08T12:01:00', 'token-eve'), a, 'heart');
+  await app.react(await at('2026-12-08T12:02:00', 'token-ann'), b, 'lol');
+  await say(app, await at('2026-12-08T12:03:00', 'token-bob'), a, 'ого');
+  await say(app, await at('2026-12-08T12:04:00', 'token-ann'), b, 'моё');
+  await say(app, await at('2026-12-08T12:05:00', 'token-bob'), b, 'твоё');
+  const ann = await at('2026-12-09T10:00:00', 'token-ann');
+  assert.equal((await app.call('/api/food/forget', { body: {}, session: ann })).status, 200);
+  assert.equal((await app.call('/api/food/feed', { session: ann })).status, 401);
+  const eve = await at('2026-12-09T12:00:00', 'token-eve');
+  const story = await stories(app, eve);
+  assert.deepEqual([winner(story.day), story.day.meal.likes, story.day.meal.likers], [b, 2, ['Ева']]);
+  assert.deepEqual((await thread(app, eve, b)).map((c) => c.text), ['твоё']);
+  assert.deepEqual((await app.feed(eve)).map((m) => m.id), [b]);
+  const again = await app.login('token-ann');
+  const person = await (await app.call('/api/food/person?id=101', { session: again })).json();
+  assert.deepEqual([person.total, person.meals, person.streak], [0, [], { now: 0, best: 0 }]);
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(join(app.dir, 'food.db'));
+  for (const table of ['meals', 'comments', 'likes', 'hidden']) assert.equal(db.prepare(`SELECT count(*) AS n FROM ${table} WHERE user = 101`).get().n, 0, table);
+  assert.equal(readdirSync(join(app.dir, 'photos')).length, 1);
+  db.close();
+});
+
+test('hidden calories vanish for others but not for the owner, and the board shows no number', async (t) => {
+  const app = await serve(t);
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  await app.post(ann);
+  await settle(app, ann, { hide_kcal: true });
+  const theirs = (await app.feed(bob))[0], own = (await app.feed(ann))[0];
+  assert.deepEqual([theirs.kcal_min, theirs.kcal_max, theirs.kcal_hidden], [null, null, true]);
+  assert.deepEqual([own.kcal_min, own.kcal_max, own.kcal_hidden], [150, 250, undefined]);
+  const top = async (session) => (await (await app.call('/api/food/top', { session })).json()).week[0].kcal;
+  assert.deepEqual([await top(bob), await top(ann)], [null, 200]);
+  assert.equal((await (await app.call('/api/food/person?id=101', { session: bob })).json()).week.kcal, null);
+});
+
+test('hidden stats leave others only the name, the grid, the place and the plate count', async (t) => {
+  const app = await serve(t);
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  await app.post(ann);
+  await settle(app, ann, { hide_stats: true });
+  const theirs = await (await app.call('/api/food/person?id=101', { session: bob })).json();
+  assert.deepEqual([theirs.streak, theirs.chart, theirs.favorite, theirs.badges, theirs.week, theirs.total, theirs.meals.length], [undefined, undefined, undefined, undefined, { kcal: null, place: 1 }, 1, 1]);
+  const own = await (await app.call('/api/food/person?id=101', { session: ann })).json();
+  assert.deepEqual([own.streak, own.week.kcal], [{ now: 1, best: 1 }, 200]);
+  const { fresh } = await (await app.call('/api/food/feed', { session: bob })).json();
+  assert.equal(fresh[0].streak, null);
+});
