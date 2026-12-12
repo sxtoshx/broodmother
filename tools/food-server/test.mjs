@@ -76,8 +76,9 @@ const serve = async (t, options = {}) => {
   };
   const fix = (session, id, note = 'это курица, а не свинина') => call('/api/food/fix', { body: { id, note }, session });
   const like = (session, id, liked = true) => call('/api/food/like', { body: { id, liked }, session });
+  const react = (session, id, kind) => call('/api/food/like', { body: { id, kind }, session });
   const feed = async (session) => (await (await call('/api/food/feed', { session })).json()).meals;
-  return { url, call, login, upload, publish, post, fix, like, feed, dir, clock, port: server.address().port };
+  return { url, call, login, upload, publish, post, fix, like, react, feed, dir, clock, port: server.address().port };
 };
 
 test('only real JPEG bytes pass, whatever the data URL claims', () => {
@@ -413,13 +414,13 @@ test('a like is counted once, can be taken back, and is shown with the last name
   const app = await serve(t, { members: new Set([101, 202, 303]) });
   const ann = await app.login('token-ann'), bob = await app.login('token-bob'), eve = await app.login('token-eve');
   const id = await app.post(ann);
-  assert.deepEqual(await (await app.like(bob, id)).json(), { id, likes: 1, liked: true, likers: ['Боб'] });
-  assert.deepEqual(await (await app.like(bob, id)).json(), { id, likes: 1, liked: true, likers: ['Боб'] });
+  assert.deepEqual(social(await (await app.like(bob, id)).json()), { id, likes: 1, liked: true, likers: ['Боб'] });
+  assert.deepEqual(social(await (await app.like(bob, id)).json()), { id, likes: 1, liked: true, likers: ['Боб'] });
   app.clock.now += 60_000;
   assert.equal((await app.like(eve, id)).status, 200);
   assert.deepEqual(social((await app.feed(ann))[0]), { id, likes: 2, liked: false, likers: ['Ева', 'Боб'] });
-  assert.deepEqual(await (await app.like(bob, id, false)).json(), { id, likes: 1, liked: false, likers: ['Ева'] });
-  assert.deepEqual(await (await app.like(bob, id, false)).json(), { id, likes: 1, liked: false, likers: ['Ева'] });
+  assert.deepEqual(social(await (await app.like(bob, id, false)).json()), { id, likes: 1, liked: false, likers: ['Ева'] });
+  assert.deepEqual(social(await (await app.like(bob, id, false)).json()), { id, likes: 1, liked: false, likers: ['Ева'] });
   assert.deepEqual(social((await app.feed(eve))[0]), { id, likes: 1, liked: true, likers: ['Ева'] });
 });
 
@@ -432,6 +433,53 @@ test('nobody likes their own plate, a missing post or without a subscription', a
   assert.equal((await app.like(eve, id)).status, 403);
   assert.equal((await app.like(null, id)).status, 401);
   assert.deepEqual(social((await app.feed(bob))[0]), { id, likes: 0, liked: false, likers: [] });
+});
+
+const reacted = ({ id, likes, liked, reaction, kinds, likers }) => ({ id, likes, liked, reaction, kinds, likers });
+
+test('a reaction is one vote per person, and switching it changes only the kind', async (t) => {
+  const app = await serve(t, { members: new Set([101, 202, 303]) });
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob'), eve = await app.login('token-eve');
+  const id = await app.post(ann);
+  assert.deepEqual(reacted(await (await app.react(bob, id, 'heart')).json()), { id, likes: 1, liked: true, reaction: 'heart', kinds: { heart: 1 }, likers: ['Боб'] });
+  app.clock.now += 60_000;
+  await app.react(eve, id, 'lol');
+  app.clock.now += 60_000;
+  assert.deepEqual(reacted(await (await app.react(bob, id, 'puke')).json()), { id, likes: 2, liked: true, reaction: 'puke', kinds: { lol: 1, puke: 1 }, likers: ['Ева', 'Боб'] });
+  assert.deepEqual(reacted((await app.feed(ann))[0]), { id, likes: 2, liked: false, reaction: null, kinds: { lol: 1, puke: 1 }, likers: ['Ева', 'Боб'] });
+  assert.deepEqual(reacted(await (await app.react(bob, id, null)).json()), { id, likes: 1, liked: false, reaction: null, kinds: { lol: 1 }, likers: ['Ева'] });
+});
+
+test('switching a reaction after the day ended keeps the vote that won it', async (t) => {
+  const { app, at } = await scene(t, '2026-12-08T10:00:00');
+  const a = await app.post(await at('2026-12-08T10:00:00', 'token-ann'), jpeg(1));
+  const b = await app.post(await at('2026-12-08T11:00:00', 'token-bob'), jpeg(2));
+  await app.react(await at('2026-12-08T12:00:00', 'token-eve'), a, 'heart');
+  await app.react(await at('2026-12-08T12:05:00', 'token-bob'), a, 'fire');
+  await app.react(await at('2026-12-08T12:10:00', 'token-ann'), b, 'heart');
+  await app.react(await at('2026-12-09T10:00:00', 'token-bob'), a, 'lol');
+  const story = await stories(app, await at('2026-12-09T12:00:00', 'token-eve'));
+  assert.deepEqual([winner(story.day), story.day.meal.likes, story.day.meal.kinds], [a, 2, { heart: 1, lol: 1 }]);
+});
+
+test('the old liked flag is a heart, keeps another reaction, and false takes any reaction back', async (t) => {
+  const app = await serve(t, { members: new Set([101, 202, 303]) });
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob'), eve = await app.login('token-eve');
+  const id = await app.post(ann);
+  assert.equal((await (await app.like(eve, id)).json()).reaction, 'heart');
+  await app.react(bob, id, 'fire');
+  assert.equal((await (await app.like(bob, id)).json()).reaction, 'fire');
+  assert.deepEqual(reacted(await (await app.like(bob, id, false)).json()), { id, likes: 1, liked: false, reaction: null, kinds: { heart: 1 }, likers: ['Ева'] });
+});
+
+test('an unknown reaction is refused and the own plate stays off limits', async (t) => {
+  const app = await serve(t);
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  const id = await app.post(ann);
+  assert.equal((await app.react(bob, id, 'poop')).status, 400);
+  assert.equal((await app.react(bob, id, 7)).status, 400);
+  assert.equal((await app.react(ann, id, 'heart')).status, 409);
+  assert.deepEqual(reacted((await app.feed(bob))[0]), { id, likes: 0, liked: false, reaction: null, kinds: {}, likers: [] });
 });
 
 test('a deleted post takes its likes with it', async (t) => {

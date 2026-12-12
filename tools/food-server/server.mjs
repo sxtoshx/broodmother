@@ -169,6 +169,7 @@ const PERIODS = {
   month: { start: monthStart, end: monthEnd },
 };
 const KINDS = Object.keys(PERIODS);
+export const REACTIONS = ['heart', 'fire', 'drool', 'lol', 'puke', 'pig'];
 
 const WINS = `
   WITH kinds (kind) AS (VALUES ${KINDS.map((kind) => `('${kind}')`).join(', ')}),
@@ -186,6 +187,12 @@ const WINS = `
     SELECT *, row_number() OVER (PARTITION BY kind, starts ORDER BY likes DESC, at, id) AS place FROM scored
   )
   SELECT kind, starts, ends, id, likes FROM ranked WHERE place = 1`;
+
+const reactionWish = (body) => {
+  if (body && 'kind' in body) return body.kind === null || REACTIONS.includes(body.kind) ? { kind: body.kind, keep: false } : null;
+  if (typeof body?.liked === 'boolean') return { kind: body.liked ? 'heart' : null, keep: true };
+  return null;
+};
 
 const telegramApi = (botToken) => (method, body) => fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
   method: 'POST',
@@ -247,6 +254,9 @@ export function createApp({
   if (!db.prepare('PRAGMA table_info(meals)').all().some((c) => c.name === 'base')) {
     db.exec("ALTER TABLE meals ADD COLUMN base TEXT NOT NULL DEFAULT ''");
   }
+  if (!db.prepare('PRAGMA table_info(likes)').all().some((c) => c.name === 'kind')) {
+    db.exec("ALTER TABLE likes ADD COLUMN kind TEXT NOT NULL DEFAULT 'heart'");
+  }
   if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'picture')) {
     db.exec("ALTER TABLE users ADD COLUMN picture TEXT NOT NULL DEFAULT ''");
   }
@@ -263,10 +273,12 @@ export function createApp({
     fixMeal: db.prepare('UPDATE meals SET kcal = ?, kcal_min = ?, kcal_max = ?, protein = ?, fat = ?, carbs = ?, confidence = ?, items = ?, base = ? WHERE id = ? AND photo = 1'),
     editMeal: db.prepare('UPDATE meals SET kcal = ?, kcal_min = ?, kcal_max = ?, protein = ?, fat = ?, carbs = ?, items = ?, base = ? WHERE id = ?'),
     publish: db.prepare('UPDATE meals SET published = 1, at = ? WHERE id = ?'),
-    like: db.prepare('INSERT OR IGNORE INTO likes (meal, user, at) VALUES (?, ?, ?)'),
+    like: db.prepare('INSERT OR IGNORE INTO likes (meal, user, at, kind) VALUES (?, ?, ?, ?)'),
+    react: db.prepare('UPDATE likes SET kind = ? WHERE meal = ? AND user = ? AND until IS NULL'),
+    reaction: db.prepare('SELECT kind FROM likes WHERE meal = ? AND user = ? AND until IS NULL'),
+    kinds: db.prepare('SELECT kind, count(*) AS n FROM likes WHERE meal = ? AND until IS NULL GROUP BY kind'),
     unlike: db.prepare('UPDATE likes SET until = ? WHERE meal = ? AND user = ? AND until IS NULL'),
     likeCount: db.prepare('SELECT count(*) AS n FROM likes WHERE meal = ? AND until IS NULL'),
-    liked: db.prepare('SELECT 1 AS yes FROM likes WHERE meal = ? AND user = ? AND until IS NULL'),
     likers: db.prepare('SELECT u.name FROM likes l JOIN users u ON u.id = l.user WHERE l.meal = ? AND l.until IS NULL ORDER BY l.at DESC, l.id DESC LIMIT 2'),
     forgetLikes: db.prepare('DELETE FROM likes WHERE meal = ?'),
     meal: db.prepare('SELECT * FROM meals WHERE id = ?'),
@@ -550,11 +562,17 @@ export function createApp({
     return { id: user, name: who?.name || '', avatar: avatarUrl(user), eligible: await eligibility(user), left: left(user) };
   };
 
-  const social = (meal, user) => ({
-    likes: q.likeCount.get(meal).n,
-    liked: !!q.liked.get(meal, user),
-    likers: q.likers.all(meal).map((r) => r.name),
-  });
+  const social = (meal, user) => {
+    const reaction = q.reaction.get(meal, user)?.kind ?? null;
+    const kinds = q.kinds.all(meal).sort((a, b) => REACTIONS.indexOf(a.kind) - REACTIONS.indexOf(b.kind));
+    return {
+      likes: q.likeCount.get(meal).n,
+      liked: reaction !== null,
+      reaction,
+      kinds: Object.fromEntries(kinds.map((r) => [r.kind, r.n])),
+      likers: q.likers.all(meal).map((r) => r.name),
+    };
+  };
 
   const detail = (m) => ({
     items: JSON.parse(m.items).map((item, i) => ({ name: item.name, grams: item.grams, kcal: item.kcal, base: item.base ?? i })),
@@ -661,12 +679,16 @@ export function createApp({
   const like = async (req) => {
     const user = await member(req);
     const body = await readBody(req);
-    if (typeof body?.liked !== 'boolean') throw new Fail(400, 'Кривой запрос.');
+    const wish = reactionWish(body);
+    if (!wish) throw new Fail(400, 'Кривой запрос.');
     const meal = q.meal.get(Number(body.id) || 0);
     if (!meal || !meal.published || !meal.photo) throw new Fail(404, 'Нет такого фото.');
     if (meal.user === user) throw new Fail(409, 'Свою тарелку лайкать нельзя.');
-    if (body.liked) q.like.run(meal.id, user, now());
-    else q.unlike.run(now(), meal.id, user);
+    if (wish.kind === null) q.unlike.run(now(), meal.id, user);
+    else {
+      q.like.run(meal.id, user, now(), wish.kind);
+      if (!wish.keep) q.react.run(wish.kind, meal.id, user);
+    }
     return { id: meal.id, ...social(meal.id, user) };
   };
 
