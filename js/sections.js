@@ -24,6 +24,7 @@
     if (!portal) return;
     var run = portal;
     portal = null;
+    if (run.removeSilk) run.removeSilk();
     run.animations.forEach(function (anim) { anim.cancel(); });
     run.panel.classList.remove('bm-portal-panel');
     run.panel.style.removeProperty('--bm-section-bg');
@@ -31,6 +32,15 @@
     run.panel.inert = run.wasInert;
     root.classList.remove('bm-portal-stage', 'bm-portal-zoom');
     run.inert.forEach(function (entry) { entry[0].inert = entry[1]; });
+    if (run.external && finish && !run.closing) {
+      leaveForFood(run);
+      return;
+    }
+    if (run.external) {
+      run.panel.remove();
+      root.classList.remove('food-departure');
+      placeBar();
+    }
     if (finish && run.closing) {
       applySection(null);
       if (run.zoom && web()) {
@@ -40,10 +50,21 @@
         run.button.getBoundingClientRect();
         requestAnimationFrame(function () { run.button.classList.remove('is-landing'); });
       }
+      if (run.removeSilk && !gentle.matches && effects()) {
+        run.button.animate([
+          { scale:1, rotate:'0deg', filter:'brightness(1)' },
+          { scale:1.06, rotate:'-1.6deg', filter:'brightness(1.48)', offset:.22 },
+          { scale:.985, rotate:'.8deg', filter:'brightness(1.08)', offset:.58 },
+          { scale:1, rotate:'0deg', filter:'brightness(1)' }
+        ], {duration:310, easing:'ease-out', id:'silk-landing'});
+      }
     }
   }
 
   function measureButton(button) {
+    button.getAnimations().forEach(function (anim) {
+      if (anim.id === 'silk-landing') anim.cancel();
+    });
     var rect = button.getBoundingClientRect();
     var style = getComputedStyle(button);
     return {
@@ -52,6 +73,13 @@
       zoom: button.classList.contains('is-spotlit'),
       width: innerWidth, height: innerHeight
     };
+  }
+
+  function prepareBackdrop(origin) {
+    // Keep the spotlight through synchronous layout reads in view:open handlers.
+    if (!origin || !web()) return;
+    root.classList.add('bm-portal-stage');
+    root.classList.toggle('bm-portal-zoom', origin.zoom);
   }
 
   // Every track has the same clock, so Escape and browser history can reverse
@@ -77,14 +105,27 @@
     var dx = w / 2 - button.offsetLeft - button.offsetWidth / 2;
     var dy = h / 2 - button.offsetTop - button.offsetHeight / 2;
     var radius = parseFloat(origin.radius) * rect.width / button.offsetWidth;
-    var curve = 'cubic-bezier(.36,.04,.16,1)';
-    var inset = [rect.top, w - rect.right, h - rect.bottom, rect.left].join('px ');
-    var transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')';
-
-    track(run, button, [
-      { transform: origin.transform, borderRadius: origin.radius, borderColor: origin.border },
-      { transform: transform, borderRadius: '0px', borderColor: 'transparent' }
-    ], curve);
+    var color = getComputedStyle(button).getPropertyValue('--silk-color').trim() || '#bd72ff';
+    var chaos = document.body.classList.contains('adhd');
+    // Both layers follow the same rectangles, including the initial press.
+    var steps = [
+      { offset:0, bounds:rect, easing:'ease-out' },
+      { offset:.105, bounds:{ left:rect.x + rect.width * .025, top:rect.y + rect.height * .025,
+          width:rect.width * .95, height:rect.height * .95 }, easing:'cubic-bezier(.38,.02,.15,1)' },
+      { offset:.82, bounds:{left:-3,top:-3,width:w + 6,height:h + 6}, easing:silk },
+      { offset:1, bounds:{left:0,top:0,width:w,height:h} }
+    ];
+    track(run, button, steps.map(function (step) {
+      var b = step.bounds;
+      var x = dx + b.left + (b.width - w) / 2;
+      var y = dy + b.top + (b.height - h) / 2;
+      return {
+        offset:step.offset, easing:step.easing || 'linear',
+        transform:'translate(' + x + 'px,' + y + 'px) scale(' + sx * b.width / w + ',' + sy * b.height / h + ')',
+        borderRadius:step.offset < .2 ? origin.radius : '0px',
+        borderColor:step.offset === 0 ? origin.border : color
+      };
+    }));
     // Drop the glow before the scaled shadow grows to the size of the viewport.
     track(run, button, [
       { boxShadow: origin.shadow, opacity: 1 },
@@ -95,24 +136,36 @@
     ]);
     // Keep typography at its natural size. Only the button shell expands.
     [].forEach.call(button.children, function (child) {
-      track(run, child, [{ opacity: 1 }, { opacity: 0, offset: .12 }, { opacity: 0 }]);
+      track(run, child, [{ opacity: 1 }, { opacity: 1, offset:.07 }, { opacity: 0, offset: .18 }, { opacity: 0 }]);
     });
-    track(run, run.panel, [
-      { clipPath: 'inset(' + inset + 'px round ' + radius + 'px)' },
-      { clipPath: 'inset(0px 0px 0px 0px round 0px)' }
-    ], curve);
-    fade(run, run.panel, .08, .55, 1);
+    track(run, run.panel, steps.map(function (step) {
+      var b = step.bounds;
+      var inset = [b.top, w - b.left - b.width, h - b.top - b.height, b.left].join('px ');
+      return {offset:step.offset, easing:step.easing || 'linear',
+        clipPath:'inset(' + inset + 'px round ' + (step.offset < .2 ? radius : 0) + 'px)'};
+    }));
+    fade(run, run.panel, .16, .55, 1);
+    if (chaos) {
+      track(run, run.panel, [
+        { transform:'none' }, { transform:'none', offset:.18 },
+        { transform:'translateX(-3px) skewX(2deg) scale(1.04)', offset:.3 },
+        { transform:'translateX(4px) skewX(-1deg) scale(1.025)', offset:.36 },
+        { transform:'translateX(-2px) scale(1.012)', offset:.42 },
+        { transform:'none', offset:.53 }, { transform:'none' }
+      ]);
+    }
+    if (window.menuSilk) run.removeSilk = window.menuSilk(run, color, chaos);
     [].forEach.call(run.panel.children, function (child) {
       if (!child.hidden && child.getClientRects().length) fade(run, child, .55, .96, getComputedStyle(child).opacity);
     });
-    fade(run, bar, .72, 1, 1);
+    if (!run.external) fade(run, bar, .72, 1, 1);
   }
 
   function playPortal(run, closing) {
     run.closing = closing;
     run.panel.inert = closing || run.wasInert;
     run.animations.forEach(function (anim) {
-      anim.playbackRate = closing ? -1.25 : 1;
+      anim.playbackRate = closing ? -1.36 : 1;
       if (anim.playState !== 'running') anim.play();
     });
   }
@@ -121,16 +174,17 @@
     var fixed = web();
     var run = portal = {
       button: section.button, panel: panel, wasInert: panel.inert, inert: [],
-      animations: [], zoom: fixed && origin.zoom, duration: gentle.matches ? 150 : fixed ? 540 : 220
+      width: innerWidth, height: innerHeight,
+      external: section.external, animations: [], zoom: fixed && origin.zoom,
+      duration: gentle.matches ? 150 : fixed ? 750 : 220
     };
     if (fixed) {
       home.forEach(function (node) { run.inert.push([node, node.inert]); node.inert = true; });
-      root.classList.add('bm-portal-stage');
-      if (backdrop) panel.style.setProperty('--bm-section-bg', getComputedStyle(backdrop).backgroundImage);
+      prepareBackdrop(origin);
+      if (backdrop && !run.external) panel.style.setProperty('--bm-section-bg', getComputedStyle(backdrop).backgroundImage);
       panel.classList.add('bm-portal-panel');
       run.button.classList.add('is-unfolding');
       if (run.zoom) {
-        root.classList.add('bm-portal-zoom');
         document.querySelectorAll('.bm-player,.adhd-btn,.odin').forEach(function (control) {
           fade(run, control, .55, .95, 1);
         });
@@ -150,8 +204,61 @@
     };
   }
   addEventListener('bm:fx-change', function () { if (!effects()) stopPortal(true); });
-  addEventListener('resize', function () { stopPortal(true); });
+  addEventListener('resize', function () {
+    if (portal && (portal.width !== innerWidth || portal.height !== innerHeight)) stopPortal(true);
+  });
   gentle.addEventListener('change', function () { stopPortal(true); });
+
+  // Calories is a real navigation. Keep the final frame until the browser swaps
+  // documents and mark only this history entry for the trip back.
+  var food = document.querySelector('#menu .menu-food');
+  var foodOrigin;
+  function foodPortal(closing) {
+    var panel = document.createElement('div');
+    panel.className = 'food-transition';
+    panel.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(panel);
+    if (!closing || !foodOrigin || foodOrigin.width !== innerWidth || foodOrigin.height !== innerHeight) {
+      foodOrigin = measureButton(food);
+    }
+    prepareBackdrop(foodOrigin);
+    root.classList.add('food-departure', 'sheet-open', 'section-open');
+    startPortal({button:food, panel:panel, external:true}, foodOrigin, closing);
+  }
+  function leaveForFood(run) {
+    history.replaceState(Object.assign({}, history.state, {bmFoodReturn:true}), '');
+    location.assign(run.button.href);
+  }
+  addEventListener('pageswap', function (event) {
+    // The full-screen cover already completed the transition to the next page.
+    if (event.viewTransition && root.classList.contains('food-departure')) {
+      event.viewTransition.ready.catch(function () {});
+      event.viewTransition.skipTransition();
+    }
+  });
+  food.addEventListener('click', function (event) {
+    if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey ||
+        event.altKey || !web() || !effects() || gentle.matches || portal || active) return;
+    event.preventDefault();
+    event.bmSectionMotion = true;
+    foodPortal(false);
+  });
+  addEventListener('pageshow', function (event) {
+    if (!history.state || !history.state.bmFoodReturn) return;
+    var state = Object.assign({}, history.state);
+    delete state.bmFoodReturn;
+    history.replaceState(state, '');
+    var navigation = performance.getEntriesByType('navigation')[0];
+    var returning = event.persisted || (navigation && navigation.type === 'back_forward');
+    var cover = document.querySelector('.food-transition');
+    if (cover) cover.remove();
+    root.classList.remove('food-departure');
+    placeBar();
+    if (returning && web() && effects() && !gentle.matches && !active) {
+      root.classList.remove('web-in');
+      foodPortal(true);
+    }
+  });
 
   function placeBar() {
     root.classList.toggle('section-open', !!active);
@@ -207,6 +314,7 @@
     }
     // Read before changing sheet-open or dispatching view:open clears hover.
     var origin = next && openFromNode && effects() ? measureButton(next.button) : null;
+    prepareBackdrop(origin);
     applySection(next);
     if (next) next.origin = origin;
     if (origin) startPortal(next, origin, false);
@@ -256,6 +364,10 @@
     if (active && focused) focusBack();
   });
   addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && portal && portal.external) {
+      if (!portal.closing) playPortal(portal, true);
+      return;
+    }
     if (e.key !== 'Escape' || !active || document.body.classList.contains('gta') ||
         document.querySelector('.lightbox:not([hidden]),.login-wrap:not([hidden]),dialog[open]')) return;
     close();

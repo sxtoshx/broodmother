@@ -48,6 +48,27 @@ html:has(#loginWrap:not([hidden]),#lightbox:not([hidden])) :is(#heroesView,#phot
 }
 @keyframes site-soft{from{opacity:.7}}
 
+#menu .menu-games { --silk-color:#ff5043 }
+#menu [data-view="heroesView"] { --silk-color:#ff982e }
+#menu [data-view="musicView"] { --silk-color:#bd72ff }
+#menu [data-view="photosView"] { --silk-color:#ff71b9 }
+#menu .menu-food { --silk-color:#afff38 }
+#menu :is(.menu-vote,#renameVoteButton) { --silk-color:#ffcd49 }
+.menu-silk {
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+  z-index:52;
+  pointer-events:none;
+}
+html.web .food-transition {
+  position:fixed;
+  inset:0;
+  z-index:40;
+  background:#120e0c;
+}
+html.web.sheet-open.food-departure .sheet-bar { display:none }
 /* Размываем весь кадр одним слоем под активной кнопкой. */
 @media (any-hover:hover) and (any-pointer:fine) {
   html.bm-site:not(.serious):not(.fx-muted):not(.section-open) #menu {
@@ -87,8 +108,8 @@ html:has(#loginWrap:not([hidden]),#lightbox:not([hidden])) :is(#heroesView,#phot
     z-index:11;
     transform:translate(var(--focus-x),var(--focus-y)) scale(var(--focus-scale));
     transition-delay:0s;
-    border-color:#c1eaff;
-    box-shadow:0 20px 46px #010817aa, 0 0 30px #66c5ff75, inset 0 1px #ffffff38;
+      border-color:color-mix(in srgb,var(--silk-color) 60%,white);
+      box-shadow:0 20px 46px #010817aa, 0 0 30px color-mix(in srgb,var(--silk-color) 55%,transparent), inset 0 1px #ffffff38;
   }
   html.bm-site:not(.serious):not(.fx-muted) body #menu .menu-btn.is-landing {
     transition:none;
