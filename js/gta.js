@@ -475,11 +475,32 @@ function playerEyes(hero, mat) {
     elbow.add(source.children[1].children[0].clone(false));
     return arm;
   }), items = firstPersonItems(mat), cabin = driverCabin(mat);
-  const right = arms[0], rightElbow = right.children[1];
+  const [right, left] = arms, rightElbow = right.children[1], leftElbow = left.children[1];
+  const restDown = V(0, -1, 0), reach = V(0, 0, 0), bend = V(0, 0, 0), joint = V(0, 0, 0);
+  const target = V(0, 0, 0), upper = V(0, 0, 0), lower = V(0, 0, 0);
+  const shoulderAim = new THREE.Quaternion(), wristAim = new THREE.Quaternion(), inverseShoulder = new THREE.Quaternion();
+  const supportGrip = { pm: V(-.078, -.058, -.090), sg: V(-.085, .022, -.36), ak: V(-.088, .017, -.40) };
+  const support = (item, point, blend) => {
+    target.copy(point); item.localToWorld(target);
+    const length = leftElbow.position.length(), wrist = .37;
+    reach.copy(target).sub(left.position);
+    const d = clamp(reach.length(), Math.abs(length - wrist) + .002, length + wrist - .002);
+    reach.normalize();
+    target.copy(left.position).addScaledVector(reach, d);
+    bend.set(-.65, -1, .12);
+    bend.addScaledVector(reach, -bend.dot(reach)).normalize();
+    const along = (length * length - wrist * wrist + d * d) / (2 * d);
+    joint.copy(left.position).addScaledVector(reach, along).addScaledVector(bend, Math.sqrt(Math.max(0, length * length - along * along)));
+    shoulderAim.setFromUnitVectors(restDown, upper.copy(joint).sub(left.position).normalize());
+    wristAim.setFromUnitVectors(restDown, lower.copy(target).sub(joint).normalize());
+    wristAim.premultiply(inverseShoulder.copy(shoulderAim).invert());
+    left.quaternion.slerp(shoulderAim, blend);
+    leftElbow.quaternion.slerp(wristAim, blend);
+  };
   for (const item of Object.values(items)) { item.position.set(0, -.395, -.072); rightElbow.add(item); }
   scene.add(fill, key, ...arms, cabin.root);
   const ease = (a, b, dt, rate = 11) => a + (b - a) * (1 - Math.exp(-rate * dt));
-  let elapsed = 0, charmTime = 0, gait = 0, run = 0, air = 0, land = 0, yawSway = 0, pitchSway = 0, lastYaw = null, lastPitch = null, airborne = false;
+  let elapsed = 0, charmTime = 0, hold = 0, shownItem = null, gait = 0, run = 0, air = 0, land = 0, yawSway = 0, pitchSway = 0, lastYaw = null, lastPitch = null, airborne = false;
   const syncSkin = (view, source) => { view.geometry = source.geometry; view.material = source.material; };
   return {
     pickRadio(x, y) { return cabin.root.visible ? cabin.pickRadio(x, y, cam) : null; },
@@ -501,24 +522,29 @@ function playerEyes(hero, mat) {
         yawSway = ease(yawSway, lastYaw === null ? 0 : clamp(wrap(yaw - lastYaw) * 1.8, -.19, .19), dt, 17);
         pitchSway = ease(pitchSway, lastPitch === null ? 0 : clamp((pitch - lastPitch) * 1.5, -.11, .11), dt, 17);
         lastYaw = yaw; lastPitch = pitch;
-        const breath = Math.sin(elapsed * 2.2) * (1 - gait) * .014;
+        const item = Object.hasOwn(items, gun) ? items[gun] : null;
+        if (item && item !== shownItem) hold = Math.min(hold, .48);
+        shownItem = item;
+        hold = ease(hold, item ? 1 : 0, dt, item ? 13 : 17);
+        const mix = THREE.MathUtils.lerp, breath = Math.sin(elapsed * 2.2) * (1 - gait) * .014;
         for (let i = 0; i < arms.length; i++) {
           const arm = arms[i], source = hero.arms[i], sign = i === 0 ? 1 : -1;
-          const elbow = arm.children[1], skinElbow = source.children[1], armed = gun && i === 0;
+          const elbow = arm.children[1], skinElbow = source.children[1], armed = i === 0 ? hold : 0, brace = i === 1 && item ? hold : 0;
           const stride = Math.sin(step + i * Math.PI) * gait * (1 - air * .84);
-          const swing = stride * (armed ? .039 : .110 + run * .056), lift = Math.cos(step * 2) * gait * (armed ? .014 : .025);
+          const swing = stride * mix(.110 + run * .056, .031, armed), lift = Math.cos(step * 2) * gait * mix(.025, .014, armed);
           syncSkin(arm.children[0], source.children[0]); syncSkin(elbow.children[0], skinElbow.children[0]);
           elbow.position.copy(skinElbow.position);
-          arm.position.set(sign * (armed ? .235 : .36) + yawSway * .35, (armed ? -.49 : -.54) + breath + lift + air * .055 - land * .09 + pitchSway * .28, -.19 + swing + (armed ? kick * .07 : 0));
-          arm.rotation.set((armed ? 1.78 : 1.57) + stride * (armed ? .045 : .13 + run * .13) + air * .085 - land * .075 + pitchSway * .33 + (armed ? kick * .16 : 0), (armed ? .045 : .095) * sign + yawSway * .55, -.11 * sign + yawSway * .28, 'YXZ');
-          elbow.rotation.x = (armed ? .23 : .28) - stride * (armed ? .05 : .10) + run * .12 + air * .14;
+          arm.position.set(sign * mix(mix(.57, .29, brace), .33, armed) + yawSway * .35, mix(-.56, -.50, armed) + breath + lift + air * .055 - land * .09 + pitchSway * .28, mix(mix(-.25, gun === 'pm' ? -.56 : -.76, brace), -.28, armed) + swing + kick * .07 * armed);
+          arm.rotation.set(mix(1.57, 1.82, armed) + stride * mix(.13 + run * .13, .045, armed) + air * .085 - land * .075 + pitchSway * .33 + kick * .16 * armed, mix(.04, .20, armed) * sign + yawSway * .55, mix(-.19, -.11, armed) * sign + yawSway * .28, 'YXZ');
+          elbow.rotation.set(mix(.13, .19, armed) - stride * mix(.10, .05, armed) + run * .12 + air * .14, 0, 0);
         }
-        for (const [name, item] of Object.entries(items)) {
-          item.visible = name === gun;
-          if (item.visible) item.rotation.set(-right.rotation.x - rightElbow.rotation.x + kick * .12, -right.rotation.y, .07);
+        for (const view of Object.values(items)) view.visible = view === item;
+        if (item) {
+          item.rotation.set(-right.rotation.x - rightElbow.rotation.x + kick * .12, -right.rotation.y, .07);
+          support(item, supportGrip[gun], hold);
         }
       } else {
-        gait = run = air = land = yawSway = pitchSway = 0; lastYaw = lastPitch = null; airborne = false;
+        gait = run = air = land = yawSway = pitchSway = hold = 0; lastYaw = lastPitch = shownItem = null; airborne = false;
         const spin = clamp(player.steer || 0, -1, 1) * WHEEL_TRAVEL / 2;
         const angle = ease(cabin.wheel.rotation.z, spin, dt, 13);
         cabin.wheel.rotation.z = Math.abs(angle - spin) < .0005 ? spin : angle;
@@ -2406,6 +2432,8 @@ function create(data) {
     if (!speedEl.hidden) show(String(Math.round(Math.abs(player.speed) * 3.6)), 'speed', speedEl.firstChild);
     show(exam ? `${ico('flag')} Экзамен ${exam.i}/${exam.cps.length} · ${clockStr(Math.max(0, exam.until - run.time))}` : j ? `${ico('target')} ${j.kill ? `Пауки ${Math.min(j.need, run.spiders + run.couriers - j.base)}/${j.need}` : 'Передачка на ГРЭС'} · ${clockStr(Math.max(0, j.until - run.time))}` : '', 'job', jobEl);
     const radioAvailable = live() && !!window.BMusic && !serious;
+    const radioParent = !touch && player.foot && radioAvailable ? stats : hud;
+    if (radio.parentElement !== radioParent) radioParent.append(radio);
     radio.hidden = !radioAvailable || inCockpit;
     if (radioAvailable) {
       radio.classList.toggle('in-car', !player.foot);
@@ -3412,7 +3440,7 @@ ${ICONS.map((k, i) => `#gta .gi-${k}{background-position:${(i / (ICONS.length - 
 .g-hud{position:absolute;inset:0;pointer-events:none;text-shadow:var(--o)}
 .g-x{pointer-events:auto;position:absolute;left:12px;top:calc(10px + env(safe-area-inset-top,0px));width:44px;height:44px;border:var(--box);background:var(--red);color:#fff;font:700 22px var(--px);text-shadow:var(--o);box-shadow:var(--sh);cursor:pointer}
 .g-stats{position:absolute;right:12px;top:calc(10px + env(safe-area-inset-top,0px));display:grid;justify-items:end;gap:6px}
-.g-stats>*:not(.g-wanted):not(.g-hprow):not(.g-stam):not(.g-mapbox){background:var(--panel);border:var(--box);box-shadow:var(--sh);padding:3px 8px}
+.g-stats>*:not(.g-wanted):not(.g-hprow):not(.g-stam):not(.g-mapbox):not(.g-radio){background:var(--panel);border:var(--box);box-shadow:var(--sh);padding:3px 8px}
 .g-wanted span{font-size:18px;opacity:.2;filter:grayscale(1)}
 .g-wanted span.on{opacity:1;filter:none}
 .g-wanted.cool span.on{animation:gBlink .5s steps(2) infinite}
@@ -3462,6 +3490,10 @@ ${ICONS.map((k, i) => `#gta .gi-${k}{background-position:${(i / (ICONS.length - 
 .g-speed b{display:block;font:700 28px var(--pp);color:#fff}
 .g-speed small{display:block;margin-top:4px;font:700 11px var(--px);color:var(--cyan)}
 .g-radio{--shell:#ec489e;--face:#10152b;--light:#80ffe4;--cone:62px;position:absolute;left:calc(14px + env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:var(--cone) minmax(0,1fr) var(--cone);align-items:center;gap:7px;box-sizing:border-box;width:350px;padding:8px 8px 10px;background:var(--shell);border:var(--box);box-shadow:inset 3px 3px #ff9add,inset -3px -5px #9f296a,var(--sh);text-shadow:none}
+.g-stats>.g-radio{left:auto;right:0;top:calc(100% + 24px);bottom:auto;width:min(350px,41vw)}
+@media (max-width:700px),(max-height:440px){.g-stats>.g-radio{width:min(268px,41vw)}}
+@media (min-width:761px) and (max-height:520px){.g-stats>.g-radio{right:210px;width:min(268px,calc(100vw - 548px))}}
+@media (max-width:760px) and (max-height:520px){.g-hud:has(.g-stats>.g-radio)> .g-mapbox{width:min(120px,24vh)}.g-hud:has(.g-stats>.g-radio)> .g-mapbox .g-map{width:100%;height:auto;aspect-ratio:1}}
 .g-radio::before{content:"";position:absolute;bottom:100%;left:28%;right:28%;height:9px;border:6px solid #392950;border-bottom:0;box-shadow:inset 0 2px #090718,0 -2px #a594c0,0 -3px 0 3px #070510;pointer-events:none}
 .g-radio::after{content:"";position:absolute;bottom:calc(100% + 3px);left:14px;width:16px;height:5px;border:2px solid #070510;border-bottom:0;background:var(--gold);box-shadow:21px 0 #392950,24px 0 #060611;pointer-events:none}
 .g-speaker{position:relative;display:grid;place-items:center;aspect-ratio:1;background:repeating-linear-gradient(0deg,#221833 0 2px,#120b1e 2px 4px);border:3px solid #080615;box-shadow:0 2px #ff9ad8,inset 0 3px #493758}
