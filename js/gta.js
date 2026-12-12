@@ -199,6 +199,17 @@ function spiderGeo() {
 function limbMesh(mat, color, w, h, d) {
   return new THREE.Mesh(new Batch().add(BOX, color, M(0, -h / 2, 0, 0, 0, 0, w, h, d)).geometry(), mat);
 }
+function playerArm(mat, c, side) {
+  const shoulder = new THREE.Group(), elbow = new THREE.Group();
+  elbow.position.y = -.37;
+  elbow.add(new THREE.Mesh(new Batch()
+    .add(BOX, c.top, M(0, -.147, 0, 0, 0, 0, .20, .313, .21))
+    .add(BOX, c.stripe, M(0, -.272, 0, 0, 0, 0, .205, .037, .215))
+    .add(BOX, c.skin, M(0, -.37, 0, 0, 0, 0, .19, .23, .19))
+    .add(BOX, c.skin, M(-side * .09, -.34, .065, 0, 0, 0, .09, .12, .09)).geometry(), mat));
+  shoulder.add(limbMesh(mat, c.top, .22, .39, .22), elbow);
+  return shoulder;
+}
 function person(mat, c, withHands = false) {
   const body = new Batch(), mesh = new THREE.Group(), legs = [], arms = [];
   body.add(BOX, c.top, M(0, 1.35, 0, 0, 0, 0, .8, .9, .45));
@@ -209,11 +220,7 @@ function person(mat, c, withHands = false) {
   mesh.add(new THREE.Mesh(body.geometry(), mat));
   for (const s of [-1, 1]) {
     const leg = limbMesh(mat, c.legs, .3, .9, .3);
-    const arm = withHands ? new THREE.Mesh(new Batch()
-      .add(BOX, c.top, M(0, -.33, 0, 0, 0, 0, .22, .66, .22))
-      .add(BOX, c.skin, M(0, -.74, 0, 0, 0, 0, .19, .23, .19))
-      .add(BOX, c.skin, M(-s * .09, -.71, .065, 0, 0, 0, .09, .12, .09)).geometry(), mat)
-      : limbMesh(mat, c.top, .22, .8, .22);
+    const arm = withHands ? playerArm(mat, c, s) : limbMesh(mat, c.top, .22, .8, .22);
     leg.position.set(s * .2, .9, 0); arm.position.set(s * .52, 1.78, 0);
     mesh.add(leg, arm); legs.push(leg); arms.push(arm);
   }
@@ -237,15 +244,45 @@ function firstPersonItems(mat) {
 }
 function driverCabin(mat) {
   const root = new THREE.Group(), dash = new Batch(), wheel = new THREE.Group();
+  root.name = 'driver-cabin';
   const box = (b, color, x, y, z, w, h, d) => b.add(BOX, color, M(x, y, z, 0, 0, 0, w, h, d));
   box(dash, '#3c303d', .36, -.57, -1.12, 2.45, .35, .63);
   box(dash, '#544554', .36, -.39, -1.26, 2.44, .045, .36);
   box(dash, '#302730', -.06, -.46, -.93, .53, .24, .12);
-  box(dash, '#bdb493', -.06, -.426, -.855, .33, .058, .026);
-  for (const x of [.48, .64, .80]) box(dash, '#88758a', x, -.46, -.816, .11, .049, .025);
+  box(dash, '#322c37', .35, -.865, -.18, 2.57, .15, 3.35);
+  box(dash, '#49404a', -.12, -.77, -.87, .83, .029, .93);
+  box(dash, '#49404a', .94, -.77, -.82, .76, .029, .95);
+  box(dash, '#423745', .34, -.584, -1.72, 2.55, .50, .14);
+  box(dash, '#493d4b', .36, .741, -.012, 2.29, .10, 2.54);
+  box(dash, '#4b414e', .55, -.65, -.31, .29, .32, 1.52);
+  box(dash, '#6d5965', .55, -.477, -.34, .25, .043, 1.26);
+  dash.limb('#302c34', V(.55, -.45, -.54), V(.55, -.22, -.59), .051);
+  box(dash, '#786571', .55, -.194, -.59, .12, .08, .11);
+  for (const x of [-.24, -.01, .19]) {
+    dash.limb('#706977', V(x, -.79, -1.44), V(x, -.66, -1.55), .035);
+    box(dash, '#968f9a', x, -.646, -1.51, x === -.24 ? .10 : .075, .055, .025);
+  }
+  for (const x of [0, .97]) {
+    box(dash, '#694f57', x, -.61, .23, .69, .21, .68);
+    box(dash, '#664e55', x, -.26, .63, .64, .85, .17);
+    box(dash, '#81616a', x, -.20, .529, .46, .72, .041);
+    box(dash, '#756069', x, .25, .63, .35, .19, .16);
+  }
+  for (const x of [.52, .69, .86]) {
+    box(dash, '#24212a', x, -.44, -.816, .128, .082, .026);
+    for (const y of [-.46, -.435, -.41]) box(dash, '#796676', x, y, -.795, .10, .009, .008);
+  }
+  box(dash, '#b58272', .70, -.548, -.799, .20, .025, .023);
+  dash.limb('#3e333e', V(.33, .64, -1.19), V(.33, .508, -1.07), .038);
+  box(dash, '#3a323d', .33, .49, -1.06, .37, .13, .047);
+  box(dash, '#9792a2', .33, .49, -1.032, .33, .088, .014);
   for (const [outer, inner] of [[-.83, -.69], [1.54, 1.36]]) {
     dash.limb('#493b49', V(outer, -.43, -1.3), V(inner, .64, -1.21), .115);
-    box(dash, '#4d414e', outer, -.58, -.12, .11, .32, 2.45);
+    const inside = outer < 0 ? outer + .046 : outer - .046;
+    box(dash, '#4d414e', outer, -.583, -.12, .16, .49, 2.57);
+    box(dash, '#795e69', inside, -.319, -.27, .062, .046, 2.03);
+    box(dash, '#695565', inside, -.485, -.35, .14, .10, .89);
+    box(dash, '#99858e', inside, -.408, -.45, .083, .042, .18);
     dash.limb('#403442', V(inner, .64, -1.21), V(outer, .64, 1.04), .106);
     dash.limb('#493b49', V(outer, -.43, .99), V(outer, .64, 1.04), .12);
   }
@@ -253,8 +290,8 @@ function driverCabin(mat) {
   box(dash, '#352c3b', .33, -.47, 1.15, 2.22, .74, .19);
   root.add(new THREE.Mesh(dash.geometry(), mat));
   const grip = new Batch(), r = .249;
-  for (let i = 0; i < 12; i++) {
-    const a = i * Math.PI / 6, b = (i + 1) * Math.PI / 6;
+  for (let i = 0; i < 20; i++) {
+    const a = i * Math.PI / 10, b = (i + 1) * Math.PI / 10;
     grip.limb('#27212a', V(Math.cos(a) * r, Math.sin(a) * r, 0), V(Math.cos(b) * r, Math.sin(b) * r, 0), .057);
   }
   for (const a of [.22, Math.PI - .22, Math.PI * 1.5]) grip.limb('#51434d', V(0, 0, 0), V(Math.cos(a) * r, Math.sin(a) * r, 0), .04);
@@ -262,40 +299,86 @@ function driverCabin(mat) {
   wheel.position.set(-.06, -.395, -.72);
   wheel.add(new THREE.Mesh(grip.geometry(), mat));
   root.add(wheel);
-  return { root, wheel };
+  const dial = (x, label, top) => {
+    const plate = canvas(96, 96), ctx = plate.getContext('2d');
+    ctx.fillStyle = '#211c29'; ctx.beginPath(); ctx.arc(48, 48, 45, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#a490a3'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.strokeStyle = '#dfd4cc'; ctx.lineWidth = 2;
+    for (let i = 0; i <= 8; i++) {
+      const a = Math.PI * (1.25 - i * .1875), c = Math.cos(a), s = Math.sin(a);
+      ctx.beginPath(); ctx.moveTo(48 + c * 37, 48 - s * 37); ctx.lineTo(48 + c * (i % 2 ? 32 : 27), 48 - s * (i % 2 ? 32 : 27)); ctx.stroke();
+    }
+    ctx.fillStyle = '#ddd0c2'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
+    ctx.fillText(label, 48, 70); ctx.fillText(top, 73, 71);
+    const head = new THREE.Group(), needle = new THREE.Group();
+    head.position.set(x, -.353, -.83);
+    head.add(new THREE.Mesh(new THREE.PlaneGeometry(.193, .193), new THREE.MeshBasicMaterial({ map: texture(plate), alphaTest: .5 })));
+    needle.position.z = .008;
+    needle.add(new THREE.Mesh(box(new Batch(), '#ff9374', .043, 0, 0, .094, .009, .008).geometry(), mat));
+    head.add(needle); root.add(head);
+    return needle;
+  };
+  return { root, wheel, speedDial: dial(-.142, 'КМ/Ч', '160'), engineDial: dial(.067, 'ОБ/М', '8') };
 }
 function playerEyes(hero, mat) {
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(64, 1, .05, 12);
   const fill = new THREE.HemisphereLight('#fff0e7', '#84718a', 2.05), key = new THREE.DirectionalLight('#fff3df', 1.25);
   key.position.set(-2, 3, 2);
-  const arms = hero.arms.map(arm => arm.clone(false)), items = firstPersonItems(mat), cabin = driverCabin(mat);
-  const right = arms[0];
-  for (const item of Object.values(items)) { item.position.set(0, -.765, -.072); right.add(item); }
+  const arms = hero.arms.map(source => {
+    const arm = new THREE.Group(), elbow = new THREE.Group();
+    arm.name = 'view-arm';
+    arm.add(source.children[0].clone(false), elbow);
+    elbow.add(source.children[1].children[0].clone(false));
+    return arm;
+  }), items = firstPersonItems(mat), cabin = driverCabin(mat);
+  const right = arms[0], rightElbow = right.children[1];
+  for (const item of Object.values(items)) { item.position.set(0, -.395, -.072); rightElbow.add(item); }
   scene.add(fill, key, ...arms, cabin.root);
+  const ease = (a, b, dt, rate = 11) => a + (b - a) * (1 - Math.exp(-rate * dt));
+  let elapsed = 0, gait = 0, run = 0, air = 0, land = 0, yawSway = 0, pitchSway = 0, lastYaw = null, lastPitch = null, airborne = false;
+  const syncSkin = (view, source) => { view.geometry = source.geometry; view.material = source.material; };
   return {
     draw(renderer, camera, player, gun, kick, yaw, pitch, dt) {
       const foot = !!player.foot, fov = foot ? 64 : camera.fov;
       if (cam.aspect !== camera.aspect || cam.fov !== fov) { cam.aspect = camera.aspect; cam.fov = fov; cam.updateProjectionMatrix(); }
-      cam.rotation.set(foot ? 0 : -pitch, foot ? 0 : yaw, 0, 'YXZ');
+      cam.rotation.set(foot ? 0 : -pitch, foot ? 0 : wrap(yaw - player.heading), 0, 'YXZ');
       cabin.root.visible = !foot;
       if (foot) {
-        const pace = Math.min(1, Math.abs(hero.speed) / 11), step = hero.t * 1.6;
-        const jump = Math.min(.09, (hero.jy || 0) * .075);
+        const speed = Math.abs(hero.speed), step = hero.t * 1.6, inAir = (hero.jy || 0) > .02;
+        elapsed += dt;
+        gait = ease(gait, clamp(speed / 7, 0, 1), dt);
+        run = ease(run, clamp((speed - 7) / 4, 0, 1), dt);
+        air = ease(air, inAir ? 1 : 0, dt, 15);
+        if (airborne && !inAir) land = 1;
+        airborne = inAir;
+        land *= Math.exp(-10 * dt);
+        yawSway = ease(yawSway, lastYaw === null ? 0 : clamp(wrap(yaw - lastYaw) * 1.8, -.19, .19), dt, 17);
+        pitchSway = ease(pitchSway, lastPitch === null ? 0 : clamp((pitch - lastPitch) * 1.5, -.11, .11), dt, 17);
+        lastYaw = yaw; lastPitch = pitch;
+        const breath = Math.sin(elapsed * 2.2) * (1 - gait) * .014;
         for (let i = 0; i < arms.length; i++) {
           const arm = arms[i], source = hero.arms[i], sign = i === 0 ? 1 : -1;
-          const swing = Math.sin(step + i * Math.PI) * pace * (gun ? .033 : .076);
-          const armed = gun && i === 0;
-          arm.geometry = source.geometry; arm.material = source.material;
-          arm.position.set(sign * (armed ? .235 : .36), (armed ? -.49 : -.54) + swing * .45 - jump, -.19 + swing + (armed ? kick * .07 : 0));
-          arm.rotation.set((armed ? 1.92 : 1.72) + swing * .65 + (armed ? kick * .17 : 0), (armed ? .045 : .095) * sign, -.11 * sign, 'YXZ');
+          const elbow = arm.children[1], skinElbow = source.children[1], armed = gun && i === 0;
+          const stride = Math.sin(step + i * Math.PI) * gait * (1 - air * .84);
+          const swing = stride * (armed ? .039 : .110 + run * .056), lift = Math.cos(step * 2) * gait * (armed ? .014 : .025);
+          syncSkin(arm.children[0], source.children[0]); syncSkin(elbow.children[0], skinElbow.children[0]);
+          elbow.position.copy(skinElbow.position);
+          arm.position.set(sign * (armed ? .235 : .36) + yawSway * .35, (armed ? -.49 : -.54) + breath + lift + air * .055 - land * .09 + pitchSway * .28, -.19 + swing + (armed ? kick * .07 : 0));
+          arm.rotation.set((armed ? 1.78 : 1.57) + stride * (armed ? .045 : .13 + run * .13) + air * .085 - land * .075 + pitchSway * .33 + (armed ? kick * .16 : 0), (armed ? .045 : .095) * sign + yawSway * .55, -.11 * sign + yawSway * .28, 'YXZ');
+          elbow.rotation.x = (armed ? .23 : .28) - stride * (armed ? .05 : .10) + run * .12 + air * .14;
         }
         for (const [name, item] of Object.entries(items)) {
           item.visible = name === gun;
-          if (item.visible) item.rotation.set(-right.rotation.x + kick * .12, -right.rotation.y, .07);
+          if (item.visible) item.rotation.set(-right.rotation.x - rightElbow.rotation.x + kick * .12, -right.rotation.y, .07);
         }
       } else {
-        const spin = (player.steer || 0) * 1.1;
-        cabin.wheel.rotation.z += (spin - cabin.wheel.rotation.z) * Math.min(1, dt * 13);
+        gait = run = air = land = yawSway = pitchSway = 0; lastYaw = lastPitch = null; airborne = false;
+        const spin = clamp(player.steer || 0, -1, 1) * Math.PI * .75;
+        const angle = ease(cabin.wheel.rotation.z, spin, dt, 13);
+        cabin.wheel.rotation.z = Math.abs(angle - spin) < .0005 ? spin : angle;
+        const speed = Math.abs(player.speed);
+        cabin.speedDial.rotation.z = Math.PI * (1.25 - 1.5 * clamp(speed * 3.6 / 160, 0, 1));
+        cabin.engineDial.rotation.z = Math.PI * (1.25 - 1.5 * clamp(.14 + speed / 50, 0, 1));
       }
       for (const arm of arms) arm.visible = foot;
       const autoClear = renderer.autoClear;
@@ -2256,7 +2339,7 @@ function create(data) {
     if (live()) viewKick *= Math.exp(-17 * dt);
     if (eyeView()) {
       if (!eyes) eyes = playerEyes(hero, mat);
-      eyes.draw(renderer, camera, player, run.gun, viewKick, wrap(camYaw - player.heading), clamp(camPitch, -.85, .85), live() ? dt : 0);
+      eyes.draw(renderer, camera, player, run.gun, viewKick, camYaw, clamp(camPitch, -.85, .85), live() ? dt : 0);
     }
   }
 
