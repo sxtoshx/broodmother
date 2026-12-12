@@ -281,6 +281,7 @@ export function createApp({
     CREATE INDEX IF NOT EXISTS meals_user_hash ON meals (user, hash);
     CREATE TABLE IF NOT EXISTS likes (id INTEGER PRIMARY KEY AUTOINCREMENT, meal INTEGER NOT NULL, user INTEGER NOT NULL, at INTEGER NOT NULL, until INTEGER);
     CREATE UNIQUE INDEX IF NOT EXISTS likes_active ON likes (meal, user) WHERE until IS NULL;
+    CREATE INDEX IF NOT EXISTS likes_meal ON likes (meal, at, until);
     CREATE TABLE IF NOT EXISTS avatars (user INTEGER PRIMARY KEY, at INTEGER NOT NULL, data BLOB);
     CREATE TABLE IF NOT EXISTS comments (id INTEGER PRIMARY KEY AUTOINCREMENT, meal INTEGER NOT NULL, user INTEGER NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL, reply_to INTEGER);
     CREATE INDEX IF NOT EXISTS comments_meal ON comments (meal, id);
@@ -356,7 +357,7 @@ export function createApp({
     saveAvatar: db.prepare('INSERT INTO avatars (user, at, data) VALUES (?, ?, ?) ON CONFLICT (user) DO UPDATE SET at = excluded.at, data = excluded.data'),
     days: db.prepare("SELECT DISTINCT period_start('day', at) AS day FROM meals WHERE user = ? AND published = 1"),
     personMeals: db.prepare('SELECT id, at, kcal, items FROM meals WHERE user = ? AND published = 1'),
-    weekTotals: db.prepare(`SELECT period_start('week', m.at) AS week, m.user, sum(m.kcal) AS kcal, count(*) AS photos FROM meals m
+    weekTotals: db.prepare(`SELECT period_start('week', m.at) AS week, m.user, sum(m.kcal) AS kcal, count(*) AS photos FROM meals m JOIN users u ON u.id = m.user
       WHERE m.published = 1 AND m.at < ? AND NOT EXISTS (SELECT 1 FROM hidden h WHERE h.user = m.user
         AND h.at < period_end('week', m.at) AND (h.until IS NULL OR h.until >= period_end('week', m.at)))
       GROUP BY week, m.user`),
@@ -380,7 +381,8 @@ export function createApp({
     unhide: db.prepare('UPDATE hidden SET until = ? WHERE user = ? AND until IS NULL'),
     flags: Object.fromEntries(FLAGS.map((flag) => [flag, db.prepare(`UPDATE users SET ${flag} = ? WHERE id = ?`)])),
     userMeals: db.prepare('SELECT id, media FROM meals WHERE user = ?'),
-    forgetUser: ['DELETE FROM meals WHERE user = ?', 'DELETE FROM comments WHERE user = ?', 'UPDATE likes SET user = -id WHERE user = ?',
+    retireVotes: db.prepare('UPDATE likes SET user = -id, until = coalesce(until, ?) WHERE user = ?'),
+    forgetUser: ['DELETE FROM meals WHERE user = ?', 'DELETE FROM comments WHERE user = ?',
       'DELETE FROM hidden WHERE user = ?', 'DELETE FROM pushes WHERE user = ?', 'DELETE FROM sent WHERE user = ?',
       'DELETE FROM avatars WHERE user = ?', 'DELETE FROM users WHERE id = ?'].map((sql) => db.prepare(sql)),
     residentTotals: db.prepare('SELECT count(*) AS total, max(at) AS last FROM meals WHERE user = ? AND published = 1'),
@@ -756,7 +758,9 @@ export function createApp({
     const { total, last } = q.residentTotals.get(who.id);
     const wins = winsById();
     const self = who.id === user, flags = q.settingsOf.get(who.id);
-    const { weekKcal, ...stats } = profile(who.id, wins);
+    const { weekKcal, chart, badges, ...rest } = profile(who.id, wins);
+    const numbersHidden = !self && !!flags.hide_kcal;
+    const stats = { ...rest, ...(numbersHidden ? {} : { chart }), badges: numbersHidden ? badges.filter((b) => b.code !== 'heavy') : badges };
     return {
       id: who.id, name: who.name, avatar: avatarUrl(who.id), mayor: mayor()?.id === who.id, me: self,
       week: { kcal: self || (!flags.hide_stats && !flags.hide_kcal) ? weekKcal : null, place: place < 0 ? null : place + 1 },
@@ -887,6 +891,7 @@ export function createApp({
         q.forgetLikes.run(meal.id);
         q.forgetComments.run(meal.id);
       }
+      q.retireVotes.run(now(), user);
       for (const statement of q.forgetUser) statement.run(user);
       db.exec('COMMIT');
     } catch (err) {
