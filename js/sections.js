@@ -50,13 +50,13 @@
         run.button.getBoundingClientRect();
         requestAnimationFrame(function () { run.button.classList.remove('is-landing'); });
       }
-      if (run.removeSilk && !gentle.matches && effects()) {
+      if (run.removeSilk && web() && !gentle.matches && effects()) {
         run.button.animate([
           { scale:1, rotate:'0deg', filter:'brightness(1)' },
-          { scale:1.06, rotate:'-1.6deg', filter:'brightness(1.48)', offset:.22 },
-          { scale:.985, rotate:'.8deg', filter:'brightness(1.08)', offset:.58 },
+          { scale:1.095, rotate:'-2.5deg', filter:'brightness(1.7)', offset:.22 },
+          { scale:.97, rotate:'1.2deg', filter:'brightness(1.08)', offset:.58 },
           { scale:1, rotate:'0deg', filter:'brightness(1)' }
-        ], {duration:310, easing:'ease-out', id:'silk-landing'});
+        ], {duration:400, easing:'ease-out', id:'silk-landing'});
       }
     }
   }
@@ -110,9 +110,11 @@
     // Both layers follow the same rectangles, including the initial press.
     var steps = [
       { offset:0, bounds:rect, easing:'ease-out' },
-      { offset:.105, bounds:{ left:rect.x + rect.width * .025, top:rect.y + rect.height * .025,
-          width:rect.width * .95, height:rect.height * .95 }, easing:'cubic-bezier(.38,.02,.15,1)' },
-      { offset:.82, bounds:{left:-3,top:-3,width:w + 6,height:h + 6}, easing:silk },
+      { offset:.09, bounds:{ left:rect.x + rect.width * .05, top:rect.y + rect.height * .05,
+          width:rect.width * .9, height:rect.height * .9 }, easing:'cubic-bezier(.26,.04,.16,1)' },
+      { offset:.46, bounds:{left:w * .18, top:h * .23, width:w * .64, height:h * .54},
+        easing:'cubic-bezier(.45,0,.15,1)' },
+      { offset:.84, bounds:{left:-5,top:-5,width:w + 10,height:h + 10}, easing:silk },
       { offset:1, bounds:{left:0,top:0,width:w,height:h} }
     ];
     track(run, button, steps.map(function (step) {
@@ -122,7 +124,7 @@
       return {
         offset:step.offset, easing:step.easing || 'linear',
         transform:'translate(' + x + 'px,' + y + 'px) scale(' + sx * b.width / w + ',' + sy * b.height / h + ')',
-        borderRadius:step.offset < .2 ? origin.radius : '0px',
+        borderRadius:step.offset < .2 ? origin.radius : step.offset === .46 ? '7px' : '0px',
         borderColor:step.offset === 0 ? origin.border : color
       };
     }));
@@ -141,8 +143,9 @@
     track(run, run.panel, steps.map(function (step) {
       var b = step.bounds;
       var inset = [b.top, w - b.left - b.width, h - b.top - b.height, b.left].join('px ');
+      var corner = step.offset < .2 ? radius : step.offset === .46 ? 24 : 0;
       return {offset:step.offset, easing:step.easing || 'linear',
-        clipPath:'inset(' + inset + 'px round ' + (step.offset < .2 ? radius : 0) + 'px)'};
+        clipPath:'inset(' + inset + 'px round ' + corner + 'px)'};
     }));
     fade(run, run.panel, .16, .55, 1);
     if (chaos) {
@@ -156,9 +159,9 @@
     }
     if (window.menuSilk) run.removeSilk = window.menuSilk(run, color, chaos);
     [].forEach.call(run.panel.children, function (child) {
-      if (!child.hidden && child.getClientRects().length) fade(run, child, .55, .96, getComputedStyle(child).opacity);
+      if (!child.hidden && child.getClientRects().length) fade(run, child, .72, .98, getComputedStyle(child).opacity);
     });
-    if (!run.external) fade(run, bar, .72, 1, 1);
+    if (!run.external) fade(run, bar, .78, 1, 1);
   }
 
   function playPortal(run, closing) {
@@ -176,7 +179,7 @@
       button: section.button, panel: panel, wasInert: panel.inert, inert: [],
       width: innerWidth, height: innerHeight,
       external: section.external, animations: [], zoom: fixed && origin.zoom,
-      duration: gentle.matches ? 150 : fixed ? 750 : 220
+      duration: fixed && !gentle.matches ? 1200 : 480
     };
     if (fixed) {
       home.forEach(function (node) { run.inert.push([node, node.inert]); node.inert = true; });
@@ -186,16 +189,18 @@
       run.button.classList.add('is-unfolding');
       if (run.zoom) {
         document.querySelectorAll('.bm-player,.adhd-btn,.odin').forEach(function (control) {
-          fade(run, control, .55, .95, 1);
+          fade(run, control, .72, .98, 1);
         });
       }
     }
     if (fixed && !gentle.matches && origin.rect.width && origin.rect.height) {
       unfold(run, origin);
     } else {
+      var accent = getComputedStyle(run.button).getPropertyValue('--silk-color').trim();
+      if (window.menuSilk) run.removeSilk = window.menuSilk(run, accent, false, true);
       if (run.zoom) track(run, run.button, [{ transform: origin.transform }, { transform: origin.transform }]);
-      fade(run, panel, 0, 1, 1);
-      fade(run, bar, 0, 1, 1);
+      fade(run, panel, .32, .62, 1);
+      fade(run, bar, .32, .62, 1);
     }
     if (closing) run.animations.forEach(function (anim) { anim.currentTime = run.duration; });
     playPortal(run, closing);
@@ -238,7 +243,7 @@
   });
   food.addEventListener('click', function (event) {
     if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey ||
-        event.altKey || !web() || !effects() || gentle.matches || portal || active) return;
+        event.altKey || !web() || !effects() || portal || active) return;
     event.preventDefault();
     event.bmSectionMotion = true;
     foodPortal(false);
@@ -254,7 +259,7 @@
     if (cover) cover.remove();
     root.classList.remove('food-departure');
     placeBar();
-    if (returning && web() && effects() && !gentle.matches && !active) {
+    if (returning && web() && effects() && !active) {
       root.classList.remove('web-in');
       foodPortal(true);
     }
