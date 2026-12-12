@@ -11,6 +11,8 @@ const MAX_PHOTO = 1_000_000;
 const MAX_SIDE = 2048;
 const MAX_ITEMS = 12;
 const MAX_NOTE = 200;
+const MAX_COMMENT = 300;
+const COMMENTS_PER_DAY = 50;
 const DAY_OFFSET = 5 * 3600_000;
 
 const SYSTEM = [
@@ -245,6 +247,9 @@ export function createApp({
     CREATE TABLE IF NOT EXISTS likes (id INTEGER PRIMARY KEY AUTOINCREMENT, meal INTEGER NOT NULL, user INTEGER NOT NULL, at INTEGER NOT NULL, until INTEGER);
     CREATE UNIQUE INDEX IF NOT EXISTS likes_active ON likes (meal, user) WHERE until IS NULL;
     CREATE TABLE IF NOT EXISTS avatars (user INTEGER PRIMARY KEY, at INTEGER NOT NULL, data BLOB);
+    CREATE TABLE IF NOT EXISTS comments (id INTEGER PRIMARY KEY AUTOINCREMENT, meal INTEGER NOT NULL, user INTEGER NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL, reply_to INTEGER);
+    CREATE INDEX IF NOT EXISTS comments_meal ON comments (meal, id);
+    CREATE INDEX IF NOT EXISTS comments_user ON comments (user, at);
   `);
   db.function('period_start', { deterministic: true }, (kind, t) => PERIODS[kind].start(t));
   db.function('period_end', { deterministic: true }, (kind, t) => PERIODS[kind].end(t));
@@ -281,6 +286,14 @@ export function createApp({
     likeCount: db.prepare('SELECT count(*) AS n FROM likes WHERE meal = ? AND until IS NULL'),
     likers: db.prepare('SELECT u.name FROM likes l JOIN users u ON u.id = l.user WHERE l.meal = ? AND l.until IS NULL ORDER BY l.at DESC, l.id DESC LIMIT 2'),
     forgetLikes: db.prepare('DELETE FROM likes WHERE meal = ?'),
+    comments: db.prepare(`SELECT c.id, c.user, c.at, c.text, u.name, r.name AS reply_to_name FROM comments c JOIN users u ON u.id = c.user
+      LEFT JOIN users r ON r.id = c.reply_to WHERE c.meal = ? ORDER BY c.id`),
+    commentCount: db.prepare('SELECT count(*) AS n FROM comments WHERE meal = ?'),
+    comment: db.prepare('SELECT id, meal, user FROM comments WHERE id = ?'),
+    saveComment: db.prepare('INSERT INTO comments (meal, user, at, text, reply_to) VALUES (?, ?, ?, ?, ?)'),
+    dropComment: db.prepare('DELETE FROM comments WHERE id = ?'),
+    forgetComments: db.prepare('DELETE FROM comments WHERE meal = ?'),
+    userComments: db.prepare('SELECT count(*) AS n FROM comments WHERE user = ? AND at >= ?'),
     meal: db.prepare('SELECT * FROM meals WHERE id = ?'),
     dropMeal: db.prepare('DELETE FROM meals WHERE id = ?'),
     feed: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, u.name, u.picture FROM meals m JOIN users u ON u.id = m.user
@@ -584,7 +597,7 @@ export function createApp({
   const present = (m, user, wins) => ({
     id: m.id, author: m.user, name: m.name, avatar: avatarUrl(m.user), at: m.at, kcal_min: m.kcal_min, kcal_max: m.kcal_max,
     items: JSON.parse(m.items).map((item) => item.name), photo: photoUrl(m.id), mine: m.user === user,
-    ...social(m.id, user), wins: wins.get(m.id) || [],
+    ...social(m.id, user), comments: q.commentCount.get(m.id).n, wins: wins.get(m.id) || [],
     ...(m.user === user ? { detail: detail(m) } : {}),
   });
 
@@ -698,8 +711,44 @@ export function createApp({
     if (!meal || meal.user !== user) throw new Fail(404, 'Нет такого фото.');
     q.dropMeal.run(meal.id);
     q.forgetLikes.run(meal.id);
+    q.forgetComments.run(meal.id);
     rmSync(photoPath(meal.id, meal.media), { force: true });
     return { ok: true };
+  };
+
+  const visibleMeal = (id) => {
+    const meal = q.meal.get(Number(id) || 0);
+    if (!meal || !meal.published || !meal.photo) throw new Fail(404, 'Нет такого фото.');
+    return meal;
+  };
+  const thread = (meal, user) => ({
+    comments: q.comments.all(meal.id).map((c) => ({
+      id: c.id, author: c.user, name: c.name, avatar: avatarUrl(c.user), at: c.at, text: c.text, reply_to_name: c.reply_to_name ?? null,
+      mine: c.user === user, removable: c.user === user || meal.user === user,
+    })),
+  });
+  const comments = async (req, url) => {
+    const user = await member(req);
+    return thread(visibleMeal(url.searchParams.get('meal')), user);
+  };
+  const comment = async (req) => {
+    const user = await member(req);
+    const body = await readBody(req);
+    const text = typeof body?.text === 'string' ? body.text.trim() : '';
+    if (!text || [...text].length > MAX_COMMENT) throw new Fail(400, `Комментарий — от 1 до ${MAX_COMMENT} символов.`);
+    const meal = visibleMeal(body.meal);
+    if (q.userComments.get(user, dayStart(now())).n >= COMMENTS_PER_DAY) throw new Fail(429, `Не больше ${COMMENTS_PER_DAY} комментариев в день. Завтра продолжишь.`);
+    const replyTo = q.resident.get(Number(body.reply_to) || 0)?.id ?? null;
+    q.saveComment.run(meal.id, user, now(), text, replyTo);
+    return thread(meal, user);
+  };
+  const uncomment = async (req) => {
+    const user = sessionUser(req);
+    const found = q.comment.get(Number((await readBody(req))?.id) || 0);
+    const meal = found && q.meal.get(found.meal);
+    if (!found || !meal || (found.user !== user && meal.user !== user)) throw new Fail(404, 'Нет такого комментария.');
+    q.dropComment.run(found.id);
+    return thread(meal, user);
   };
 
   const photo = (url, id) => {
@@ -722,6 +771,9 @@ export function createApp({
     'POST /api/food/edit': editPost,
     'GET /api/food/person': resident,
     'POST /api/food/delete': remove,
+    'GET /api/food/comments': comments,
+    'POST /api/food/comment': comment,
+    'POST /api/food/uncomment': uncomment,
   };
 
   const handle = (req, res) => {

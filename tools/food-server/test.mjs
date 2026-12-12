@@ -494,6 +494,78 @@ test('a deleted post takes its likes with it', async (t) => {
   db.close();
 });
 
+const say = (app, session, meal, text, replyTo = null) => app.call('/api/food/comment', { body: { meal, text, reply_to: replyTo }, session });
+const thread = async (app, session, meal) => (await (await app.call(`/api/food/comments?meal=${meal}`, { session })).json()).comments;
+const seen = (list) => list.map(({ author, name, text, reply_to_name, mine, removable }) => ({ author, name, text, reply_to_name, mine, removable }));
+
+test('comments come back oldest first with the reply target and who may delete them', async (t) => {
+  const app = await serve(t, { members: new Set([101, 202, 303]) });
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob'), eve = await app.login('token-eve');
+  const id = await app.post(ann);
+  assert.equal((await say(app, bob, id, 'фу')).status, 200);
+  app.clock.now += 60_000;
+  const list = (await (await say(app, ann, id, '@Боб сам ты фу', 202)).json()).comments;
+  assert.equal(list.length, 2);
+  assert.match(list[0].avatar, AVATAR);
+  assert.ok(list[0].at < list[1].at);
+  assert.deepEqual(seen(await thread(app, eve, id)), [
+    { author: 202, name: 'Боб', text: 'фу', reply_to_name: null, mine: false, removable: false },
+    { author: 101, name: 'Аня', text: '@Боб сам ты фу', reply_to_name: 'Боб', mine: false, removable: false },
+  ]);
+  assert.deepEqual(seen(await thread(app, ann, id)).map((c) => [c.mine, c.removable]), [[false, true], [true, true]]);
+  assert.deepEqual(seen(await thread(app, bob, id)).map((c) => [c.mine, c.removable]), [[true, true], [false, false]]);
+});
+
+test('the author and the plate owner may delete a comment, nobody else', async (t) => {
+  const app = await serve(t, { members: new Set([101, 202, 303]) });
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob'), eve = await app.login('token-eve');
+  const id = await app.post(ann);
+  await say(app, bob, id, 'раз');
+  const [first, second] = (await (await say(app, eve, id, 'два')).json()).comments;
+  const drop = (session, cid) => app.call('/api/food/uncomment', { body: { id: cid }, session });
+  assert.equal((await drop(eve, first.id)).status, 404);
+  assert.deepEqual((await (await drop(bob, first.id)).json()).comments.map((c) => c.text), ['два']);
+  assert.deepEqual((await (await drop(ann, second.id)).json()).comments, []);
+  assert.equal((await drop(ann, second.id)).status, 404);
+});
+
+test('empty, blank and over-long comments are refused, and 300 characters fit', async (t) => {
+  const app = await serve(t);
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  const id = await app.post(ann);
+  for (const text of ['', '   ', 'я'.repeat(301), 42, null]) assert.equal((await say(app, bob, id, text)).status, 400);
+  const [kept] = (await (await say(app, bob, id, ` ${'я'.repeat(300)} `)).json()).comments;
+  assert.equal(kept.text, 'я'.repeat(300));
+  assert.equal((await say(app, bob, id + 100, 'где')).status, 404);
+  assert.equal((await say(app, null, id, 'кто')).status, 401);
+  assert.equal((await say(app, await app.login('token-eve'), id, 'я не подписан')).status, 403);
+});
+
+test('the fifty-first comment of a day waits for tomorrow', async (t) => {
+  const app = await serve(t);
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  const id = await app.post(ann);
+  for (let i = 0; i < 50; i++) assert.equal((await say(app, bob, id, `ещё ${i}`)).status, 200);
+  assert.equal((await say(app, bob, id, 'пятьдесят первый')).status, 429);
+  assert.equal((await say(app, ann, id, 'а мне можно')).status, 200);
+  app.clock.now += 24 * 3600_000;
+  assert.equal((await say(app, await app.login('token-bob'), id, 'новый день')).status, 200);
+});
+
+test('the feed counts comments and a deleted plate takes them along', async (t) => {
+  const app = await serve(t);
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  const id = await app.post(ann);
+  await say(app, bob, id, 'раз');
+  await say(app, ann, id, 'два');
+  assert.equal((await app.feed(bob))[0].comments, 2);
+  assert.equal((await app.call('/api/food/delete', { body: { id }, session: ann })).status, 200);
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(join(app.dir, 'food.db'));
+  assert.equal(db.prepare('SELECT count(*) AS n FROM comments').get().n, 0);
+  db.close();
+});
+
 const perm = (s) => Date.parse(`${s}+05:00`);
 const stories = async (app, session) => (await app.call('/api/food/stories', { session })).json();
 const winner = (story) => story.meal && story.meal.id;
