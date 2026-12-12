@@ -171,7 +171,12 @@ function poster(file, name) {
 function carGeo(body, stripe) {
   const b = new Batch();
   b.add(BOX, body, M(0, .78, 0, 0, 0, 0, 2.1, .72, 4.4));
-  b.add(BOX, '#1d1b2a', M(0, 1.4, -.25, 0, 0, 0, 1.86, .6, 2.2));
+  b.add(BOX, '#283440', M(0, 1.4, -.25, 0, 0, 0, 1.86, .6, 2.2));
+  for (const s of [-1, 1]) {
+    b.add(BOX, '#475b6b', M(0, 1.59, -.25 + s * 1.105, 0, 0, 0, 1.73, .036, .01));
+    b.add(BOX, '#475b6b', M(s * .935, 1.59, -.25, 0, 0, 0, .01, .036, 2.04));
+    b.add(BOX, body, M(s * .94, 1.39, -.31, 0, 0, 0, .035, .56, .09));
+  }
   b.add(BOX, body, M(0, 1.74, -.25, 0, 0, 0, 1.9, .1, 2.05));
   if (stripe) b.add(BOX, stripe, M(0, .86, 0, 0, 0, 0, 2.14, .24, 4.2));
   for (const sx of [-1, 1]) {
@@ -242,13 +247,118 @@ function firstPersonItems(mat) {
     ak: item('#303039', '#754b33', '#454652', .9, .15, .16)
   };
 }
+const CABIN_EYE_LIFT = .14, WHEEL_TRAVEL = 3 * Math.PI;
+function cabinGlass(root) {
+  const film = canvas(128, 128), ctx = film.getContext('2d');
+  const gradient = ctx.createLinearGradient(0, 0, 0, 128);
+  gradient.addColorStop(0, 'rgba(111,172,198,.25)');
+  gradient.addColorStop(.38, 'rgba(139,192,209,.075)');
+  gradient.addColorStop(1, 'rgba(104,160,185,.12)');
+  ctx.fillStyle = gradient; ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = 'rgba(190,223,236,.17)'; ctx.lineWidth = 2;
+  for (const x of [19, 26]) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 33, 72); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(170,208,223,.22)'; ctx.strokeRect(1, 1, 126, 126);
+  const glazing = new THREE.MeshBasicMaterial({ map: texture(film), transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const pane = (name, corners) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(corners.flat(), 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    const mesh = new THREE.Mesh(geo, glazing);
+    mesh.name = name;
+    root.add(mesh);
+  };
+  pane('windshield', [[-.83, -.4, -1.3], [1.54, -.4, -1.3], [1.36, .65, -1.21], [-.69, .65, -1.21]]);
+  pane('left-window', [[-.83, -.32, 1.01], [-.83, -.32, -1.3], [-.69, .65, -1.21], [-.83, .65, 1.04]]);
+  pane('right-window', [[1.54, -.32, -1.3], [1.54, -.32, 1.01], [1.54, .65, 1.04], [1.36, .65, -1.21]]);
+  pane('rear-window', [[1.54, -.12, 1.04], [-.83, -.12, 1.04], [-.83, .65, 1.04], [1.54, .65, 1.04]]);
+}
+function cabinTile(w, h, cut, depth, color) {
+  const shape = new THREE.Shape();
+  for (const [i, [x, y]] of [[-w/2 + cut, -h/2], [w/2 - cut, -h/2], [w/2, -h/2 + cut], [w/2, h/2 - cut], [w/2 - cut, h/2], [-w/2 + cut, h/2], [-w/2, h/2 - cut], [-w/2, -h/2 + cut]].entries()) {
+    if (i === 0) shape.moveTo(x, y); else shape.lineTo(x, y);
+  }
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: cut * .28, bevelThickness: cut * .24, bevelSegments: 1 });
+  geo.translate(0, 0, -depth / 2);
+  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: .67 }));
+}
+function cabinRadioFace() {
+  const plate = canvas(512, 224), ctx = plate.getContext('2d'), map = texture(plate);
+  const rect = (color, x, y, w, h) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
+  const circle = (color, x, y, r) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
+  const knob = (x, label, value, enabled) => {
+    circle('#100b1b', x, 111, 44);
+    circle('#d9badd', x, 108, 40);
+    circle('#524163', x, 108, 36);
+    circle('#271a3a', x, 110, 31);
+    const a = Math.PI * (.75 + 1.5 * value);
+    ctx.strokeStyle = enabled ? '#ffd54f' : '#746383'; ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(a) * 18, 110 + Math.sin(a) * 18);
+    ctx.lineTo(x + Math.cos(a) * 30, 110 + Math.sin(a) * 30);
+    ctx.stroke();
+    ctx.fillStyle = '#e9c9ed'; fitText(ctx, label, x, 172, 87, 16, 700);
+  };
+  let drawn = null;
+  return {
+    map,
+    draw(tuner) {
+      if (drawn === tuner) return;
+      drawn = tuner;
+      const { active = false, title = 'Включи радио', time = '', progress = 0, volume = 0, canSeek = false, canGoBack = false, cursor = false } = tuner || {};
+      rect('#10091a', 0, 0, 512, 224);
+      rect('#ec489e', 7, 7, 498, 209);
+      rect('#ff99d5', 11, 11, 490, 4);
+      rect('#9f296a', 11, 207, 490, 5);
+      rect('#362748', 18, 18, 476, 182);
+      rect('#191026', 23, 24, 466, 167);
+      rect('#090815', 118, 24, 276, 19);
+      ctx.fillStyle = '#e5c4ed'; fitText(ctx, cursor ? '4 КУРСОР' : '', 256, 34, 260, 15, 700);
+      rect('#070611', 117, 45, 278, 99);
+      rect(active ? '#10242f' : '#14182d', 123, 51, 266, 87);
+      rect(active ? '#81ffa2' : '#7b698b', 134, 64, 8, 8);
+      ctx.fillStyle = '#ffd960'; fitText(ctx, 'ДОБРЯНКА FM', 210, 68, 127, 17, 700);
+      ctx.fillStyle = '#dfc9ed'; fitText(ctx, time, 349, 68, 68, 15, 700);
+      ctx.fillStyle = active ? '#91ffe5' : '#d8cade'; fitText(ctx, title, 256, 100, 242, 22, 700);
+      rect('#2b2442', 133, 121, 246, 8);
+      rect(active ? '#89ffe3' : '#c761a2', 133, 121, 246 * clamp(progress, 0, 1), 8);
+      knob(66, 'ГРОМК.', volume, true); knob(446, 'ПОИСК', progress, canSeek);
+      for (let k = 0; k < 3; k++) {
+        const x = 119 + k * 94, y = 154;
+        rect('#0b0615', x, y, 86, 39);
+        rect(k === 1 ? '#ffd04e' : '#c29ed6', x + 3, y + 3, 80, 31);
+        rect(k === 1 ? '#fff29f' : '#eed3f5', x + 4, y + 4, 78, 4);
+        ctx.fillStyle = k === 0 && !canGoBack ? '#6d577a' : '#181128';
+        fitText(ctx, [ '1 ◀', active ? '2 Ⅱ' : '2 ▶', '3 ▶' ][k], x + 43, y + 20, 72, 22, 700);
+      }
+      map.needsUpdate = true;
+    },
+    hit(uv) {
+      const x = uv.x * 512, y = (1 - uv.y) * 224;
+      if (y >= 150 && y <= 196 && x >= 119 && x <= 394) {
+        const k = Math.floor((x - 119) / 94);
+        if ((x - 119) % 94 <= 86) return { action: ['prev', 'toggle', 'next'][k] };
+      }
+      if (y >= 62 && y <= 155) for (const [cx, action] of [[66, 'volume'], [446, 'seek']]) {
+        if (Math.hypot(x - cx, y - 110) <= 46) {
+          const a = Math.atan2(y - 110, x - cx);
+          return { action, value: clamp(((a < Math.PI * .5 ? a + 2 * Math.PI : a) - Math.PI * .75) / (Math.PI * 1.5), 0, 1) };
+        }
+      }
+      return { action: 'panel' };
+    }
+  };
+}
 function driverCabin(mat) {
   const root = new THREE.Group(), dash = new Batch(), wheel = new THREE.Group();
   root.name = 'driver-cabin';
   const box = (b, color, x, y, z, w, h, d) => b.add(BOX, color, M(x, y, z, 0, 0, 0, w, h, d));
   box(dash, '#3c303d', .36, -.57, -1.12, 2.45, .35, .63);
   box(dash, '#544554', .36, -.39, -1.26, 2.44, .045, .36);
-  box(dash, '#302730', -.06, -.46, -.93, .53, .24, .12);
+  box(dash, '#302730', -.06, -.217, -1.08, .51, .28, .17);
   box(dash, '#322c37', .35, -.865, -.18, 2.57, .15, 3.35);
   box(dash, '#49404a', -.12, -.77, -.87, .83, .029, .93);
   box(dash, '#49404a', .94, -.77, -.82, .76, .029, .95);
@@ -256,8 +366,8 @@ function driverCabin(mat) {
   box(dash, '#493d4b', .36, .741, -.012, 2.29, .10, 2.54);
   box(dash, '#4b414e', .55, -.65, -.31, .29, .32, 1.52);
   box(dash, '#6d5965', .55, -.477, -.34, .25, .043, 1.26);
-  dash.limb('#302c34', V(.55, -.45, -.54), V(.55, -.22, -.59), .051);
-  box(dash, '#786571', .55, -.194, -.59, .12, .08, .11);
+  dash.limb('#302c34', V(.55, -.454, -.28), V(.55, -.396, -.57), .046);
+  box(dash, '#786571', .55, -.398, -.58, .094, .066, .118);
   for (const x of [-.24, -.01, .19]) {
     dash.limb('#706977', V(x, -.79, -1.44), V(x, -.66, -1.55), .035);
     box(dash, '#968f9a', x, -.646, -1.51, x === -.24 ? .10 : .075, .055, .025);
@@ -268,11 +378,12 @@ function driverCabin(mat) {
     box(dash, '#81616a', x, -.20, .529, .46, .72, .041);
     box(dash, '#756069', x, .25, .63, .35, .19, .16);
   }
-  for (const x of [.52, .69, .86]) {
+  for (const x of [.57, .77]) {
     box(dash, '#24212a', x, -.44, -.816, .128, .082, .026);
     for (const y of [-.46, -.435, -.41]) box(dash, '#796676', x, y, -.795, .10, .009, .008);
   }
-  box(dash, '#b58272', .70, -.548, -.799, .20, .025, .023);
+  box(dash, '#21192f', .392, -.276, -1.051, .504, .228, .165);
+  box(dash, '#9f296a', .392, -.383, -.963, .495, .022, .027);
   dash.limb('#3e333e', V(.33, .64, -1.19), V(.33, .508, -1.07), .038);
   box(dash, '#3a323d', .33, .49, -1.06, .37, .13, .047);
   box(dash, '#9792a2', .33, .49, -1.032, .33, .088, .014);
@@ -289,6 +400,58 @@ function driverCabin(mat) {
   box(dash, '#4d414e', .34, .64, -1.2, 2.24, .1, .11);
   box(dash, '#352c3b', .33, -.47, 1.15, 2.22, .74, .19);
   root.add(new THREE.Mesh(dash.geometry(), mat));
+  cabinGlass(root);
+  const panel = (name, w, h, x, y, z, map, alphaTest = 0) => {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, alphaTest, toneMapped: false }));
+    mesh.name = name; mesh.position.set(x, y, z); root.add(mesh);
+    return mesh;
+  };
+  const iconMap = new THREE.TextureLoader().load(asset('img/gta-cabin-icon.webp'));
+  iconMap.colorSpace = THREE.SRGBColorSpace; iconMap.anisotropy = 4;
+  const icon = new THREE.Group(), iconBody = cabinTile(.128, .163, .01, .031, '#80502b');
+  icon.name = 'icon-frame';
+  icon.position.set(.517, -.074, -1.087); icon.rotation.set(-.12, -.18, .015);
+  const portrait = panel('dash-icon', .118, .1475, 0, 0, .020, iconMap, .4);
+  icon.add(iconBody, portrait); root.add(icon);
+  const stand = cabinTile(.147, .017, .005, .081, '#725049');
+  stand.position.set(.517, -.156, -1.089); root.add(stand);
+  const charm = new THREE.Group(), tag = cabinTile(.193, .084, .017, .025, '#4e264a');
+  charm.name = 'aziz-charm';
+  charm.position.set(.33, .428, -1.05); tag.position.y = -.172;
+  const cord = new Batch().limb('#d2a261', V(0, -.006, 0), V(0, -.136, 0), .008);
+  charm.add(new THREE.Mesh(cord.geometry(), mat), tag); root.add(charm);
+  const label = canvas(192, 84), labelCtx = label.getContext('2d'), labelMap = texture(label);
+  labelCtx.fillStyle = '#4b2847'; labelCtx.fillRect(0, 0, 192, 84);
+  labelCtx.strokeStyle = '#dcad5f'; labelCtx.lineWidth = 5; labelCtx.strokeRect(5, 5, 182, 74);
+  labelCtx.fillStyle = '#ffdb83'; fitText(labelCtx, 'АЗИЗ', 96, 43, 150, 49, 700);
+  charm.add(panel('aziz-label', .164, .07175, 0, -.172, .021, labelMap));
+  const dial = canvas(256, 96), dialCtx = dial.getContext('2d'), dialMap = texture(dial);
+  panel('digital-speed', .427, .16, -.06, -.171, -.977, dialMap).rotation.x = -.20;
+  const deck = cabinRadioFace();
+  const face = panel('cabin-radio', .497, .2174, .392, -.276, -.967, deck.map);
+  const pointerRay = new THREE.Raycaster(), pointer = new THREE.Vector2();
+  const pickRadio = (x, y, camera) => {
+    pointer.set(x, y); pointerRay.setFromCamera(pointer, camera);
+    const hit = pointerRay.intersectObject(root, true).find(i => !i.object.material.transparent);
+    return hit?.object === face && hit.uv ? deck.hit(hit.uv) : null;
+  };
+  let speedValue;
+  const update = (speed, tuner) => {
+    const kph = Math.round(Math.abs(speed) * 3.6);
+    if (speedValue !== kph) {
+      speedValue = kph;
+      dialCtx.fillStyle = '#101a23'; dialCtx.fillRect(0, 0, 256, 96);
+      dialCtx.fillStyle = '#233944'; dialCtx.fillRect(5, 5, 246, 86);
+      dialCtx.fillStyle = '#111e26'; dialCtx.fillRect(10, 10, 236, 76);
+      dialCtx.textBaseline = 'middle';
+      dialCtx.fillStyle = '#9bffe7'; dialCtx.font = 'bold 65px monospace'; dialCtx.textAlign = 'right';
+      dialCtx.fillText(String(kph), 174, 49);
+      dialCtx.fillStyle = '#b2d8d1'; dialCtx.font = 'bold 20px monospace'; dialCtx.textAlign = 'left';
+      dialCtx.fillText('КМ/Ч', 182, 63);
+      dialMap.needsUpdate = true;
+    }
+    deck.draw(tuner);
+  };
   const grip = new Batch(), r = .249;
   for (let i = 0; i < 20; i++) {
     const a = i * Math.PI / 10, b = (i + 1) * Math.PI / 10;
@@ -296,29 +459,10 @@ function driverCabin(mat) {
   }
   for (const a of [.22, Math.PI - .22, Math.PI * 1.5]) grip.limb('#51434d', V(0, 0, 0), V(Math.cos(a) * r, Math.sin(a) * r, 0), .04);
   box(grip, '#665264', 0, 0, .025, .17, .116, .053);
-  wheel.position.set(-.06, -.395, -.72);
+  wheel.name = 'cabin-wheel'; wheel.position.set(-.06, -.395, -.72);
   wheel.add(new THREE.Mesh(grip.geometry(), mat));
   root.add(wheel);
-  const dial = (x, label, top) => {
-    const plate = canvas(96, 96), ctx = plate.getContext('2d');
-    ctx.fillStyle = '#211c29'; ctx.beginPath(); ctx.arc(48, 48, 45, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#a490a3'; ctx.lineWidth = 3; ctx.stroke();
-    ctx.strokeStyle = '#dfd4cc'; ctx.lineWidth = 2;
-    for (let i = 0; i <= 8; i++) {
-      const a = Math.PI * (1.25 - i * .1875), c = Math.cos(a), s = Math.sin(a);
-      ctx.beginPath(); ctx.moveTo(48 + c * 37, 48 - s * 37); ctx.lineTo(48 + c * (i % 2 ? 32 : 27), 48 - s * (i % 2 ? 32 : 27)); ctx.stroke();
-    }
-    ctx.fillStyle = '#ddd0c2'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
-    ctx.fillText(label, 48, 70); ctx.fillText(top, 73, 71);
-    const head = new THREE.Group(), needle = new THREE.Group();
-    head.position.set(x, -.353, -.83);
-    head.add(new THREE.Mesh(new THREE.PlaneGeometry(.193, .193), new THREE.MeshBasicMaterial({ map: texture(plate), alphaTest: .5 })));
-    needle.position.z = .008;
-    needle.add(new THREE.Mesh(box(new Batch(), '#ff9374', .043, 0, 0, .094, .009, .008).geometry(), mat));
-    head.add(needle); root.add(head);
-    return needle;
-  };
-  return { root, wheel, speedDial: dial(-.142, 'КМ/Ч', '160'), engineDial: dial(.067, 'ОБ/М', '8') };
+  return { root, wheel, charm, update, pickRadio };
 }
 function playerEyes(hero, mat) {
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(64, 1, .05, 12);
@@ -335,12 +479,14 @@ function playerEyes(hero, mat) {
   for (const item of Object.values(items)) { item.position.set(0, -.395, -.072); rightElbow.add(item); }
   scene.add(fill, key, ...arms, cabin.root);
   const ease = (a, b, dt, rate = 11) => a + (b - a) * (1 - Math.exp(-rate * dt));
-  let elapsed = 0, gait = 0, run = 0, air = 0, land = 0, yawSway = 0, pitchSway = 0, lastYaw = null, lastPitch = null, airborne = false;
+  let elapsed = 0, charmTime = 0, gait = 0, run = 0, air = 0, land = 0, yawSway = 0, pitchSway = 0, lastYaw = null, lastPitch = null, airborne = false;
   const syncSkin = (view, source) => { view.geometry = source.geometry; view.material = source.material; };
   return {
-    draw(renderer, camera, player, gun, kick, yaw, pitch, dt) {
+    pickRadio(x, y) { return cabin.root.visible ? cabin.pickRadio(x, y, cam) : null; },
+    draw(renderer, camera, player, gun, kick, yaw, pitch, dt, tuner) {
       const foot = !!player.foot, fov = foot ? 64 : camera.fov;
       if (cam.aspect !== camera.aspect || cam.fov !== fov) { cam.aspect = camera.aspect; cam.fov = fov; cam.updateProjectionMatrix(); }
+      cam.position.y = foot ? 0 : CABIN_EYE_LIFT;
       cam.rotation.set(foot ? 0 : -pitch, foot ? 0 : wrap(yaw - player.heading), 0, 'YXZ');
       cabin.root.visible = !foot;
       if (foot) {
@@ -373,12 +519,14 @@ function playerEyes(hero, mat) {
         }
       } else {
         gait = run = air = land = yawSway = pitchSway = 0; lastYaw = lastPitch = null; airborne = false;
-        const spin = clamp(player.steer || 0, -1, 1) * Math.PI * .75;
+        const spin = clamp(player.steer || 0, -1, 1) * WHEEL_TRAVEL / 2;
         const angle = ease(cabin.wheel.rotation.z, spin, dt, 13);
         cabin.wheel.rotation.z = Math.abs(angle - spin) < .0005 ? spin : angle;
-        const speed = Math.abs(player.speed);
-        cabin.speedDial.rotation.z = Math.PI * (1.25 - 1.5 * clamp(speed * 3.6 / 160, 0, 1));
-        cabin.engineDial.rotation.z = Math.PI * (1.25 - 1.5 * clamp(.14 + speed / 50, 0, 1));
+        charmTime += dt;
+        const motion = clamp(Math.abs(player.speed) / 20, 0, 1);
+        cabin.charm.rotation.z = ease(cabin.charm.rotation.z, -.145 * (player.steer || 0) * motion + Math.sin(charmTime * 5.2) * (.018 + .052 * motion), dt);
+        cabin.charm.rotation.x = ease(cabin.charm.rotation.x, Math.sin(charmTime * 6.7) * .048 * motion, dt);
+        cabin.update(player.speed, tuner);
       }
       for (const arm of arms) arm.visible = foot;
       const autoClear = renderer.autoClear;
@@ -1021,6 +1169,7 @@ function create(data) {
   document.body.append(dlg);
   dlg.querySelector(".g-screen").firstElementChild.classList.add("bm-dialog-card");
   const $ = s => dlg.querySelector(s), annEl = $('.g-ann'), hintEl = $('.g-hint'), scr = $('.g-screen'), hud = $('.g-hud');
+  const stats = $('.g-stats'), mapBox = $('.g-mapbox');
   const aimEl = $('.g-aim'), jumpEl = $('.g-jump'), speedEl = $('.g-speed'), raceEl = $('.g-race'), gunEl = $('.g-gun'), weatherEl = $('.g-weather'), stamEl = $('.g-stam'), actEl = $('.g-act'), jobEl = $('.g-job'), radio = $('.g-radio'), wantedEl = $('.g-wanted'), stars = [...wantedEl.children], goldEl = $('.g-gold'), questEl = $('.g-quest'), hurtEl = $('.g-hurt'), flashEl = $('.g-flash'), hpEl = $('.g-hp i'), lootEl = $('.g-loot');
 
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .5, 1000);
@@ -1569,7 +1718,7 @@ function create(data) {
   function savePrefs() { try { localStorage.setItem('gtaPrefs', JSON.stringify(prefs)); } catch (e) {} }
   const serious = document.documentElement.classList.contains('serious');
   const radioOn = () => prefs.fm && prefs.music > 0 && !serious;
-  let radioAt = 0;
+  let radioAt = 0, cabinTuner;
   function applyRadio() {
     if (opened && window.BMusic) BMusic.game({ on: true, radio: radioOn(), vol: prefs.music });
     radioAt = 0;
@@ -2208,7 +2357,7 @@ function create(data) {
     cameraWasFirstPerson = inFirstPerson;
     fwd.set(Math.sin(camYaw), 0, Math.cos(camYaw));
     if (inFirstPerson) {
-      const eyeY = player.mesh.position.y + (foot ? 2.05 : 1.5), pitch = clamp(camPitch, -.85, .85);
+      const eyeY = player.mesh.position.y + (foot ? 2.16 : 1.5 + CABIN_EYE_LIFT), pitch = clamp(camPitch, -.85, .85);
       camera.position.set(player.pos.x, eyeY, player.pos.z);
       camera.lookAt(player.pos.x + fwd.x * Math.cos(pitch), eyeY - Math.sin(pitch), player.pos.z + fwd.z * Math.cos(pitch));
       if (run.drunk) camera.rotation.z += Math.sin(now * 1.3) * .06;
@@ -2251,11 +2400,14 @@ function create(data) {
       if (shown.raceHtml !== html) { shown.raceHtml = html; raceEl.innerHTML = html; }
     } else if (!race && shown.raceHtml) { shown.raceHtml = ''; raceEl.innerHTML = ''; }
     const drivingNow = state === 'play' && !player.foot && zone !== 'inside';
-    speedEl.hidden = touch || !drivingNow;
+    const inCockpit = drivingNow && eyeView(), mapParent = inCockpit ? stats : hud;
+    if (mapBox.parentElement !== mapParent) mapParent.append(mapBox);
+    speedEl.hidden = touch || !drivingNow || inCockpit;
     if (!speedEl.hidden) show(String(Math.round(Math.abs(player.speed) * 3.6)), 'speed', speedEl.firstChild);
     show(exam ? `${ico('flag')} Экзамен ${exam.i}/${exam.cps.length} · ${clockStr(Math.max(0, exam.until - run.time))}` : j ? `${ico('target')} ${j.kill ? `Пауки ${Math.min(j.need, run.spiders + run.couriers - j.base)}/${j.need}` : 'Передачка на ГРЭС'} · ${clockStr(Math.max(0, j.until - run.time))}` : '', 'job', jobEl);
-    radio.hidden = !live() || !window.BMusic || serious;
-    if (!radio.hidden) {
+    const radioAvailable = live() && !!window.BMusic && !serious;
+    radio.hidden = !radioAvailable || inCockpit;
+    if (radioAvailable) {
       radio.classList.toggle('in-car', !player.foot);
       if (now >= radioAt) drawRadio();
     }
@@ -2339,7 +2491,7 @@ function create(data) {
     if (live()) viewKick *= Math.exp(-17 * dt);
     if (eyeView()) {
       if (!eyes) eyes = playerEyes(hero, mat);
-      eyes.draw(renderer, camera, player, run.gun, viewKick, camYaw, clamp(camPitch, -.85, .85), live() ? dt : 0);
+      eyes.draw(renderer, camera, player, run.gun, viewKick, camYaw, clamp(camPitch, -.85, .85), live() ? dt : 0, cabinTuner);
     }
   }
 
@@ -2934,7 +3086,14 @@ function create(data) {
     if (!locked) selfUnlock = false;
   });
   dlg.addEventListener('mousemove', e => { if (locked) lookBy(e.movementX * prefs.sens, e.movementY * prefs.sens); });
-  renderer.domElement.addEventListener('click', lock);
+  renderer.domElement.addEventListener('click', e => {
+    if (!hasPointerLock() && eyeView() && !player.foot && live() && eyes && window.BMusic && !serious) {
+      const bounds = renderer.domElement.getBoundingClientRect();
+      const part = eyes.pickRadio((e.clientX - bounds.left) / bounds.width * 2 - 1, 1 - (e.clientY - bounds.top) / bounds.height * 2);
+      if (part) { adjustCabinRadio(part); return; }
+    }
+    lock();
+  });
   const titleHtml = () => `<p class="g-kicker">Триада Games представляет</p><h2 class="g-title">GTA VI<span>Добрянка</span></h2><p>Перенесли семь раз. Вышла только в Добрянке.</p><p>${touch ? 'Слева джойстик: в тачке руль и газ (вниз — тормоз), пешком ходьба, до упора — бег. Справа свайп крутит камеру, кнопки — действие и прыжок (в тачке ручник). Тап по плашке сверху — карта, тап по цели — маршрут.' : 'WASD или стрелки, мышь — камера (клик по игре захватывает курсор), V — сменить вид, Q — сменить оружие, H — убрать или достать в первом лице, Shift — бег, пробел — прыжок (в тачке — ручник), F — выйти или угнать тачку, клик или Ctrl — огонь, M — карта, G — маршрут к цели, Esc — пауза.'} Дави пауков и курьеров, от МВД уходи, в Каму не падай.</p><p class="g-goal">Цель: свалить из Добрянки в закат. Мост на Пермь перекрыл блокпост МВД ${ico('barrier')}. Собери документы — права в автошколе Азиза ${ico('uschool')}, справку в ЦРБ ${ico('cross')}, загранпаспорт на Ozon ${ico('ozon')} — и сунь сержанту ${BRIBE}. Или снеси шлагбаум на броне.</p><p>Магазины на карте — заходи пешком в кольцо. Триада ${ico('skull')} даёт работу, на ${ico('race')} — гонка с МВД.</p><p class="g-inv">${ico('aegis')} Аегис: ${site.loot.aegis} · ${ico('cheese')} Сыр: ${site.loot.cheese}${bestTime.get() ? ` · рекорд побега ${clockStr(bestTime.get())}` : ''}</p>${tip()}${homeTip ? '<p class="g-tip">Полный экран на iPhone: «Поделиться» → «На экран Домой», и запускай с иконки.</p>' : ''}<div class="g-btns"><button type="button" data-go="play">ПОЕХАЛИ</button><button type="button" class="g-out" data-go="settings">НАСТРОЙКИ</button><button type="button" class="bm-back" data-go="out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>На сайт</span></button></div><p class="g-build">сборка ${BUILD}</p>`;
   const overHtml = record => {
     const [title, sub] = DEATHS[cause] || DEATHS.cop, m = Math.floor(run.time / 60), s = Math.floor(run.time % 60);
@@ -3099,6 +3258,7 @@ function create(data) {
     const time = active ? clockStr(track.elapsed) : track.title ? 'ПАУЗА' : '';
     if (elapsed.textContent !== time) elapsed.textContent = time;
     const progress = track.duration ? track.elapsed / track.duration : 0;
+    cabinTuner = { active, title, time, progress, volume: prefs.music, canSeek: track.canSeek, canGoBack: track.canGoBack, cursor: canLock };
     tape.style.width = progress * 100 + '%';
     if (!player.foot) {
       volume.value = prefs.music * 100;
@@ -3120,6 +3280,15 @@ function create(data) {
     BMusic.seek(seek.valueAsNumber / 100);
     drawRadio();
   });
+
+  function adjustCabinRadio({ action, value }) {
+    if (action === 'volume') {
+      prefs.music = Math.round(value * 20) / 20;
+      applyRadio(); savePrefs(); drawRadio();
+    } else if (action === 'seek') {
+      if (BMusic.current.canSeek) { BMusic.seek(value); drawRadio(); }
+    } else if (action !== 'panel') radioAction(action);
+  }
 
   function radioAction(action) {
     if (!opened || !live() || !window.BMusic || serious) return;
@@ -3243,7 +3412,7 @@ ${ICONS.map((k, i) => `#gta .gi-${k}{background-position:${(i / (ICONS.length - 
 .g-hud{position:absolute;inset:0;pointer-events:none;text-shadow:var(--o)}
 .g-x{pointer-events:auto;position:absolute;left:12px;top:calc(10px + env(safe-area-inset-top,0px));width:44px;height:44px;border:var(--box);background:var(--red);color:#fff;font:700 22px var(--px);text-shadow:var(--o);box-shadow:var(--sh);cursor:pointer}
 .g-stats{position:absolute;right:12px;top:calc(10px + env(safe-area-inset-top,0px));display:grid;justify-items:end;gap:6px}
-.g-stats>*:not(.g-wanted):not(.g-hprow):not(.g-stam){background:var(--panel);border:var(--box);box-shadow:var(--sh);padding:3px 8px}
+.g-stats>*:not(.g-wanted):not(.g-hprow):not(.g-stam):not(.g-mapbox){background:var(--panel);border:var(--box);box-shadow:var(--sh);padding:3px 8px}
 .g-wanted span{font-size:18px;opacity:.2;filter:grayscale(1)}
 .g-wanted span.on{opacity:1;filter:none}
 .g-wanted.cool span.on{animation:gBlink .5s steps(2) infinite}
@@ -3269,6 +3438,8 @@ ${ICONS.map((k, i) => `#gta .gi-${k}{background-position:${(i / (ICONS.length - 
 .g-hurt{background:radial-gradient(ellipse at center,transparent 38%,rgba(200,0,24,.8) 100%)}
 .g-flash{background:radial-gradient(ellipse at center,rgba(255,240,170,.2) 25%,rgba(255,210,74,.85) 100%)}
 .g-mapbox{position:absolute;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));width:200px;display:grid;gap:6px;justify-items:end}
+.g-stats>.g-mapbox{right:0;top:calc(100% + 8px);bottom:auto;width:min(150px,20vw,25vh)}
+.g-stats>.g-mapbox .g-map{width:100%;height:auto;aspect-ratio:1}
 .g-weather{background:var(--panel);border:var(--box);box-shadow:var(--sh);padding:3px 8px;font-size:15px}
 .g-ftip{position:absolute;pointer-events:none;padding:4px 8px;background:var(--panel);border:var(--box);box-shadow:var(--sh);font-size:14px;white-space:nowrap;text-shadow:var(--o)}
 .g-fz{position:absolute;right:12px;bottom:calc(30px + env(safe-area-inset-bottom,0px));display:grid;gap:8px}
