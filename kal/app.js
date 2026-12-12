@@ -6,7 +6,7 @@ const SESSION_KEY = 'bmFoodSession', SEEN_KEY = 'kalSeen';
 const CHANNEL = '«Добрянка RolePlay»';
 const SIDE = 1024, SHAWARMA_KCAL = 650, RUN_KCAL_PER_MIN = 10;
 const DOUBLE_TAP_MS = 320, TAP_MS = 280, SWIPE_PX = 60, DAY_MS = 864e5, ZONE = 'Asia/Yekaterinburg', ZONE_MS = 5 * 36e5;
-const UNDO_POST_MS = 10000, UNDO_DELETE_MS = 5000, EDIT_DEBOUNCE_MS = 350, STALE_MS = 10 * 6e4;
+const UNDO_POST_MS = 10000, UNDO_DELETE_MS = 5000, EDIT_DEBOUNCE_MS = 350, STALE_MS = 10 * 6e4, COMMENT_POLL_MS = 5000, MAX_COMMENT = 300;
 const GHOST_TILES = 6, GHOST_PERSON = 3, GHOST_PEOPLE = 4, GHOST_ROWS = 4, EXIT_MS = 200, BLANK = '\u00a0';
 const PORTIONS = [[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']];
 const UNREADABLE = 'Не получилось открыть фото. Попробуй другое.';
@@ -23,7 +23,7 @@ const REACTIONS = [
   { kind: 'puke', emoji: '🤢', title: 'Фу' },
   { kind: 'pig', emoji: '🐷', title: 'Свинство' },
 ];
-const DIALOGS = ['post', 'edit', 'ask', 'story'];
+const DIALOGS = ['post', 'edit', 'ask', 'say', 'story'];
 const SCREENS = ['person', 'board'];
 const NOTE = 'Тарелка попадает в ленту сразу после оценки. Отменить можно 10 секунд, удалить — когда угодно. Порцию и граммы правь бесплатно в течение суток, но не позже конца недели. «Пересчитать» спрашивает нейросеть ещё раз и стоит одну оценку, а оценок 10 в день. Реагировать можно только на чужие тарелки, одна реакция от человека — один голос. Блюдо дня, недели и месяца — пост с самым большим числом реакций за прошлый день, неделю и месяц. Мэр Добрянки — тот, кто съел больше всех за прошлую неделю. Фото удаляются через 30 дней, калории остаются, фото победителей остаются навсегда. Всё это видят только подписчики канала.';
 
@@ -33,12 +33,12 @@ let state = {
   gate: { text: '', recheck: false, note: '' },
   me: null, home: null, known: {}, who: {}, hidden: {}, pending: null,
   layers: [], viewing: { ids: [], at: 0 }, editing: null, people: {}, board: null, period: 'week',
-  story: null, toast: null, loadingMore: false, picking: null,
+  story: null, toast: null, loadingMore: false, picking: null, threads: {}, saying: null,
 };
 let rerender = () => {};
 let homeTurn = 0, leaving = false, savedScroll = 0, refreshedAt = 0;
 let editTimer = 0, editInflight = false, outbox = null, toastTimers = null;
-const personTurns = {}, reactTurns = {};
+const personTurns = {}, reactTurns = {}, threadTurns = {};
 
 function set(patch) {
   state = Object.assign({}, state, typeof patch === 'function' ? patch(state) : patch);
@@ -68,7 +68,8 @@ function ago(t) {
   const minutes = Math.floor((Date.now() - t) / 6e4);
   if (minutes < 1) return 'только что';
   if (minutes < 60) return minutes + ' мин';
-  return Math.floor(minutes / 60) + ' ч';
+  if (minutes < 24 * 60) return Math.floor(minutes / 60) + ' ч';
+  return when(t);
 }
 function periodLabel(kind, start) {
   if (kind === 'day') return dateIn(start, { day: 'numeric', month: 'short' });
@@ -187,6 +188,7 @@ function dropLayers(removed) {
   const kinds = removed.map((l) => l.kind);
   if (kinds.includes('edit')) { flushEdit(); set({ editing: null }); }
   if (kinds.includes('story')) set({ story: null });
+  if (kinds.includes('say')) set({ saying: null });
 }
 function popTo(depth) {
   if (state.layers.length <= depth) return;
@@ -337,6 +339,42 @@ function react(id, kind) {
     remember(Object.assign({}, state.known[id], before));
     toast(err.message);
   });
+}
+
+function keepThread(id, list) {
+  set((s) => {
+    const meal = s.known[id];
+    const known = meal && meal.comments !== list.length ? Object.assign({}, s.known, { [id]: Object.assign({}, meal, { comments: list.length }) }) : s.known;
+    return { known, threads: Object.assign({}, s.threads, { [id]: Object.assign({}, s.threads[id], { list }) }) };
+  });
+}
+function loadThread(id) {
+  const turn = (threadTurns[id] || 0) + 1;
+  threadTurns[id] = turn;
+  api('/comments?meal=' + id).then((r) => { if (threadTurns[id] === turn) keepThread(id, r.comments); }, () => {});
+}
+function expandThread(id) {
+  set((s) => ({ threads: Object.assign({}, s.threads, { [id]: Object.assign({}, s.threads[id], { all: true }) }) }));
+}
+function openSay(meal, replyTo) {
+  set({ saying: { meal, replyTo: replyTo || null, busy: false, note: '' } });
+  openLayer('say');
+}
+function sendComment(text) {
+  const say = state.saying;
+  if (!say || say.busy) return;
+  if (!text) return set({ saying: Object.assign({}, say, { note: 'Напиши хоть что-нибудь.' }) });
+  set({ saying: Object.assign({}, say, { busy: true, note: '' }) });
+  api('/comment', { meal: say.meal, text, reply_to: say.replyTo ? say.replyTo.id : null }).then((r) => {
+    keepThread(say.meal, r.comments);
+    closeLayer('say');
+  }, (err) => {
+    set((s) => (s.saying ? { saying: Object.assign({}, s.saying, { busy: false, note: err.message }) } : {}));
+    lostAccess(err);
+  });
+}
+function removeComment(id, meal) {
+  api('/uncomment', { id }).then((r) => { keepThread(meal, r.comments); toast('Комментарий удалён'); }, (err) => toast(err.message));
 }
 
 const partsOf = (meal) => meal.detail.items.map((i) => ({ base: i.base, grams: i.grams }));
@@ -821,10 +859,35 @@ function StoryReact({ meal }) {
   return html`<button type="button" class="like" aria-pressed=${String(!!mine)} aria-label=${label} disabled=${meal.mine}
     onClick=${() => react(meal.id, mine ? null : 'heart')}>${mine ? html`<span class="e">${mine.emoji}</span>` : html`<${Icon} name="heart" />`}<span>${number(meal.likes)}</span></button>`;
 }
+function Comment({ c, meal }) {
+  const reply = c.reply_to_name && c.text.startsWith('@' + c.reply_to_name) ? '@' + c.reply_to_name : '';
+  return html`<div class="cm">
+    <button type="button" class="cm-ava" aria-label=${c.name} onClick=${() => openPerson(c.author)}><${Avatar} name=${c.name} src=${c.avatar} /></button>
+    <div class="cm-body">
+      <p><b>${nameOf(c.author, c.name)}</b>${reply ? html`<span class="to">${reply}</span>${c.text.slice(reply.length)}` : c.text}</p>
+      <small>${ago(c.at)}${c.mine ? null : html`<button type="button" class="cm-act" onClick=${() => openSay(meal, { id: c.author, name: c.name })}>Ответить</button>`}${c.removable ? html`<button type="button" class="cm-act" onClick=${() => removeComment(c.id, meal)}>Удалить</button>` : null}</small>
+    </div>
+  </div>`;
+}
+function Comments({ meal }) {
+  const thread = state.threads[meal.id], list = (thread && thread.list) || [], count = thread ? list.length : meal.comments || 0;
+  const shown = thread && thread.all ? list : list.slice(-2);
+  return html`<section id="comments" class="comments" aria-label="Комментарии">
+    ${count > shown.length && !(thread && thread.all) ? html`<button type="button" class="cm-all" onClick=${() => expandThread(meal.id)}>Все ${number(count)} ${plural(count, 'комментарий', 'комментария', 'комментариев')}</button>` : null}
+    ${shown.map((c) => html`<${Comment} key=${c.id} c=${c} meal=${meal.id} />`)}
+    <button type="button" class="write" onClick=${() => openSay(meal.id)}><span>Написать комментарий…</span><${Icon} name="send" /></button>
+  </section>`;
+}
 function PostCard() {
   const v = state.viewing, id = v.ids[v.at], meal = state.known[id];
   const swipe = useRef(null), lastTap = useRef(0);
   const [burst, setBurst] = useState(0);
+  useEffect(() => {
+    if (!id) return undefined;
+    loadThread(id);
+    const timer = setInterval(() => { if (!document.hidden && isOpen('post')) loadThread(id); }, COMMENT_POLL_MS);
+    return () => clearInterval(timer);
+  }, [id]);
   if (!meal || state.hidden[id]) return null;
   const mid = middle(meal), minutes = Math.round(mid / RUN_KCAL_PER_MIN);
   let sub = 'От ' + number(meal.kcal_min) + ' до ' + number(meal.kcal_max) + ' ккал';
@@ -866,9 +929,14 @@ function PostCard() {
     <p class="kcal-sub">${sub}</p>
     <ul class="dishes">${meal.detail ? meal.detail.items.map((i) => html`<li key=${i.base}><span>${i.name}</span><span>${number(i.grams)} г, ${number(i.kcal)} ккал</span></li>`)
       : meal.items.map((name, k) => html`<li key=${k}><span>${name}</span></li>`)}</ul>
-    <${Reactions} meal=${meal} />
+    <${Reactions} meal=${meal}>
+      <button type="button" class="cmt-btn" aria-label=${'Комментарии: ' + (meal.comments || 0)} onClick=${() => { expandThread(id); setTimeout(() => { const box = document.getElementById('comments'); if (box) box.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 0); }}>
+        <${Icon} name="message-circle" /><span class="num">${number(meal.comments || 0)}</span></button>
+    <//>
     ${likers ? html`<p class="likers">${likers}</p>` : null}
+    ${meal.joke ? html`<p class="ai-joke">${meal.joke}</p>` : null}
     <p class="joke">Это ≈ ${decimal(mid / SHAWARMA_KCAL)} шаурмы. Или ${minutes} ${plural(minutes, 'минута', 'минуты', 'минут')} убегать от МВД Добрянки.</p>
+    <${Comments} meal=${meal} />
   </article>`;
 }
 
@@ -912,6 +980,24 @@ function AskCard({ e }) {
     <div class="ask-actions">
       <button type="button" class="btn" onClick=${() => closeLayer('ask')}>Отмена</button>
       <button type="submit" class="btn main" disabled=${e.busy}><${Icon} name="refresh-cw" />Пересчитать</button>
+    </div>
+  </form>`;
+}
+
+function SayCard({ s }) {
+  const input = useRef(null);
+  if (!s) return null;
+  const prefill = s.replyTo ? '@' + s.replyTo.name + ' ' : '';
+  const submit = () => sendComment(input.current.value.trim());
+  return html`<form class="card" tabindex="-1" autofocus onSubmit=${(ev) => { ev.preventDefault(); submit(); }}>
+    <h3>${s.replyTo ? 'Ответ на комментарий' : 'Комментарий'}</h3>
+    <textarea ref=${input} rows="3" maxlength=${MAX_COMMENT} enterkeyhint="send" placeholder="голубец на улице поймал?" aria-label="Текст комментария" disabled=${s.busy} defaultValue=${prefill}
+      onFocus=${(e) => { const end = e.target.value.length; e.target.setSelectionRange(end, end); }}
+      onKeyDown=${(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}></textarea>
+    <p class="sheet-note" role="status">${s.busy ? 'Отправляю…' : s.note}</p>
+    <div class="ask-actions">
+      <button type="button" class="btn" onClick=${() => closeLayer('say')}>Отмена</button>
+      <button type="submit" class="btn main" disabled=${s.busy}><${Icon} name="send" />Отправить</button>
     </div>
   </form>`;
 }
@@ -985,6 +1071,7 @@ function App() {
     <${Modal} kind="post" cls="viewer" label="Тарелка"><${PostCard} /><//>
     <${Modal} kind="edit" cls="sheet" label="Твоя тарелка"><${EditCard} e=${state.editing} /><//>
     <${Modal} kind="ask" cls="ask" label="Пересчитать"><${AskCard} e=${state.editing} /><//>
+    <${Modal} kind="say" cls="ask" label="Комментарий"><${SayCard} s=${state.saying} /><//>
     <${Modal} kind="story" cls="story" label="История"><${StoryCard} s=${state.story} /><//>
     ${topDialog() ? null : html`<${Toast} />`}`;
 }
