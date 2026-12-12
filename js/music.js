@@ -136,7 +136,18 @@
       audio.readyState >= 2 && TRACKS[S.idx] && audio.currentSrc === audio.src ? TRACKS[S.idx].src : null;
   }
   function emitSiteTrack() { dispatchEvent(new Event('bmusic:site-track')); }
-  function enabledForNavigation() { return S.mode === 'site' && S.site > 0 && S.started; }
+  function canGoBack() {
+    return S.back.some(function (src) { var i = trackIndex(src); return i >= 0 && i !== S.idx; });
+  }
+  function canSeek() {
+    return !!audio && isFinite(audio.duration) && audio.seekable.length > 0 && audio.seekable.end(0) > 0;
+  }
+  function skip(direction) {
+    if (!S.started || !shouldPlay()) return;
+    S.errors = 0;
+    if (direction === 'prev') previous();
+    else if (direction === 'next') next();
+  }
 
   function setUploadedTracks(uploaded) {
     var fresh = BUILTIN_TRACKS.concat(uploaded);
@@ -220,8 +231,8 @@
     btn.innerHTML = ICON.base + (v <= 0 ? ICON.x : (v > .05 ? ICON.w1 : '') + (v > .6 ? ICON.w2 : '')) + '</svg>';
     btn.setAttribute('aria-label', v > 0 ? 'Выключить звук' : 'Включить звук');
     if (+range.value !== v) range.value = v;
-    prevBtn.disabled = !enabledForNavigation() || !S.back.some(function (src) { var i = trackIndex(src); return i >= 0 && i !== S.idx; });
-    nextBtn.disabled = !enabledForNavigation();
+    nextBtn.disabled = S.mode !== 'site' || !shouldPlay() || !S.started;
+    prevBtn.disabled = nextBtn.disabled || !canGoBack();
   }
   function build() {
     box = document.createElement('div');
@@ -231,8 +242,8 @@
       '<button type="button" class="ui-btn bm-nav bm-next" aria-label="Следующий трек" title="Скип" disabled><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 5h2v14h-2zM5 5l11 7-11 7z"/></svg></button>';
     btn = box.querySelector('.bm-mute'); range = box.querySelector('input');
     prevBtn = box.querySelector('.bm-prev'); nextBtn = box.querySelector('.bm-next');
-    prevBtn.addEventListener('click', function () { if (enabledForNavigation()) previous(); });
-    nextBtn.addEventListener('click', function () { if (enabledForNavigation()) { S.errors = 0; next(); } });
+    prevBtn.addEventListener('click', function () { skip('prev'); });
+    nextBtn.addEventListener('click', function () { skip('next'); });
     toast = document.createElement('div');
     toast.className = 'bm-toast'; toast.hidden = true;
     toast.setAttribute('role', 'status'); toast.setAttribute('aria-live', 'polite');
@@ -336,6 +347,20 @@
       apply();
     },
     setUploadedTracks: setUploadedTracks,
+    skip: skip,
+    seek: function (fraction) {
+      if (canSeek() && fraction >= 0 && fraction <= 1) audio.currentTime = fraction * audio.duration;
+    },
+    get current() {
+      return {
+        title: TRACKS[S.idx] ? TRACKS[S.idx].title : '',
+        canGoBack: canGoBack(),
+        canSeek: canSeek(),
+        failed: S.errors > TRACKS.length,
+        elapsed: audio ? audio.currentTime : 0,
+        duration: audio && isFinite(audio.duration) ? audio.duration : 0
+      };
+    },
     get playingSrc() { return siteTrack(); },
     get tracks() { return TRACKS.map(function (t) { return { src: t.src, title: t.title, uploaded: !!t.uploaded }; }); },
     get volume() { return eff(); }

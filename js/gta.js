@@ -1372,7 +1372,7 @@ function create(data) {
   let splatNext = 0;
 
   let site, state = 'title', opened = false, paused = [], last = 0, now = 0, hp = 100, heat = 0, bust = 0, invuln = 0, dyingT = 0, cause = '', shakeAmt = 0;
-  let fireCD = 0, aimT = 0, radioAt = 0, radioUntil = 0, lastHurt = 0, lastKill = -99, streak = 0, firstBlood = true, spawnCD = 0, hintUntil = 0, run = {}, doorNear = null, shopDoor = null, winT = 0;
+  let fireCD = 0, aimT = 0, lastHurt = 0, lastKill = -99, streak = 0, firstBlood = true, spawnCD = 0, hintUntil = 0, run = {}, doorNear = null, shopDoor = null, winT = 0;
   const cops = [], keys = {}, held = { up: new Set(), down: new Set(), left: new Set(), right: new Set(), fire: new Set(), hand: new Set() }, shown = {};
   const touch = matchMedia('(pointer:coarse)').matches;
   const on = k => keys[k] || (held[k] ? held[k].size > 0 : false);
@@ -1385,11 +1385,18 @@ function create(data) {
   let ac, master, eng, engGain, sir, sirGain, noiseBuf;
   const bus = {};
   function savePrefs() { try { localStorage.setItem('gtaPrefs', JSON.stringify(prefs)); } catch (e) {} }
+  const serious = document.documentElement.classList.contains('serious');
+  const radioOn = () => prefs.fm && prefs.music > 0 && !serious;
+  let radioAt = 0;
+  function applyRadio() {
+    if (opened && window.BMusic) BMusic.game({ on: true, radio: radioOn(), vol: prefs.music });
+    radioAt = 0;
+  }
   function applyPrefs() {
-    if (opened && window.BMusic) BMusic.game({ on: true, radio: prefs.fm, vol: prefs.music });
+    applyRadio();
     if (ac) { master.gain.value = prefs.vol * .6; bus.sfx.gain.value = prefs.sfx; bus.weather.gain.value = prefs.weather; bus.car.gain.value = prefs.car; }
     renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY[prefs.quality] || 1)); shown.w = 0;
-    try { localStorage.setItem('gtaPrefs', JSON.stringify(prefs)); } catch (e) {}
+    savePrefs();
   }
   function audio() {
     if (ac) { ac.resume(); return; }
@@ -2054,7 +2061,11 @@ function create(data) {
     speedEl.hidden = touch || !drivingNow;
     if (!speedEl.hidden) show(String(Math.round(Math.abs(player.speed) * 3.6)), 'speed', speedEl.firstChild);
     show(exam ? `${ico('flag')} Экзамен ${exam.i}/${exam.cps.length} · ${clockStr(Math.max(0, exam.until - run.time))}` : j ? `${ico('target')} ${j.kill ? `Пауки ${Math.min(j.need, run.spiders + run.couriers - j.base)}/${j.need}` : 'Передачка на ГРЭС'} · ${clockStr(Math.max(0, j.until - run.time))}` : '', 'job', jobEl);
-    radio.hidden = !(state === 'play' && Date.now() < radioUntil);
+    radio.hidden = !live() || !window.BMusic || serious;
+    if (!radio.hidden) {
+      radio.classList.toggle('in-car', !player.foot);
+      if (now >= radioAt) drawRadio();
+    }
     const ag = state === 'play' && player.foot && run.gun && zone === 'city' && !menu ? GUNS[run.gun] : null;
     aimEl.hidden = !ag;
     if (ag && free()) { aimEl.style.left = aimEl.style.top = '50%'; aimEl.classList.toggle('lock', !!rayTargets(ag)[0]); }
@@ -2712,11 +2723,12 @@ function create(data) {
   function confirmExit() { if (scr.hidden || !scr.querySelector('[data-go="exit"]')) overlay(confirmHtml()); }
   function onEsc() { if (performance.now() - pausedAt < 400) return; if (mapOpen) closeMap(); else if (menu) back(); else if (state === 'shop') leaveShop(); else if (state === 'play') openPause(); else confirmExit(); }
   const homeTip = touch && !document.fullscreenEnabled && !(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
-  function lock() { if (!canLock || locked || !opened || state !== 'play' || menu || mapOpen || !scr.hidden) return; try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
-  function unlock() { if (locked) { selfUnlock = true; document.exitPointerLock(); } }
+  const hasPointerLock = () => document.pointerLockElement === renderer.domElement;
+  function lock() { if (!canLock || hasPointerLock() || !opened || state !== 'play' || menu || mapOpen || !scr.hidden) return; try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
+  function unlock() { if (hasPointerLock()) { selfUnlock = true; document.exitPointerLock(); } }
   document.addEventListener('pointerlockchange', () => {
     const was = locked;
-    locked = document.pointerLockElement === renderer.domElement;
+    locked = hasPointerLock();
     if (was && !locked && !selfUnlock && opened && state === 'play' && !menu && !mapOpen) openPause();
     if (!locked) selfUnlock = false;
   });
@@ -2837,6 +2849,101 @@ function create(data) {
   dlg.addEventListener('pointerup', e => { if (e.pointerType === 'mouse') keys.mouse = false; });
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(t, release);
   pad.addEventListener('contextmenu', e => e.preventDefault());
+  radio.setAttribute('role', 'group');
+  radio.setAttribute('aria-label', 'Добрянка FM');
+  radio.innerHTML = `
+    <div class="g-speaker" aria-hidden="true"></div>
+    <label class="g-dial" title="Громкость радио"><i></i><span>ГРОМК.</span>
+      <input type="range" class="g-volume" aria-label="Громкость радио" min="0" max="100" step="5">
+    </label>
+    <div class="g-deck">
+      <div class="g-slot">${canLock ? '<span>4 КУРСОР</span>' : ''}</div>
+      <div class="g-display">
+        <div class="g-station">ДОБРЯНКА FM <span></span></div>
+        <div class="g-song" role="status"><span></span></div>
+        <div class="g-tape"><i></i></div>
+      </div>
+      <div class="g-keys">
+        <button type="button" data-radio="prev" aria-keyshortcuts="1" aria-label="Предыдущий трек" title="Предыдущий трек (1)" disabled><kbd>1</kbd></button>
+        <button type="button" data-radio="toggle" aria-keyshortcuts="2" aria-label="Включить радио"><kbd>2</kbd></button>
+        <button type="button" data-radio="next" aria-keyshortcuts="3" aria-label="Следующий трек" title="Следующий трек (3)"><kbd>3</kbd></button>
+      </div>
+    </div>
+    <label class="g-dial" title="Перемотка трека"><i></i><span>ПОИСК</span>
+      <input type="range" class="g-seek" aria-label="Перемотка трека" min="0" max="100" step="0.1">
+    </label>
+    <div class="g-speaker" aria-hidden="true"></div>`;
+  const song = $('.g-song span'), elapsed = $('.g-station span'), tape = $('.g-tape i');
+  const volume = $('.g-volume'), seek = $('.g-seek');
+  const radioPrev = $('[data-radio="prev"]'), radioToggle = $('[data-radio="toggle"]');
+  const radioKeys = { Digit1: 'prev', Digit2: 'toggle', Digit3: 'next', Digit4: 'cursor' };
+
+  function drawRadio() {
+    radioAt = now + .25;
+    const track = BMusic.current;
+    const active = radioOn();
+    radio.classList.toggle('on', active);
+    const label = active ? 'Поставить радио на паузу' : 'Включить радио';
+    const title = active && track.failed ? 'Ошибка загрузки' : track.title || (active ? 'Загрузка…' : 'Включи радио');
+    if (song.textContent !== title) {
+      song.textContent = title;
+      song.title = title;
+      for (const animation of song.getAnimations()) animation.currentTime = 0;
+    }
+    if (radioToggle.getAttribute('title') !== label + ' (2)') {
+      radioToggle.setAttribute('aria-label', label);
+      radioToggle.title = label + ' (2)';
+    }
+    radioPrev.disabled = !track.canGoBack;
+    const time = active ? clockStr(track.elapsed) : track.title ? 'ПАУЗА' : '';
+    if (elapsed.textContent !== time) elapsed.textContent = time;
+    const progress = track.duration ? track.elapsed / track.duration : 0;
+    tape.style.width = progress * 100 + '%';
+    if (!player.foot) {
+      volume.value = prefs.music * 100;
+      seek.disabled = !track.canSeek;
+      seek.value = progress * 100;
+      seek.setAttribute('aria-valuetext', clockStr(track.elapsed));
+      volume.parentElement.style.setProperty('--angle', (prefs.music * 270 - 135) + 'deg');
+      seek.parentElement.style.setProperty('--angle', (progress * 270 - 135) + 'deg');
+    }
+  }
+
+  volume.addEventListener('input', () => {
+    prefs.music = volume.valueAsNumber / 100;
+    applyRadio();
+    savePrefs();
+    drawRadio();
+  });
+  seek.addEventListener('input', () => {
+    BMusic.seek(seek.valueAsNumber / 100);
+    drawRadio();
+  });
+
+  function radioAction(action) {
+    if (!opened || !live() || !window.BMusic || serious) return;
+    if (action === 'cursor') {
+      if (hasPointerLock()) unlock();
+      else lock();
+      return;
+    }
+    const track = BMusic.current;
+    if (action === 'prev' && !track.canGoBack) return;
+    const active = radioOn();
+    if (!active || action === 'toggle') {
+      prefs.fm = !active;
+      if (!prefs.music) prefs.music = .6;
+      applyRadio();
+      savePrefs();
+    }
+    if (action !== 'toggle' && track.title) BMusic.skip(action);
+    drawRadio();
+  }
+  for (const button of radio.querySelectorAll('button')) {
+    window.loudBtn?.(button);
+    button.addEventListener('click', () => radioAction(button.dataset.radio));
+  }
+
   const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'hand', ShiftLeft: 'sprint', ShiftRight: 'sprint', ControlLeft: 'fire', ControlRight: 'fire', KeyX: 'fire' };
   const driving = () => opened && !menu && !mapOpen && (state === 'play' || state === 'dying');
   const RU_KEYS = Object.fromEntries([...'QWERTYUIOPASDFGHJKLZXCVBNM'].map((c, i) => ['Key' + c, 'ЙЦУКЕНГШЩЗФЫВАПРОЛДЯЧСМИТЬ'[i]]).concat([['Comma', 'Б'], ['Period', 'Ю'], ['BracketLeft', 'Х'], ['BracketRight', 'Ъ'], ['Semicolon', 'Ж'], ['Quote', 'Э']]));
@@ -2852,6 +2959,11 @@ function create(data) {
   let typed = '';
   addEventListener('keydown', e => {
     if (e.key === 'Escape' && opened) { e.preventDefault(); if (!e.repeat) onEsc(); return; }
+    if (radioKeys[e.code] && opened && live() && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      if (!e.repeat) radioAction(radioKeys[e.code]);
+      return;
+    }
     if (RU_KEYS[e.code] && state === 'play' && driving() && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { typed = (typed + RU_KEYS[e.code]).slice(-6); const w = cheatIn(typed); if (w) { typed = ''; cheat(w); } }
     if ((e.code === 'KeyF' || e.code === 'KeyE') && driving()) { e.preventDefault(); if (!e.repeat) act(); return; }
     if (e.code === 'KeyQ' && driving()) { e.preventDefault(); if (!e.repeat) switchGun(); return; }
@@ -2863,13 +2975,6 @@ function create(data) {
   });
   addEventListener('keyup', e => { const k = KEYS[e.code]; if (k) { keys[k] = false; if (driving()) e.preventDefault(); } });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
-  addEventListener('bmusic:track', e => {
-    if (!opened) return;
-    radio.innerHTML = `${ico('radio')} Добрянка FM · ♪ `;
-    radio.append(document.createTextNode(e.detail.title));
-    radioUntil = Date.now() + 4200;
-    radio.classList.remove('on'); void radio.offsetWidth; radio.classList.add('on');
-  });
   document.addEventListener('visibilitychange', () => { if (ac && opened) document.hidden ? ac.suspend() : ac.resume(); });
 
   return {
@@ -2879,7 +2984,7 @@ function create(data) {
       paused = [...document.querySelectorAll('video')].filter(v => !v.paused);
       paused.forEach(v => v.pause());
       document.body.classList.add('gta');
-      if (window.BMusic) BMusic.game({ on: true, radio: prefs.fm, vol: prefs.music });
+      applyRadio();
       if (vp) vp.content = vpBase + ', maximum-scale=1, user-scalable=no';
       dlg.showModal(); reset(); screen(titleHtml());
       last = performance.now(); renderer.setAnimationLoop(frame);
@@ -2964,8 +3069,57 @@ ${ICONS.map((k, i) => `#gta .gi-${k}{background-position:${(i / (ICONS.length - 
 .g-speed{position:absolute;left:50%;translate:-50% 0;top:calc(10px + env(safe-area-inset-top,0px));min-width:84px;padding:6px 8px;text-align:center;line-height:1;background:var(--panel);border:var(--box);box-shadow:var(--sh)}
 .g-speed b{display:block;font:700 28px var(--pp);color:#fff}
 .g-speed small{display:block;margin-top:4px;font:700 11px var(--px);color:var(--cyan)}
-.g-radio{position:absolute;left:50%;translate:-50% 0;bottom:calc(196px + env(safe-area-inset-bottom,0px));max-width:min(640px,calc(100% - 24px));box-sizing:border-box;padding:6px 10px;background:var(--panel);border:var(--box);box-shadow:var(--sh);font-size:14px;color:#f4e9ff;text-align:center}
-.g-radio.on{animation:gRadio .4s steps(4)}
+.g-radio{--shell:#ec489e;--face:#10152b;--light:#80ffe4;--cone:62px;position:absolute;left:calc(14px + env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:var(--cone) minmax(0,1fr) var(--cone);align-items:center;gap:7px;box-sizing:border-box;width:350px;padding:8px 8px 10px;background:var(--shell);border:var(--box);box-shadow:inset 3px 3px #ff9add,inset -3px -5px #9f296a,var(--sh);text-shadow:none}
+.g-radio::before{content:"";position:absolute;bottom:100%;left:28%;right:28%;height:9px;border:6px solid #392950;border-bottom:0;box-shadow:inset 0 2px #090718,0 -2px #a594c0,0 -3px 0 3px #070510;pointer-events:none}
+.g-radio::after{content:"";position:absolute;bottom:calc(100% + 3px);left:14px;width:16px;height:5px;border:2px solid #070510;border-bottom:0;background:var(--gold);box-shadow:21px 0 #392950,24px 0 #060611;pointer-events:none}
+.g-speaker{position:relative;display:grid;place-items:center;aspect-ratio:1;background:repeating-linear-gradient(0deg,#221833 0 2px,#120b1e 2px 4px);border:3px solid #080615;box-shadow:0 2px #ff9ad8,inset 0 3px #493758}
+.g-speaker::before,.g-speaker::after{content:"";position:absolute;aspect-ratio:1}
+.g-speaker::before,.g-speaker::after,.g-dial i{clip-path:polygon(30% 0,70% 0,70% 6%,83% 6%,83% 17%,94% 17%,94% 30%,100% 30%,100% 70%,94% 70%,94% 83%,83% 83%,83% 94%,70% 94%,70% 100%,30% 100%,30% 94%,17% 94%,17% 83%,6% 83%,6% 70%,0 70%,0 30%,6% 30%,6% 17%,17% 17%,17% 6%,30% 6%)}
+.g-speaker::before{width:93%;background:radial-gradient(circle,#0b0719 0 32%,#57426d 33% 48%,#100c24 49% 58%,transparent 59%),linear-gradient(135deg,#fff1fc 15%,#ae92db 16% 46%,#735187 47% 80%,#503765 81%)}
+.g-speaker::after{width:32%;background:linear-gradient(135deg,#fff5c3 0 25%,var(--gold) 26% 64%,#ed823b 65%)}
+.g-deck{min-width:0;display:grid;gap:5px}
+.g-display{min-width:0;background:var(--face);border:var(--box);box-shadow:0 2px #ff98d2,inset 0 3px #060711;padding:4px 6px 5px;color:#c5b9da}
+.g-station{display:flex;align-items:center;gap:5px;font:700 12px/16px var(--px);color:var(--gold);white-space:nowrap}
+.g-station::before{content:"";width:6px;height:6px;background:#a9456b}
+.g-station span{margin-left:auto;font-size:11px;color:#c2b9cd}
+.g-song{overflow:hidden;white-space:nowrap;font:700 14px/21px var(--px);container-type:inline-size}
+.g-song span{display:block;width:max-content;min-width:100%}
+html:not(.serious,.fx-muted) .g-radio.on .g-song span{animation:gTrack 9s linear infinite alternate}
+@keyframes gTrack{0%,18%{transform:translateX(0)}82%,100%{transform:translateX(calc(100cqw - 100%))}}
+.g-radio.on .g-display{color:var(--light);background:#10222e}
+.g-radio.on .g-station::before{background:#7fff92;box-shadow:0 0 5px #43ff94}
+.g-tape{height:3px;background:#423753;margin-top:2px}
+.g-tape i{position:relative;display:block;height:100%;background:var(--light)}
+.g-slot,.g-dial,.in-car .g-speaker,.g-radio.in-car::before,.g-radio.in-car::after{display:none}
+.g-radio.in-car{--cone:54px;gap:8px;padding:10px 12px 12px;background:linear-gradient(#352846,#21192f);box-shadow:inset 0 0 0 2px #ff9add,inset 0 0 0 6px var(--shell),inset 0 0 0 8px #0e0818,var(--sh)}
+.in-car .g-slot{position:relative;display:block;height:11px;width:86%;justify-self:center;background:#090613;border:2px solid #120d1b;box-shadow:inset 0 -3px #463354,0 1px #9076a3}
+.g-slot::before,.g-slot::after{content:"";position:absolute;top:1px;width:9%;height:2px;background:#a49ab3}
+.g-slot::before{left:5%}.g-slot::after{right:5%}
+.g-slot span{position:absolute;left:calc(100% + 10px);top:-2px;white-space:nowrap;color:#dacbe9;font:700 11px/1 var(--px)}
+@media (pointer:fine) and (min-width:561px){.in-car .g-slot:has(span){width:calc(100% - 70px);justify-self:start}}
+.in-car .g-display{box-shadow:0 2px #655077,inset 0 3px #060711}
+.in-car .g-tape{height:7px;margin:3px 1px 0;background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 24px),repeating-linear-gradient(90deg,#85a3b4 0 1px,transparent 1px 6px) left bottom/100% 4px no-repeat}
+.in-car .g-tape i{background:none}
+.in-car .g-tape i::after{content:"";position:absolute;top:-2px;bottom:0;right:-1px;width:3px;background:#ff6552;box-shadow:1px 0 #5f172e}
+.in-car .g-dial{position:relative;display:grid;justify-items:center;gap:6px;color:#dacbe9;font:700 11px/1 var(--px)}
+.g-dial::before{content:"−    +";white-space:pre;color:var(--gold)}
+.g-dial i{display:block;width:100%;aspect-ratio:1;background:radial-gradient(circle,#382e47 0 32%,#211a33 33% 44%,#080611 45% 50%,transparent 51% 59%,#060510 60%),linear-gradient(135deg,#fff1fc 20%,#bca9de 21% 48%,#715d92 49% 77%,#d1bcec 78%)}
+.g-dial i::after{content:"";display:block;width:100%;height:100%;background:linear-gradient(var(--gold),#ff912a) center 24%/10% 27% no-repeat;transform:rotate(var(--angle))}
+.g-dial input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:auto;cursor:ew-resize}
+.g-dial:has(input:focus-visible){outline:2px solid var(--cyan)}
+.g-dial input:disabled{cursor:default}
+.g-keys{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:4px}
+#gta .g-keys button{all:unset;box-sizing:border-box;pointer-events:auto;display:flex;justify-content:center;align-items:center;gap:6px;height:34px;background:#e6d9fc;border:2px solid #070510;box-shadow:inset 0 3px #fff,inset 0 -4px #a188c7,0 2px #09051a;color:#100925;cursor:pointer;touch-action:manipulation}
+#gta .g-keys button[data-radio=toggle]{background:var(--gold);box-shadow:inset 0 3px #fff2aa,inset 0 -4px #ea852f,0 2px #09051a}
+#gta .g-keys button:disabled{background:#be9fbf;color:#635377;box-shadow:inset 0 -4px #866d97,0 2px #09051a;cursor:default}
+#gta .g-keys button:enabled:hover{filter:brightness(1.13)}
+#gta .g-keys button:focus-visible{outline:3px solid var(--cyan);outline-offset:1px}
+#gta .g-keys button:enabled:active{translate:0 2px;box-shadow:inset 0 3px #0003}
+.g-keys kbd{font:700 12px var(--px)}
+.g-keys button::after{content:"";display:block;width:15px;height:14px;background:currentColor;clip-path:polygon(0 0,72% 45%,72% 0,100% 0,100% 100%,72% 100%,72% 55%,0 100%)}
+.g-keys [data-radio=prev]::after{transform:scaleX(-1)}
+.g-keys [data-radio=toggle]::after{clip-path:polygon(10% 0,100% 50%,10% 100%)}
+.g-radio.on [data-radio=toggle]::after{clip-path:none;background:linear-gradient(90deg,currentColor 0 34%,transparent 34% 66%,currentColor 66%)}
 .g-ann{position:absolute;left:12px;right:12px;top:max(24%,236px);text-align:center;font:700 clamp(1.8rem,8vw,4.2rem)/1.05 var(--px);text-transform:uppercase;color:var(--pink);opacity:0;text-shadow:3px 0 0 #000,-3px 0 0 #000,0 3px 0 #000,0 -3px 0 #000,4px 4px 0 #000}
 .g-ann.show{animation:gAnn 1.7s steps(12)}
 .g-ann.gold{color:var(--gold)}
@@ -3027,10 +3181,67 @@ ${ICONS.map((k, i) => `#gta .gi-${k}{background-position:${(i / (ICONS.length - 
 @keyframes gAnn{0%{opacity:0;scale:1.6}12%{opacity:1;scale:1}75%{opacity:1}100%{opacity:0}}
 @keyframes gFloat{to{translate:-50% -170%;opacity:0}}
 @keyframes gBlink{50%{opacity:.2}}
-@keyframes gRadio{from{opacity:0;translate:-50% 8px}}
 @media (max-height:520px){.g-screen>div{gap:8px;padding:12px}.g-title{font-size:2rem}.g-dead{font-size:1.5rem}.g-recap{grid-template-columns:1fr 1fr;column-gap:18px}}
-@media (hover:hover) and (pointer:fine){.g-pad{display:none}.g-radio{bottom:14px;max-width:min(640px,calc(100% - 500px))}.g-hint{bottom:64px;left:240px;right:240px}}
-@media (max-width:560px) and (pointer:fine){.g-mapbox{width:150px}.g-map{width:150px;height:150px}.g-speed{left:12px;translate:none;top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));min-width:72px}.g-radio{bottom:calc(230px + env(safe-area-inset-bottom,0px))}.g-hint{left:12px;right:12px;bottom:calc(290px + env(safe-area-inset-bottom,0px))}.g-quest{width:calc(100% - 190px)}}
-@media (pointer:coarse){#gta .g-stick{display:block}.g-x{left:calc(10px + env(safe-area-inset-left,0px))}.g-gear{left:calc(62px + env(safe-area-inset-left,0px))}.g-stats{right:calc(10px + env(safe-area-inset-right,0px));gap:4px;max-width:152px}.g-gold{font-size:16px}.g-hp,.g-stam{width:120px}.g-job{font-size:13px;text-align:right}.g-loot{font-size:13px}.g-quest{left:calc(10px + env(safe-area-inset-left,0px));top:calc(62px + env(safe-area-inset-top,0px));width:min(250px,calc(100% - 180px));background:none;border:0;box-shadow:none;padding:2px 0;font-size:13px;text-shadow:var(--o)}.g-quest .g-steps,.g-quest small,.g-quest .g-bar{display:none}.g-wanted.zero{display:none}.g-fz [data-z=in],.g-fz [data-z=out]{display:none}.g-hint{left:12px;right:12px;top:auto;bottom:calc(150px + env(safe-area-inset-bottom,0px));font-size:14px}.g-radio{top:calc(190px + env(safe-area-inset-top,0px));bottom:auto;font-size:12px}.g-ann{top:32%}}
-@media (pointer:coarse) and (max-height:520px){.g-stats{max-width:none}.g-quest{width:min(280px,calc(50% - 90px - env(safe-area-inset-left,0px)))}.g-hint{left:calc(170px + env(safe-area-inset-left,0px));right:calc(200px + env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));font-size:13px}.g-radio{display:none}.g-ann{top:47%;font-size:2.6rem}#gta .g-stick{width:96px;height:96px;margin:-48px 0 0 -48px;bottom:calc(52px + env(safe-area-inset-bottom,0px))}.g-pad .g-joy{height:80%;width:42%}}
+@media (pointer:coarse){#gta .g-stick{display:block}.g-x{left:calc(10px + env(safe-area-inset-left,0px))}.g-gear{left:calc(62px + env(safe-area-inset-left,0px))}.g-stats{right:calc(10px + env(safe-area-inset-right,0px));gap:4px;max-width:152px}.g-gold{font-size:16px}.g-hp,.g-stam{width:120px}.g-job{font-size:13px;text-align:right}.g-loot{font-size:13px}.g-quest{left:calc(10px + env(safe-area-inset-left,0px));top:calc(62px + env(safe-area-inset-top,0px));width:min(250px,calc(100% - 180px));background:none;border:0;box-shadow:none;padding:2px 0;font-size:13px;text-shadow:var(--o)}.g-quest .g-steps,.g-quest small,.g-quest .g-bar{display:none}.g-wanted.zero{display:none}.g-fz [data-z=in],.g-fz [data-z=out]{display:none}.g-hint{left:12px;right:12px;top:auto;bottom:calc(150px + env(safe-area-inset-bottom,0px));font-size:14px}.g-ann{top:32%}}
+@media (pointer:coarse) and (max-height:520px){.g-stats{max-width:none}.g-quest{width:min(280px,calc(50% - 90px - env(safe-area-inset-left,0px)))}.g-hint{left:calc(170px + env(safe-area-inset-left,0px));right:calc(200px + env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));font-size:13px}.g-ann{top:47%;font-size:2.6rem}#gta .g-stick{width:96px;height:96px;margin:-48px 0 0 -48px;bottom:calc(52px + env(safe-area-inset-bottom,0px))}.g-pad .g-joy{height:80%;width:42%}}
+@media (hover:hover) and (pointer:fine){.g-pad{display:none}.g-hint{bottom:64px;left:386px;right:232px}}
+@media (pointer:fine) and (max-width:900px){.g-hint{bottom:170px;left:12px;right:230px}}
+@media (pointer:coarse),(max-width:700px),(max-height:440px){
+  .g-radio{--cone:44px;width:268px;gap:5px;padding:6px 6px 8px}
+  .g-radio.in-car{--cone:37px;gap:5px}
+  .g-dial::before,.g-dial span{font-size:9px}
+  .g-station{font-size:10px;line-height:14px}.g-station span{font-size:10px}
+  .g-song{font-size:12px;line-height:18px}
+  .g-display{padding:3px 4px 4px}
+}
+@media (max-width:560px) and (pointer:fine){
+  .g-mapbox{width:150px}.g-map{width:150px;height:150px}
+  .g-speed{left:12px;translate:none;top:auto;bottom:calc(172px + env(safe-area-inset-bottom,0px));min-width:72px}
+  .g-hint{left:12px;right:12px;bottom:calc(248px + env(safe-area-inset-bottom,0px))}.g-quest{width:calc(100% - 190px)}
+  .g-radio{width:min(268px,100% - 196px);grid-template-columns:minmax(0,1fr);gap:0}.g-speaker{display:none}
+}
+@media (pointer:coarse){
+  .g-radio{left:calc(10px + env(safe-area-inset-left,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));width:214px;grid-template-columns:44px minmax(0,1fr)}
+  .g-speaker:last-child,.g-keys kbd{display:none}
+  #gta .g-keys button{height:38px}
+}
+@media (pointer:coarse) and (min-height:521px){
+  #gta .g-stick{left:calc(80px + env(safe-area-inset-left,0px));bottom:calc(222px + env(safe-area-inset-bottom,0px))}
+  .g-radio{width:min(214px,100% - 208px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));grid-template-columns:36px minmax(0,1fr)}
+  .g-deck{display:contents}
+  .g-display{grid-area:1/1/2/-1}
+  .g-hint{left:min(236px,100% - 184px);bottom:calc(118px + env(safe-area-inset-bottom,0px))}
+}
+@media (pointer:coarse) and (max-width:380px){
+  .g-speaker{display:none}.g-radio{grid-template-columns:minmax(0,1fr)}
+}
+@media (pointer:coarse) and (max-width:355px){
+  .g-radio{width:142px}
+  .g-pad .g-act{width:68px;height:68px;right:10px;font-size:12px}
+  .g-pad .g-jump{right:86px}
+}
+@media (pointer:coarse) and (max-height:520px){
+  #gta .g-stick{left:calc(284px + env(safe-area-inset-left,0px))}
+  .g-hint{left:calc(345px + env(safe-area-inset-left,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+}
+@media (pointer:coarse) and (max-height:520px) and (max-width:700px){
+  .g-radio{width:164px;grid-template-columns:minmax(0,1fr)}.g-speaker{display:none}
+  #gta .g-stick{left:calc(238px + env(safe-area-inset-left,0px))}
+  .g-hint{left:12px;right:12px;bottom:125px}
+}
+@media (pointer:coarse),(max-width:560px){
+  .g-radio.in-car{grid-template-columns:26px minmax(0,1fr) 26px;gap:3px;padding:7px 8px 9px;box-shadow:inset 0 0 0 2px #ff9add,inset 0 0 0 5px var(--shell),var(--sh)}
+  .in-car .g-deck{display:contents}
+  .in-car .g-display,.in-car .g-keys{grid-area:auto/1/auto/-1}
+  .in-car .g-slot{grid-area:1/2;width:95%}
+  .in-car .g-dial{grid-area:1/1}
+  .g-deck + .g-dial{grid-column:3}
+  .g-dial::before,.g-dial span,.g-slot span{display:none}
+  .g-dial input{width:125%;left:-12%}
+  .in-car .g-tape{height:5px}
+}
+@media (max-width:380px){
+  .g-keys kbd{display:none}
+  .g-station span{display:none}
+}
 `;
