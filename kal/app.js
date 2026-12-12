@@ -620,7 +620,7 @@ const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform ==
 const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const keyBytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (b64.length % 4)) % 4)), (c) => c.charCodeAt(0));
-const currentSubscription = () => navigator.serviceWorker.ready.then((reg) => reg.pushManager.getSubscription());
+const currentSubscription = () => navigator.serviceWorker.getRegistration().then((reg) => (reg ? reg.pushManager.getSubscription() : null));
 function checkPush() {
   if (!canPush()) return set({ push: IOS && !STANDALONE ? 'install' : 'unsupported' });
   if (Notification.permission === 'denied') return set({ push: 'denied' });
@@ -653,6 +653,16 @@ function disablePush() {
     const endpoint = sub.endpoint;
     return sub.unsubscribe().then(() => api('/unpush', { endpoint }));
   }).then(() => set({ push: 'off' }), (err) => { set({ push: 'on' }); toast(err.message); });
+}
+function leave() {
+  const lookup = canPush() ? currentSubscription().catch(() => null) : Promise.resolve(null);
+  lookup.then((sub) => {
+    if (sub) {
+      api('/unpush', { endpoint: sub.endpoint }, true).catch(() => {});
+      sub.unsubscribe().catch(() => {});
+    }
+    signOut();
+  });
 }
 function forgetAll() {
   if (state.forgetting) return;
@@ -1144,7 +1154,7 @@ function Settings() {
     </div>
     <h3>Аккаунт</h3>
     <div class="group">
-      <button type="button" class="item" onClick=${signOut}><${Icon} name="log-out" /><span class="item-text"><b>Выйти</b></span></button>
+      <button type="button" class="item" onClick=${leave}><${Icon} name="log-out" /><span class="item-text"><b>Выйти</b></span></button>
       <button type="button" class="item danger" onClick=${() => { set({ forgetNote: '' }); openLayer('forget'); }}><${Icon} name="trash-2" /><span class="item-text"><b>Удалить все мои данные</b><small>Тарелки, фото, комментарии — навсегда</small></span></button>
     </div>
   </section>`;
