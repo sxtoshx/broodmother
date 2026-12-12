@@ -57,7 +57,7 @@ const serve = async (t, options = {}) => {
     logger: () => {},
     ...options,
   });
-  const server = createServer(app.handle);
+  const server = createServer((req, res) => { res.shouldKeepAlive = false; app.handle(req, res); });
   await new Promise((done) => server.listen(0, done));
   t.after(() => new Promise((done) => { server.close(done); app.close(); }));
   const url = `http://127.0.0.1:${server.address().port}`;
