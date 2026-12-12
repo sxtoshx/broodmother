@@ -199,7 +199,7 @@ function spiderGeo() {
 function limbMesh(mat, color, w, h, d) {
   return new THREE.Mesh(new Batch().add(BOX, color, M(0, -h / 2, 0, 0, 0, 0, w, h, d)).geometry(), mat);
 }
-function person(mat, c) {
+function person(mat, c, withHands = false) {
   const body = new Batch(), mesh = new THREE.Group(), legs = [], arms = [];
   body.add(BOX, c.top, M(0, 1.35, 0, 0, 0, 0, .8, .9, .45));
   body.add(BOX, c.stripe, M(0, 1.35, .23, 0, 0, 0, .12, .9, .02));
@@ -208,11 +208,102 @@ function person(mat, c) {
   body.add(BOX, c.hat, M(0, 2.29, .34, 0, 0, 0, .46, .05, .22));
   mesh.add(new THREE.Mesh(body.geometry(), mat));
   for (const s of [-1, 1]) {
-    const leg = limbMesh(mat, c.legs, .3, .9, .3), arm = limbMesh(mat, c.top, .22, .8, .22);
+    const leg = limbMesh(mat, c.legs, .3, .9, .3);
+    const arm = withHands ? new THREE.Mesh(new Batch()
+      .add(BOX, c.top, M(0, -.33, 0, 0, 0, 0, .22, .66, .22))
+      .add(BOX, c.skin, M(0, -.74, 0, 0, 0, 0, .19, .23, .19))
+      .add(BOX, c.skin, M(-s * .09, -.71, .065, 0, 0, 0, .09, .12, .09)).geometry(), mat)
+      : limbMesh(mat, c.top, .22, .8, .22);
     leg.position.set(s * .2, .9, 0); arm.position.set(s * .52, 1.78, 0);
     mesh.add(leg, arm); legs.push(leg); arms.push(arm);
   }
   return { mesh, legs, arms };
+}
+function firstPersonItems(mat) {
+  const box = (b, color, x, y, z, w, h, d) => b.add(BOX, color, M(x, y, z, 0, 0, 0, w, h, d));
+  const item = (body, detail, metal, length, width, tall) => {
+    const b = new Batch();
+    box(b, body, 0, .065, -length * .25, width, tall, length * .82);
+    box(b, detail, 0, -.038, -.015, width * .74, .19, .13);
+    box(b, metal, 0, .078, -length * .62, width * .79, tall * .69, length * .2);
+    box(b, detail, 0, .13, -length * .63, width * .22, .027, .035);
+    return new THREE.Mesh(b.geometry(), mat);
+  };
+  return {
+    pm: item('#585360', '#302b35', '#77798a', .46, .125, .11),
+    sg: item('#514031', '#694731', '#383945', .76, .16, .12),
+    ak: item('#303039', '#754b33', '#454652', .9, .15, .16)
+  };
+}
+function driverCabin(mat) {
+  const root = new THREE.Group(), dash = new Batch(), wheel = new THREE.Group();
+  const box = (b, color, x, y, z, w, h, d) => b.add(BOX, color, M(x, y, z, 0, 0, 0, w, h, d));
+  box(dash, '#3c303d', .36, -.57, -1.12, 2.45, .35, .63);
+  box(dash, '#544554', .36, -.39, -1.26, 2.44, .045, .36);
+  box(dash, '#302730', -.06, -.46, -.93, .53, .24, .12);
+  box(dash, '#bdb493', -.06, -.426, -.855, .33, .058, .026);
+  for (const x of [.48, .64, .80]) box(dash, '#88758a', x, -.46, -.816, .11, .049, .025);
+  for (const [outer, inner] of [[-.83, -.69], [1.54, 1.36]]) {
+    dash.limb('#493b49', V(outer, -.43, -1.3), V(inner, .64, -1.21), .115);
+    box(dash, '#4d414e', outer, -.58, -.12, .11, .32, 2.45);
+    dash.limb('#403442', V(inner, .64, -1.21), V(outer, .64, 1.04), .106);
+    dash.limb('#493b49', V(outer, -.43, .99), V(outer, .64, 1.04), .12);
+  }
+  box(dash, '#4d414e', .34, .64, -1.2, 2.24, .1, .11);
+  box(dash, '#352c3b', .33, -.47, 1.15, 2.22, .74, .19);
+  root.add(new THREE.Mesh(dash.geometry(), mat));
+  const grip = new Batch(), r = .249;
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6, b = (i + 1) * Math.PI / 6;
+    grip.limb('#27212a', V(Math.cos(a) * r, Math.sin(a) * r, 0), V(Math.cos(b) * r, Math.sin(b) * r, 0), .057);
+  }
+  for (const a of [.22, Math.PI - .22, Math.PI * 1.5]) grip.limb('#51434d', V(0, 0, 0), V(Math.cos(a) * r, Math.sin(a) * r, 0), .04);
+  box(grip, '#665264', 0, 0, .025, .17, .116, .053);
+  wheel.position.set(-.06, -.395, -.72);
+  wheel.add(new THREE.Mesh(grip.geometry(), mat));
+  root.add(wheel);
+  return { root, wheel };
+}
+function playerEyes(hero, mat) {
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(64, 1, .05, 12);
+  const fill = new THREE.HemisphereLight('#fff0e7', '#84718a', 2.05), key = new THREE.DirectionalLight('#fff3df', 1.25);
+  key.position.set(-2, 3, 2);
+  const arms = hero.arms.map(arm => arm.clone(false)), items = firstPersonItems(mat), cabin = driverCabin(mat);
+  const right = arms[0];
+  for (const item of Object.values(items)) { item.position.set(0, -.765, -.072); right.add(item); }
+  scene.add(fill, key, ...arms, cabin.root);
+  return {
+    draw(renderer, camera, player, gun, kick, yaw, pitch, dt) {
+      const foot = !!player.foot, fov = foot ? 64 : camera.fov;
+      if (cam.aspect !== camera.aspect || cam.fov !== fov) { cam.aspect = camera.aspect; cam.fov = fov; cam.updateProjectionMatrix(); }
+      cam.rotation.set(foot ? 0 : -pitch, foot ? 0 : yaw, 0, 'YXZ');
+      cabin.root.visible = !foot;
+      if (foot) {
+        const pace = Math.min(1, Math.abs(hero.speed) / 11), step = hero.t * 1.6;
+        const jump = Math.min(.09, (hero.jy || 0) * .075);
+        for (let i = 0; i < arms.length; i++) {
+          const arm = arms[i], source = hero.arms[i], sign = i === 0 ? 1 : -1;
+          const swing = Math.sin(step + i * Math.PI) * pace * (gun ? .033 : .076);
+          const armed = gun && i === 0;
+          arm.geometry = source.geometry; arm.material = source.material;
+          arm.position.set(sign * (armed ? .235 : .36), (armed ? -.49 : -.54) + swing * .45 - jump, -.19 + swing + (armed ? kick * .07 : 0));
+          arm.rotation.set((armed ? 1.92 : 1.72) + swing * .65 + (armed ? kick * .17 : 0), (armed ? .045 : .095) * sign, -.11 * sign, 'YXZ');
+        }
+        for (const [name, item] of Object.entries(items)) {
+          item.visible = name === gun;
+          if (item.visible) item.rotation.set(-right.rotation.x + kick * .12, -right.rotation.y, .07);
+        }
+      } else {
+        const spin = (player.steer || 0) * 1.1;
+        cabin.wheel.rotation.z += (spin - cabin.wheel.rotation.z) * Math.min(1, dt * 13);
+      }
+      for (const arm of arms) arm.visible = foot;
+      const autoClear = renderer.autoClear;
+      renderer.autoClear = false;
+      try { renderer.clearDepth(); renderer.render(scene, cam); }
+      finally { renderer.autoClear = autoClear; }
+    }
+  };
 }
 function cartGeo() {
   const b = new Batch();
@@ -920,7 +1011,7 @@ function create(data) {
   world.parked.forEach(([x, z, h], k) => park(k ? pick(specs.civ) : specs.sport2, x, z, h));
   world.aziz.forEach(([x, z, h], k) => park(k ? specs.granta : specs.polo, x, z, h));
   if (world.blockade) for (const [x, z, h] of world.blockade.cars) park(specs.uaz, x, z, h);
-  const hero = Object.assign(person(mat, { top: '#ff4fb8', stripe: '#ffffff', skin: '#e8b894', hat: '#151515', legs: '#22222e' }), { spec: { name: 'ты', armor: 1 }, foot: true, r: .6, m: .15, t: 0, pos: V(0, 0, 0), vel: V(0, 0, 0), heading: 0, speed: 0, y: 0 });
+  const hero = Object.assign(person(mat, { top: '#ff4fb8', stripe: '#ffffff', skin: '#e8b894', hat: '#151515', legs: '#22222e' }, true), { spec: { name: 'ты', armor: 1 }, foot: true, r: .6, m: .15, t: 0, pos: V(0, 0, 0), vel: V(0, 0, 0), heading: 0, speed: 0, y: 0 });
   const doors = world.doors, crews = world.crews, ringGeo = new THREE.CylinderGeometry(1.7, 1.7, 1, 28, 1, true);
   const iconSprite = key => {
     const c = canvas(72, 72), t = texture(c);
@@ -1378,7 +1469,7 @@ function create(data) {
   const on = k => keys[k] || (held[k] ? held[k].size > 0 : false);
   let tired = false, mapR = 110, camYaw = 0, camPitch = 0, lastLook = -9, locked = false, selfUnlock = false, hurtFx = 0, flashFx = 0;
   const rd = V(0, 0, 1), canLock = !touch && !!renderer.domElement.requestPointerLock;
-  let firstPerson = false, cameraWasFirstPerson = false;
+  let firstPerson = false, cameraWasFirstPerson = false, eyes = null, holsteredGun = null, viewKick = 0;
   const eyeView = () => firstPerson && state === 'play';
   const canOrbitHere = () => zone !== 'inside' || eyeView();
   const free = () => locked && canOrbitHere();
@@ -1803,7 +1894,7 @@ function create(data) {
     const g = GUNS[run.gun];
     fireCD = g.rate;
     if (!run.guns[run.gun]) { hint(`Патроны кончились — Охота и рыбалка ${ico('gun')}`, 1.5); noise(.05, 3000, .2, 'highpass'); return; }
-    run.guns[run.gun]--; aimT = .35;
+    run.guns[run.gun]--; aimT = .35; viewKick = 1;
     const h = player, from = V(h.pos.x + Math.sin(h.heading) * .9 - Math.cos(h.heading) * .5, h.y + 1.55, h.pos.z + Math.cos(h.heading) * .9 + Math.sin(h.heading) * .5);
     const fr = free(), hits = (fr ? rayTargets(g) : aimTargets(g)).slice(0, g.spread || 1);
     if (!hits.length) tracer(from, fr ? tmp.copy(camera.position).addScaledVector(rd, g.range + 8) : tmp.set(h.pos.x + Math.sin(h.heading) * g.range, from.y, h.pos.z + Math.cos(h.heading) * g.range), '#ffe9a0');
@@ -1850,7 +1941,7 @@ function create(data) {
     exam = null; rock = null; examRing.visible = examIcon.visible = false; rockMesh.visible = false;
     if (block) { block.solid.gone = false; block.boom.visible = true; block.boom.rotation.z = 0; block.asked = false; }
     for (const l of loiterers) { l.down = 0; l.mesh.rotation.x = 0; }
-    heroGun.visible = false;
+    heroGun.visible = false; holsteredGun = null; viewKick = 0;
     stamina = 1; tired = false; hour = 18.8; setWeather();
     for (const d of drunks) { d.active = false; d.mesh.visible = false; }
     for (const d of doors) d.inside = false;
@@ -1892,6 +1983,7 @@ function create(data) {
         if (atBlock && before > 12) hint(run.armor ? 'Мало! Разгонись больше 100 км/ч' : `Шлагбаум МВД крепче тачки. Нужна броня — шиномонтаж ${ico('tire')}`, 2.5);
         if (imp > 14 && before > 14) hurt((imp - 14) * 1.2, atBlock ? 'block' : 'wall');
       }
+      player.steer = wheel;
       player.lean = -wheel * Math.min(1, Math.abs(player.speed) / 20) * .06;
     }
     player.mesh.visible = invuln <= 0 || now * 10 % 2 < 1.4;
@@ -2161,6 +2253,11 @@ function create(data) {
     if (hiddenMesh) hiddenMesh.visible = false;
     try { present(); }
     finally { if (hiddenMesh) hiddenMesh.visible = true; }
+    if (live()) viewKick *= Math.exp(-17 * dt);
+    if (eyeView()) {
+      if (!eyes) eyes = playerEyes(hero, mat);
+      eyes.draw(renderer, camera, player, run.gun, viewKick, wrap(camYaw - player.heading), clamp(camPitch, -.85, .85), live() ? dt : 0);
+    }
   }
 
   const post = (() => {
@@ -2755,7 +2852,7 @@ function create(data) {
   });
   dlg.addEventListener('mousemove', e => { if (locked) lookBy(e.movementX * prefs.sens, e.movementY * prefs.sens); });
   renderer.domElement.addEventListener('click', lock);
-  const titleHtml = () => `<p class="g-kicker">Триада Games представляет</p><h2 class="g-title">GTA VI<span>Добрянка</span></h2><p>Перенесли семь раз. Вышла только в Добрянке.</p><p>${touch ? 'Слева джойстик: в тачке руль и газ (вниз — тормоз), пешком ходьба, до упора — бег. Справа свайп крутит камеру, кнопки — действие и прыжок (в тачке ручник). Тап по плашке сверху — карта, тап по цели — маршрут.' : 'WASD или стрелки, мышь — камера (клик по игре захватывает курсор), V — сменить вид, Shift — бег, пробел — прыжок (в тачке — ручник), F — выйти или угнать тачку, клик или Ctrl — огонь, M — карта, G — маршрут к цели, Esc — пауза.'} Дави пауков и курьеров, от МВД уходи, в Каму не падай.</p><p class="g-goal">Цель: свалить из Добрянки в закат. Мост на Пермь перекрыл блокпост МВД ${ico('barrier')}. Собери документы — права в автошколе Азиза ${ico('uschool')}, справку в ЦРБ ${ico('cross')}, загранпаспорт на Ozon ${ico('ozon')} — и сунь сержанту ${BRIBE}. Или снеси шлагбаум на броне.</p><p>Магазины на карте — заходи пешком в кольцо. Триада ${ico('skull')} даёт работу, на ${ico('race')} — гонка с МВД.</p><p class="g-inv">${ico('aegis')} Аегис: ${site.loot.aegis} · ${ico('cheese')} Сыр: ${site.loot.cheese}${bestTime.get() ? ` · рекорд побега ${clockStr(bestTime.get())}` : ''}</p>${tip()}${homeTip ? '<p class="g-tip">Полный экран на iPhone: «Поделиться» → «На экран Домой», и запускай с иконки.</p>' : ''}<div class="g-btns"><button type="button" data-go="play">ПОЕХАЛИ</button><button type="button" class="g-out" data-go="settings">НАСТРОЙКИ</button><button type="button" class="bm-back" data-go="out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>На сайт</span></button></div><p class="g-build">сборка ${BUILD}</p>`;
+  const titleHtml = () => `<p class="g-kicker">Триада Games представляет</p><h2 class="g-title">GTA VI<span>Добрянка</span></h2><p>Перенесли семь раз. Вышла только в Добрянке.</p><p>${touch ? 'Слева джойстик: в тачке руль и газ (вниз — тормоз), пешком ходьба, до упора — бег. Справа свайп крутит камеру, кнопки — действие и прыжок (в тачке ручник). Тап по плашке сверху — карта, тап по цели — маршрут.' : 'WASD или стрелки, мышь — камера (клик по игре захватывает курсор), V — сменить вид, Q — сменить оружие, H — убрать или достать в первом лице, Shift — бег, пробел — прыжок (в тачке — ручник), F — выйти или угнать тачку, клик или Ctrl — огонь, M — карта, G — маршрут к цели, Esc — пауза.'} Дави пауков и курьеров, от МВД уходи, в Каму не падай.</p><p class="g-goal">Цель: свалить из Добрянки в закат. Мост на Пермь перекрыл блокпост МВД ${ico('barrier')}. Собери документы — права в автошколе Азиза ${ico('uschool')}, справку в ЦРБ ${ico('cross')}, загранпаспорт на Ozon ${ico('ozon')} — и сунь сержанту ${BRIBE}. Или снеси шлагбаум на броне.</p><p>Магазины на карте — заходи пешком в кольцо. Триада ${ico('skull')} даёт работу, на ${ico('race')} — гонка с МВД.</p><p class="g-inv">${ico('aegis')} Аегис: ${site.loot.aegis} · ${ico('cheese')} Сыр: ${site.loot.cheese}${bestTime.get() ? ` · рекорд побега ${clockStr(bestTime.get())}` : ''}</p>${tip()}${homeTip ? '<p class="g-tip">Полный экран на iPhone: «Поделиться» → «На экран Домой», и запускай с иконки.</p>' : ''}<div class="g-btns"><button type="button" data-go="play">ПОЕХАЛИ</button><button type="button" class="g-out" data-go="settings">НАСТРОЙКИ</button><button type="button" class="bm-back" data-go="out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>На сайт</span></button></div><p class="g-build">сборка ${BUILD}</p>`;
   const overHtml = record => {
     const [title, sub] = DEATHS[cause] || DEATHS.cop, m = Math.floor(run.time / 60), s = Math.floor(run.time % 60);
     return `<h2 class="g-dead">${title}</h2><p>${sub}</p><ul class="g-recap"><li>Золото: <b>${run.gold}</b>${record && run.gold ? ' — рекорд!' : ''}</li><li>Пауков раздавлено: <b>${run.spiders}</b></li><li>Курьеров: <b>${run.couriers}</b></li><li>Розыск: ${ico('star').repeat(run.stars) || 'не было'}</li><li>В игре: ${m}:${String(s).padStart(2, '0')}</li></ul>${tip()}<div class="g-btns"><button type="button" data-go="respawn">ВОСКРЕСНУТЬ</button><button type="button" class="g-out" data-go="play">ЗАНОВО</button><button type="button" class="g-out" data-go="out">НА САЙТ</button></div>`;
@@ -2993,6 +3090,16 @@ function create(data) {
         camPitch = firstPerson ? clamp(camPitch, -.85, .85) : clamp(camPitch, -.45, 1.05);
         chase(0);
         hint(firstPerson ? 'Вид от первого лица' : 'Вид от третьего лица', 1.4);
+      }
+      return;
+    }
+    if (e.code === 'KeyH' && opened && live() && eyeView() && player.foot && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      if (!e.repeat) {
+        if (run.gun) { holsteredGun = run.gun; run.gun = null; }
+        else if (holsteredGun && Object.hasOwn(run.guns, holsteredGun)) run.gun = holsteredGun;
+        else switchGun();
+        aimT = viewKick = 0;
       }
       return;
     }
