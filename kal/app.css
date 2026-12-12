@@ -126,6 +126,29 @@ main{display:flow-root;max-width:var(--col);margin:0 auto;padding-bottom:calc(32
 .stat b{display:block;margin:4px 0 2px;font:800 21px/1 var(--display);font-variant-numeric:tabular-nums}
 .stat span{color:var(--muted);font-size:12px;line-height:1.2}
 .stat.wait b{width:46px;height:21px;border-radius:6px;background:var(--raised)}
+.streak-tag{display:inline-flex;align-items:center;gap:5px;min-height:26px;margin-top:6px;padding:0 10px;border-radius:13px;background:color-mix(in srgb,var(--cheese) 15%,var(--card));color:var(--cheese);font:750 13px/1.2 var(--display)}
+.streak-tag .ic{width:15px;height:15px;flex:none}
+.streak-tag.cold{background:var(--card);color:var(--muted);font-weight:600}
+.streak-tag.empty{visibility:hidden}
+.profile{display:grid;gap:8px;padding:0 var(--pad) 14px}
+.pcard{display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.pcard.small{min-height:56px}
+.pcard>.ic{width:20px;height:20px;color:var(--ketchup)}
+.pcard.wait{margin:0 var(--pad) 8px;border-color:transparent}
+.pcard.wait.small{margin-bottom:14px}
+.pline{flex:1;min-width:0}
+.pline b{display:block;overflow:hidden;font:750 15.5px/1.25 var(--display);text-overflow:ellipsis;white-space:nowrap}
+.pline span{display:block;color:var(--muted);font-size:12.5px}
+.spark{display:flex;align-items:flex-end;gap:4px;height:42px}
+.spark i{width:10px;height:4px;border-radius:3px;background:var(--ketchup)}
+.spark i.today{background:var(--cheese)}
+.spark i.none{background:var(--raised)}
+.badges{display:flex;flex-wrap:wrap;gap:6px}
+.badge-chip{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 11px;border:1px solid var(--line);border-radius:17px;background:var(--card);color:var(--text);font:650 13px/1 var(--ui)}
+.badge-chip .ic{width:15px;height:15px;color:var(--cheese)}
+.story-btn{position:relative}
+.flame{position:absolute;top:52px;left:50%;z-index:1;display:inline-flex;align-items:center;gap:1px;height:20px;padding:0 6px 0 4px;border-radius:10px;background:var(--bg);color:var(--cheese);font:800 11.5px/1 var(--display);box-shadow:0 0 0 2px var(--bg);transform:translateX(-50%)}
+.flame .ic{width:13px;height:13px}
 .out{display:flex;align-items:center;gap:6px;min-height:44px;margin:14px var(--pad) 0;padding:0;border:0;background:none;color:var(--muted);font-size:14px}
 .out .ic{width:16px;height:16px}
 

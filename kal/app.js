@@ -23,6 +23,8 @@ const REACTIONS = [
   { kind: 'puke', emoji: '🤢', title: 'Фу' },
   { kind: 'pig', emoji: '🐷', title: 'Свинство' },
 ];
+const BADGE_ICONS = { mayor: 'crown', day: 'trophy', week: 'trophy', month: 'trophy', night: 'moon', early: 'sunrise', streak7: 'calendar-check', streak30: 'calendar-check', shawarma: 'sandwich', heavy: 'weight', hundred: 'award' };
+const STORY_FLAME = 3;
 const DIALOGS = ['post', 'edit', 'ask', 'say', 'story'];
 const SCREENS = ['person', 'board'];
 const NOTE = 'Тарелка попадает в ленту сразу после оценки. Отменить можно 10 секунд, удалить — когда угодно. Порцию и граммы правь бесплатно в течение суток, но не позже конца недели. «Пересчитать» спрашивает нейросеть ещё раз и стоит одну оценку, а оценок 10 в день. Реагировать можно только на чужие тарелки, одна реакция от человека — один голос. Блюдо дня, недели и месяца — пост с самым большим числом реакций за прошлый день, неделю и месяц. Мэр Добрянки — тот, кто съел больше всех за прошлую неделю. Фото удаляются через 30 дней, калории остаются, фото победителей остаются навсегда. Всё это видят только подписчики канала.';
@@ -594,7 +596,7 @@ function markSeen(id, at) {
 function freshPeople() {
   return ((state.home && state.home.fresh) || []).map((p) => {
     const meals = visibleIds(p.meals);
-    return { id: p.id, name: p.name, avatar: p.avatar, meals, at: meals.length ? state.known[meals[meals.length - 1]].at : 0 };
+    return { id: p.id, name: p.name, avatar: p.avatar, streak: p.streak, meals, at: meals.length ? state.known[meals[meals.length - 1]].at : 0 };
   }).filter((p) => p.meals.length).sort((a, b) => b.at - a.at);
 }
 function firstUnseen(p) {
@@ -710,6 +712,7 @@ function Stories({ pick }) {
     return html`<button type="button" key=${p.id} class="story-btn" onClick=${() => openStory(index)}
       aria-label=${name + ', ' + p.meals.length + ' ' + plural(p.meals.length, 'тарелка', 'тарелки', 'тарелок') + ' за сутки' + (unseen ? ', есть новое' : '')}>
       <span class=${'ring' + (unseen ? ' fresh' : '')}><${Avatar} name=${p.name} src=${p.avatar} crowned=${isMayor(p.id)} /></span>
+      ${p.streak >= STORY_FLAME ? html`<span class="flame" aria-label=${p.streak + ' ' + plural(p.streak, 'день', 'дня', 'дней') + ' подряд'}><${Icon} name="flame" />${p.streak}</span>` : null}
       <b>${name}</b><small>${ago(p.at)}</small>
     </button>`;
   })}</div>`;
@@ -773,7 +776,7 @@ function Person({ id }) {
   const name = (p && p.name) || w.name || '', avatar = (p && p.avatar) || w.avatar || '', mayor = p ? !!p.mayor : isMayor(id);
   const loaded = !!(p && p.meals);
   const stats = [
-    ['flame', loaded ? number(p.week.kcal) : '', 'ккал за неделю'],
+    ['flame', loaded ? (p.week.kcal === null ? '—' : number(p.week.kcal)) : '', 'ккал за неделю'],
     ['trophy', loaded ? (p.week.place ? p.week.place + '-й' : '—') : '', 'в «Обжорах»'],
     ['utensils', loaded ? number(p.total) : '', loaded ? plural(p.total, 'тарелка', 'тарелки', 'тарелок') : 'тарелок'],
   ];
@@ -787,12 +790,33 @@ function Person({ id }) {
       : html`<p class="empty">${me ? 'Тут будут твои тарелки. Нажми «Я поел» на главной.' : 'Фото пока нет.'}</p>`;
   }
   const status = (mayor ? 'Мэр Добрянки' : 'Житель Добрянки') + (loaded && p.last ? ', ел ' + when(p.last) : '');
+  const streak = loaded && p.streak;
+  let tag = null;
+  if (streak && streak.now) tag = html`<${Icon} name="flame" />${streak.now} ${plural(streak.now, 'день', 'дня', 'дней')} подряд${streak.best > streak.now ? ' · рекорд ' + streak.best : ''}`;
+  else if (streak && me) tag = html`<${Icon} name="flame" />${streak.best ? 'Рекорд ' + streak.best + '. Поешь сегодня — начнётся новая серия' : 'Поешь сегодня — начнётся серия'}`;
   return html`<section id="person">
-    <div class="person-head"><${Avatar} name=${name} src=${avatar} crowned=${mayor} /><div><h2>${name || BLANK}</h2><p>${loaded || mayor ? status : BLANK}</p></div></div>
+    <div class="person-head"><${Avatar} name=${name} src=${avatar} crowned=${mayor} /><div><h2>${name || BLANK}</h2><p>${loaded || mayor ? status : BLANK}</p>
+      <span class=${'streak-tag' + (tag ? '' : ' empty') + (streak && !streak.now ? ' cold' : '')}>${tag || BLANK}</span></div></div>
     <div class="stats">${stats.map((s) => html`<div key=${s[0]} class=${'stat' + (loaded ? '' : ' wait')}><${Icon} name=${s[0]} /><b class="num">${s[1]}</b><span>${s[2]}</span></div>`)}</div>
+    ${loaded ? html`<${Profile} p=${p} />` : html`<div class="pcard wait"></div><div class="pcard wait small"></div>`}
     ${grid}
     ${me ? html`<button type="button" class="out" onClick=${signOut}><${Icon} name="log-out" />Выйти</button>` : null}
   </section>`;
+}
+
+function Spark({ chart }) {
+  const top = Math.max(1, ...chart.filter((v) => v !== null)), today = chart.filter((v) => v !== null).length - 1;
+  return html`<div class="spark" aria-hidden="true">${chart.map((v, i) => html`<i key=${i} class=${i === today ? 'today' : v ? '' : 'none'} style=${v ? 'height:' + Math.max(8, Math.round(v / top * 100)) + '%' : ''}></i>`)}</div>`;
+}
+function Profile({ p }) {
+  if (!p.chart) return null;
+  const days = p.chart.filter((v) => v !== null), sum = days.reduce((a, v) => a + v, 0), average = days.length ? Math.round(sum / days.length) : 0;
+  return html`<div class="profile">
+    <div class="pcard"><div class="pline"><b>Эта неделя</b><span>${sum ? 'в среднем ' + number(average) + ' ккал в день' : 'пока пусто'}</span></div><${Spark} chart=${p.chart} /></div>
+    ${p.favorite ? html`<div class="pcard small"><${Icon} name="utensils" /><div class="pline"><b>${p.favorite.name}</b><span>любимое блюдо, ${p.favorite.count} ${plural(p.favorite.count, 'тарелка', 'тарелки', 'тарелок')}</span></div></div>` : null}
+    ${p.badges && p.badges.length ? html`<div class="badges" aria-label="Значки">${p.badges.map((b) => html`<button key=${b.code} type="button" class="badge-chip" onClick=${() => toast(b.title + ': ' + b.why.charAt(0).toLowerCase() + b.why.slice(1))}>
+      <${Icon} name=${BADGE_ICONS[b.code] || 'award'} />${b.title}${b.count ? ' ×' + b.count : ''}</button>`)}</div>` : null}
+  </div>`;
 }
 
 function Board() {
