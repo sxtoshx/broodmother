@@ -14,9 +14,9 @@
   function web() { return root.classList.contains('web'); }
   var portal = null, backPending = 0;
   var silk = "cubic-bezier(.22,.8,.24,1)";
-  var ns = 'http://www.w3.org/2000/svg';
   var home = [].slice.call(document.querySelectorAll('.hero,#menu,footer'));
   var backdrop = document.getElementById('bgBeast');
+  var gentle = matchMedia('(prefers-reduced-motion: reduce)');
   function effects() {
     return !root.matches('.fx-muted,.serious') && typeof bar.animate === 'function';
   }
@@ -24,154 +24,134 @@
     if (!portal) return;
     var run = portal;
     portal = null;
-    clearTimeout(run.timer);
     run.animations.forEach(function (anim) { anim.cancel(); });
-    run.svg.remove();
-    run.panel.classList.remove('bm-portal-panel', 'site-door-panel');
+    run.panel.classList.remove('bm-portal-panel');
     run.panel.style.removeProperty('--bm-section-bg');
+    run.button.classList.remove('is-unfolding');
     run.panel.inert = run.wasInert;
-    root.classList.remove('bm-portal-stage');
+    root.classList.remove('bm-portal-stage', 'bm-portal-zoom');
     run.inert.forEach(function (entry) { entry[0].inert = entry[1]; });
-    if (finish && run.done) run.done();
-  }
-  function clamp(n, low, high) { return Math.min(high, Math.max(low, n)); }
-  function rememberSpot(section, event) {
-    var rect = section.button.getBoundingClientRect();
-    section.spot = event.detail && rect.width && rect.height ? {
-      x: clamp((event.clientX - rect.left) / rect.width, 0, 1),
-      y: clamp((event.clientY - rect.top) / rect.height, 0, 1)
-    } : { x: .5, y: .5 };
-  }
-  function geometry(section) {
-    var rect = section.button.getBoundingClientRect(), pos = section.spot || { x: .5, y: .5 };
-    var w = innerWidth, h = innerHeight;
-    var x = clamp(rect.left + rect.width * pos.x, 0, w);
-    var y = clamp(rect.top + rect.height * pos.y, 0, h);
-    var radius = Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) * 1.24 + 20;
-    var left = clamp(rect.left, 0, w), top = clamp(rect.top, 0, h);
-    return { x: x, y: y, radius: radius, w: w, h: h, left:left, top:top, width:rect.width, height:rect.height,
-      clip: 'inset(' + top + 'px ' + Math.max(0, w - rect.right) + 'px ' +
-        Math.max(0, h - rect.bottom) + 'px ' + left + 'px round 14px)' };
-  }
-  function point(g, a, r) {
-    return (g.x + Math.cos(a) * r).toFixed(1) + ' ' + (g.y + Math.sin(a) * r).toFixed(1);
-  }
-  function drawPortal(g, closing, duration, startScale) {
-    var svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('class', 'bm-portal-web' + (closing ? ' bm-portal-close' : ''));
-    svg.setAttribute('aria-hidden', 'true');
-    svg.style.setProperty('--bm-portal-ms', duration + 'ms');
-    svg.style.setProperty('--bm-start-scale', startScale || 1);
-    svg.setAttribute('viewBox', '0 0 ' + g.w + ' ' + g.h);
-    var group = document.createElementNS(ns, 'g');
-    group.style.transformOrigin = g.x + 'px ' + g.y + 'px';
-    var rays = '', rings = '';
-    for (var i = 0; i < 8; i++) {
-      rays += 'M' + g.x + ' ' + g.y + 'L' + point(g, i * Math.PI / 4, g.radius);
-    }
-    [.16, .32, .53, .78].forEach(function (fraction) {
-      var r = g.radius * fraction;
-      rings += 'M' + point(g, 0, r);
-      for (var i = 0; i < 8; i++) {
-        rings += 'Q' + point(g, (i + .5) * Math.PI / 4, r * .79) + ' ' + point(g, (i + 1) * Math.PI / 4, r);
+    if (finish && run.closing) {
+      applySection(null);
+      if (run.zoom && web()) {
+        // Hand the enlarged button back to CSS before releasing its hover.
+        // A pointer still over it keeps the normal spotlight active.
+        run.button.classList.add('is-landing');
+        run.button.getBoundingClientRect();
+        requestAnimationFrame(function () { run.button.classList.remove('is-landing'); });
       }
-    });
-    function shape(tag, attrs) {
-      var el = document.createElementNS(ns, tag);
-      Object.keys(attrs).forEach(function (key) { el.setAttribute(key, attrs[key]); });
-      group.appendChild(el);
     }
-    shape('path', { d: rays });
-    shape('path', { d: 'M' + point(g, 0, g.radius * .16) + ' Q' +
-      point(g, .45, g.radius * .125) + ' ' + point(g, Math.PI / 4, g.radius * .16), class: 'bm-silk-edge' });
-    shape('path', { d: rings, class: 'bm-silk-rings' });
-    shape('circle', { cx: g.x, cy: g.y, r: 26, class: 'bm-silk-halo' });
-    shape('circle', { cx: g.x, cy: g.y, r: 7, class: 'bm-silk-anchor' });
-    svg.appendChild(group);
-    document.body.appendChild(svg);
-    return svg;
   }
-  function startPortal(section, g, closing, done, from) {
-    var panel = section.panel, fixed = web();
-    var refined = !!window.SiteMotion;
-    var gentle = refined && window.SiteMotion && window.SiteMotion.gentle.matches;
-    var duration = fixed ? (refined ? (closing ? 360 : 620) : (closing ? 260 : 420)) : (closing ? 165 : 235);
-    var run = portal = {
-      panel: panel, wasInert: panel.inert, inert: [], done: done,
-      animations: [], svg: drawPortal(g, closing, duration, from && from.scale)
+
+  function measureButton(button) {
+    var rect = button.getBoundingClientRect();
+    var style = getComputedStyle(button);
+    return {
+      rect: rect, transform: style.transform, radius: style.borderTopLeftRadius,
+      shadow: style.boxShadow, border: style.borderTopColor,
+      zoom: button.classList.contains('is-spotlit'),
+      width: innerWidth, height: innerHeight
     };
-    if (refined) {
-      run.svg.classList.add('site-door-web');
-      panel.classList.add('site-door-panel');
-    }
+  }
+
+  // Every track has the same clock, so Escape and browser history can reverse
+  // the whole gesture at its current frame, including the text and the backdrop.
+  function track(run, node, frames, easing) {
+    var animation = node.animate(frames, {
+      duration: run.duration, easing: easing || 'linear', fill: 'both'
+    });
+    run.animations.push(animation);
+  }
+  function fade(run, node, start, end, visible) {
+    track(run, node, [
+      { opacity: 0, offset: 0 },
+      { opacity: 0, offset: start, easing: silk },
+      { opacity: visible, offset: end },
+      { opacity: visible, offset: 1 }
+    ]);
+  }
+  function unfold(run, origin) {
+    var button = run.button, rect = origin.rect;
+    var w = innerWidth, h = innerHeight;
+    var sx = w / button.offsetWidth, sy = h / button.offsetHeight;
+    var dx = w / 2 - button.offsetLeft - button.offsetWidth / 2;
+    var dy = h / 2 - button.offsetTop - button.offsetHeight / 2;
+    var radius = parseFloat(origin.radius) * rect.width / button.offsetWidth;
+    var curve = 'cubic-bezier(.36,.04,.16,1)';
+    var inset = [rect.top, w - rect.right, h - rect.bottom, rect.left].join('px ');
+    var transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')';
+
+    track(run, button, [
+      { transform: origin.transform, borderRadius: origin.radius, borderColor: origin.border },
+      { transform: transform, borderRadius: '0px', borderColor: 'transparent' }
+    ], curve);
+    // Drop the glow before the scaled shadow grows to the size of the viewport.
+    track(run, button, [
+      { boxShadow: origin.shadow, opacity: 1 },
+      { boxShadow: 'none', offset: .24 },
+      { opacity: 1, offset: .55 },
+      { boxShadow: 'none', opacity: 0, offset: .65 },
+      { boxShadow: 'none', opacity: 0 }
+    ]);
+    // Keep typography at its natural size. Only the button shell expands.
+    [].forEach.call(button.children, function (child) {
+      track(run, child, [{ opacity: 1 }, { opacity: 0, offset: .12 }, { opacity: 0 }]);
+    });
+    track(run, run.panel, [
+      { clipPath: 'inset(' + inset + 'px round ' + radius + 'px)' },
+      { clipPath: 'inset(0px 0px 0px 0px round 0px)' }
+    ], curve);
+    fade(run, run.panel, .08, .55, 1);
+    [].forEach.call(run.panel.children, function (child) {
+      if (!child.hidden && child.getClientRects().length) fade(run, child, .55, .96, getComputedStyle(child).opacity);
+    });
+    fade(run, bar, .72, 1, 1);
+  }
+
+  function playPortal(run, closing) {
+    run.closing = closing;
+    run.panel.inert = closing || run.wasInert;
+    run.animations.forEach(function (anim) {
+      anim.playbackRate = closing ? -1.25 : 1;
+      if (anim.playState !== 'running') anim.play();
+    });
+  }
+  function startPortal(section, origin, closing) {
+    var panel = section.panel;
+    var fixed = web();
+    var run = portal = {
+      button: section.button, panel: panel, wasInert: panel.inert, inert: [],
+      animations: [], zoom: fixed && origin.zoom, duration: gentle.matches ? 150 : fixed ? 540 : 220
+    };
     if (fixed) {
-      // Главная видна сквозь паутину, но не должна принимать фокус.
       home.forEach(function (node) { run.inert.push([node, node.inert]); node.inert = true; });
       root.classList.add('bm-portal-stage');
       if (backdrop) panel.style.setProperty('--bm-section-bg', getComputedStyle(backdrop).backgroundImage);
       panel.classList.add('bm-portal-panel');
-      var small = g.clip, big = 'inset(0px 0px 0px 0px round 0px)';
-      var frames = gentle ? (closing ? [{opacity:1},{opacity:0}] : [{opacity:.7},{opacity:1}]) : closing
-        ? [{ clipPath: from && from.clip !== 'none' ? from.clip : big }, { clipPath: small }]
-        : [{ clipPath: small }, { clipPath: big }];
-      if (refined && !gentle) {
-        // Move the entire surface out of its node, then unfold it into the viewport.
-        // Children arrive after the initial flight so text is never stretched at button size.
-        var folded = {transform:'translate(' + g.left + 'px,' + g.top + 'px) scale(' + g.width/g.w + ',' + g.height/g.h + ')',borderRadius:'80px',opacity:.8,easing:'cubic-bezier(.22,.7,.25,1)'};
-        var spread = {transform:'translate(0px,0px) scale(1,1)',borderRadius:'0px',opacity:1};
-        frames = closing ? [from ? {transform:from.transform,opacity:from.opacity,borderRadius:'0px'} : spread, folded] : [
-          folded,
-          {transform:'translate(' + g.w*.06 + 'px,' + g.h*.07 + 'px) scale(.88,.86)',borderRadius:'24px',opacity:1,offset:.6,easing:'cubic-bezier(.16,1,.3,1)'},
-          spread
-        ];
+      run.button.classList.add('is-unfolding');
+      if (run.zoom) {
+        root.classList.add('bm-portal-zoom');
+        document.querySelectorAll('.bm-player,.adhd-btn,.odin').forEach(function (control) {
+          fade(run, control, .55, .95, 1);
+        });
       }
-      run.animations.push(panel.animate(frames, {
-        duration: gentle ? 140 : closing && refined ? duration - 70 : duration,
-        delay: closing && refined && !gentle ? 70 : 0,
-        easing: refined ? closing ? 'cubic-bezier(.32,.72,0,1)' : 'linear' : silk, fill: 'both'
-      }));
+    }
+    if (fixed && !gentle.matches && origin.rect.width && origin.rect.height) {
+      unfold(run, origin);
     } else {
-      var resting = { opacity: 1, transform: 'translateY(0)' };
-      var lifted = { opacity: .52, transform: 'translateY(7px)' };
-      run.animations.push(panel.animate(closing ? [from ? {opacity: from.opacity, transform: from.transform} : resting, lifted] : [lifted, resting], {
-        duration: duration, easing: silk, fill: 'both'
-      }));
+      if (run.zoom) track(run, run.button, [{ transform: origin.transform }, { transform: origin.transform }]);
+      fade(run, panel, 0, 1, 1);
+      fade(run, bar, 0, 1, 1);
     }
-    // Контент появляется внутри раскрывающейся карточки одной группой.
-    // При закрытии текст исчезает до того, как оболочка сожмётся до кнопки.
-    if (closing && refined) {
-      [].slice.call(panel.children).filter(function (node) {
-        return !node.hidden && getComputedStyle(node).display !== 'none';
-      }).forEach(function (node) {
-        run.animations.push(node.animate([
-          {opacity:getComputedStyle(node).opacity},{opacity:0}
-        ], {duration:gentle ? 80 : 60,fill:'both',easing:'ease-out'}));
-      });
-    }
-    if (!closing) {
-      [].slice.call(panel.children).filter(function (node) {
-        return !node.hidden && getComputedStyle(node).display !== 'none';
-      }).forEach(function (node, i) {
-        run.animations.push(node.animate([
-          { opacity: gentle ? .7 : refined ? 0 : .3, transform: gentle ? 'none' : refined ? 'translateY(18px) scale(.99)' : 'translateY(12px)' },
-          { opacity: 1, transform: 'translateY(0)' }
-        ], { duration: gentle ? 140 : refined ? 300 : 280, delay: gentle ? 0 : fixed ? refined ? 240 + Math.min(i * 28, 70) : 60 : 0, easing: silk, fill: 'both' }));
-      });
-    }
-    run.animations.push(bar.animate(closing
-      ? [{ opacity: from ? from.bar : 1 }, { opacity: refined ? 0 : .12 }]
-      : [{ opacity: 0, transform: 'translateY(-5px)' }, { opacity: 1, transform: 'translateY(0)' }], {
-      duration: gentle ? 100 : closing && refined ? 60 : refined ? 240 : duration,
-      delay: !closing && refined && !gentle ? 300 : 0, fill: 'both', easing: silk
-    }));
-    if (closing) panel.inert = true;
-    if (gentle) run.svg.style.display = 'none';
-    function finish() { if (portal === run) stopPortal(true); }
-    run.animations[0].addEventListener('finish', finish, { once: true });
-    run.timer = setTimeout(finish, duration + 80);
+    if (closing) run.animations.forEach(function (anim) { anim.currentTime = run.duration; });
+    playPortal(run, closing);
+    run.animations[0].onfinish = function () {
+      if (portal === run && this.playState === 'finished') stopPortal(true);
+    };
   }
   addEventListener('bm:fx-change', function () { if (!effects()) stopPortal(true); });
   addEventListener('resize', function () { stopPortal(true); });
+  gentle.addEventListener('change', function () { stopPortal(true); });
 
   function placeBar() {
     root.classList.toggle('section-open', !!active);
@@ -211,27 +191,24 @@
     focusBack();
   }
   function show(next, openFromNode) {
-    if (next === active) {
-      // Вперёд во время обратного перехода: этот раздел должен остаться открыт.
-      if (portal && portal.done) stopPortal(false);
-      return false;
-    }
-    var from = null;
-    if (!next && portal) {
-      var live = getComputedStyle(portal.panel);
-      from = {clip: live.clipPath, opacity: live.opacity, transform: live.transform,
-        bar: getComputedStyle(bar).opacity, scale: getComputedStyle(portal.svg.firstElementChild).scale};
-    }
-    stopPortal(false);
-    if (!next && active && effects()) {
-      var previous = active;
-      // The menu keeps its layout while hidden. Return to the resting button size.
-      var origin = geometry(previous);
-      startPortal(previous, origin, true, function () { applySection(null); }, from);
+    if (portal && (!next || next === active)) {
+      if (portal.closing !== !next) playPortal(portal, !next);
       return true;
     }
-    var origin = next && openFromNode && effects() ? geometry(next) : null;
+    if (next === active) return false;
+    stopPortal(false);
+    if (!next && active && effects()) {
+      var source = active.origin;
+      if (!source || source.width !== innerWidth || source.height !== innerHeight) {
+        source = measureButton(active.button);
+      }
+      startPortal(active, source, true);
+      return true;
+    }
+    // Read before changing sheet-open or dispatching view:open clears hover.
+    var origin = next && openFromNode && effects() ? measureButton(next.button) : null;
     applySection(next);
+    if (next) next.origin = origin;
     if (origin) startPortal(next, origin, false);
     else if (next && window.SiteMotion) window.SiteMotion.enter(next.panel);
     return !!origin;
@@ -240,13 +217,13 @@
     clearTimeout(backPending); backPending = 0;
     var hash = location.hash;
     var next = sections.find(function (section) { return section.hash === hash; });
-    if (next || !hash) show(next && !next.button.hidden ? next : null, !!(next && next.spot));
+    if (next || !hash) show(next && !next.button.hidden ? next : null, !!(next && next.visited));
     else if (!active || !Array.prototype.some.call(active.panel.querySelectorAll('[id]'), function (el) {
       return '#' + el.id === hash;
     })) show(null);
   }
   function close(event) {
-    if (!active || backPending || (portal && portal.done)) return;
+    if (!active || backPending || (portal && portal.closing)) return;
     if (event && effects()) event.bmSectionMotion = true;
     if (history.state && history.state.bmSection) {
       backPending = setTimeout(function () { backPending = 0; }, 500);
@@ -265,7 +242,7 @@
         if (active) history.replaceState(history.state, '', section.hash);
         else history.pushState({ bmSection: true }, '', section.hash);
       }
-      rememberSpot(section, event);
+      section.visited = true;
       if (show(section, true)) event.bmSectionMotion = true;
     });
   });

@@ -53,7 +53,7 @@ html:has(#loginWrap:not([hidden]),#lightbox:not([hidden])) :is(#heroesView,#phot
   html.bm-site:not(.serious):not(.fx-muted):not(.section-open) #menu {
     transition:z-index 0s .24s;
   }
-  html.bm-site:not(.serious):not(.fx-muted):not(.section-open) #menu:has(.menu-btn.is-spotlit) {
+  html.bm-site:not(.serious):not(.fx-muted):not(.section-open) #menu:has(.menu-btn:is(.is-spotlit,.is-landing)) {
     z-index:1000;
     transition-delay:0s;
   }
@@ -70,7 +70,7 @@ html:has(#loginWrap:not([hidden]),#lightbox:not([hidden])) :is(#heroesView,#phot
     visibility:hidden;
     transition:opacity .2s ease, visibility 0s .2s;
   }
-  html:not(.serious):not(.fx-muted):not(.section-open) #menu:has(.menu-btn.is-spotlit)::before {
+  html:not(.serious):not(.fx-muted):not(.section-open) #menu:has(.menu-btn:is(.is-spotlit,.is-landing))::before {
     visibility:visible;
     opacity:1;
     transition-delay:0s;
@@ -83,12 +83,15 @@ html:has(#loginWrap:not([hidden]),#lightbox:not([hidden])) :is(#heroesView,#phot
   html.bm-site:not(.serious):not(.fx-muted) body #menu .menu-btn > img {
     scale:1;
   }
-  html.bm-site:not(.serious):not(.fx-muted):not(.section-open) body #menu .menu-btn.is-spotlit {
+  html.bm-site:not(.serious):not(.fx-muted):not(.section-open) body #menu .menu-btn:is(.is-spotlit,.is-landing) {
     z-index:11;
     transform:translate(var(--focus-x),var(--focus-y)) scale(var(--focus-scale));
     transition-delay:0s;
     border-color:#c1eaff;
     box-shadow:0 20px 46px #010817aa, 0 0 30px #66c5ff75, inset 0 1px #ffffff38;
+  }
+  html.bm-site:not(.serious):not(.fx-muted) body #menu .menu-btn.is-landing {
+    transition:none;
   }
   @media (prefers-reduced-motion:reduce) {
     html.bm-site:not(.serious):not(.fx-muted) body #menu .menu-btn {
@@ -96,6 +99,23 @@ html:has(#loginWrap:not([hidden]),#lightbox:not([hidden])) :is(#heroesView,#phot
     }
   }
 }
-html.web .bm-portal-panel.site-door-panel{transform-origin:0 0;overflow:hidden;box-shadow:0 24px 90px #000b,0 0 60px #7fcbf94d,inset 0 0 0 1px #a3ddff66}
-.bm-portal-web.site-door-web{display:none}
+/* Keep the same blur behind the expanding button until the sheet covers it. */
+html.web.bm-portal-zoom #menu::before {
+  visibility:visible;
+  opacity:1;
+  transition-delay:0s;
+}
+html.web.sheet-open:not(.bm-portal-stage) #menu::before {
+  transition:none;
+  visibility:hidden;
+}
+html.web.bm-portal-stage body #menu .menu-btn.is-unfolding {
+  z-index:11;
+  transition:none;
+  transform-origin:center;
+  pointer-events:none;
+}
+html.web.bm-portal-stage .bm-portal-panel {
+  background-attachment:scroll;
+}
 html.web:not(.serious).sheet-open .sheet-bar{padding-left:max(16px,env(safe-area-inset-left))}
