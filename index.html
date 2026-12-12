@@ -2889,7 +2889,7 @@ html.serious .sheet-back{border-color:#777}
   var gtaBtn=document.getElementById('gtaBtn');
   gtaBtn.addEventListener('click',function(){
     gtaBtn.disabled=true;
-    import('./js/gta.js?v=radio2').then(function(m){return m.open({loot:loot,saveLoot:saveLoot})})
+    import('./js/gta.js?v=radio2-fpv').then(function(m){return m.open({loot:loot,saveLoot:saveLoot})})
       .catch(function(e){console.error(e);toast('GTA VI опять перенесли: видюха не тянет')})
       .then(function(){gtaBtn.disabled=false});
   });

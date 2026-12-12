@@ -1378,8 +1378,16 @@ function create(data) {
   const on = k => keys[k] || (held[k] ? held[k].size > 0 : false);
   let tired = false, mapR = 110, camYaw = 0, camPitch = 0, lastLook = -9, locked = false, selfUnlock = false, hurtFx = 0, flashFx = 0;
   const rd = V(0, 0, 1), canLock = !touch && !!renderer.domElement.requestPointerLock;
-  const free = () => locked && zone !== 'inside';
-  const orbit = () => (locked || touch) && zone !== 'inside';
+  let firstPerson = false, cameraWasFirstPerson = false;
+  const eyeView = () => firstPerson && state === 'play';
+  const canOrbitHere = () => zone !== 'inside' || eyeView();
+  const free = () => locked && canOrbitHere();
+  const orbit = () => (locked || touch) && canOrbitHere();
+  function lookBy(dx, dy) {
+    camYaw -= dx;
+    camPitch = eyeView() ? clamp(camPitch + dy, -.85, .85) : clamp(camPitch + dy, -.45, 1.05);
+    lastLook = now;
+  }
   const joy = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, camTouch = { id: null, x: 0, y: 0 };
 
   let ac, master, eng, engGain, sir, sirGain, noiseBuf;
@@ -2021,13 +2029,23 @@ function create(data) {
     const inRoom = zone === 'inside', back = inRoom ? (portrait ? 6 : 5) : foot ? (portrait ? 8 : 6) : (portrait ? 14 : 10) + v * .12, up = inRoom ? 3 : foot ? (portrait ? 5 : 3.2) : (portrait ? 8.5 : 4.8) + v * .05, fr = orbit();
     if (!fr || snap) { camYaw = player.heading; camPitch = 0; }
     else if (touch ? now - lastLook > 1.1 && (!foot || v > 1) : !foot && now - lastLook > 1.6) camYaw += wrap(player.heading - camYaw) * Math.min(1, (foot ? 1.8 : 2.4) * dt);
+    const inFirstPerson = eyeView(), changedView = cameraWasFirstPerson !== inFirstPerson;
+    cameraWasFirstPerson = inFirstPerson;
     fwd.set(Math.sin(camYaw), 0, Math.cos(camYaw));
+    if (inFirstPerson) {
+      const eyeY = player.mesh.position.y + (foot ? 2.05 : 1.5), pitch = clamp(camPitch, -.85, .85);
+      camera.position.set(player.pos.x, eyeY, player.pos.z);
+      camera.lookAt(player.pos.x + fwd.x * Math.cos(pitch), eyeY - Math.sin(pitch), player.pos.z + fwd.z * Math.cos(pitch));
+      if (run.drunk) camera.rotation.z += Math.sin(now * 1.3) * .06;
+      shakeAmt *= Math.exp(-7 * dt);
+      return;
+    }
     const sh = free() && foot ? .9 : 0;
     tmp.copy(player.pos).addScaledVector(fwd, -back * Math.cos(camPitch * .9)); tmp.y = player.y + up + back * Math.sin(camPitch * .9); tmp.x -= fwd.z * sh; tmp.z += fwd.x * sh;
     const t = world.hitT(player.pos, tmp, player.y + 1.5, tmp.y);
     if (t < 1) tmp.lerpVectors(tmp2.set(player.pos.x, player.y + 1.5, player.pos.z), tmp, Math.max(.12, t - .06));
     tmp.y = Math.max(tmp.y, groundY(tmp.x, tmp.z) + 1.2);
-    camera.position.lerp(tmp, snap ? 1 : 1 - Math.exp(-(t < 1 ? 18 : 5) * dt));
+    camera.position.lerp(tmp, snap || changedView ? 1 : 1 - Math.exp(-(t < 1 ? 18 : 5) * dt));
     if (shakeAmt > .01) { camera.position.x += rand(-1, 1) * shakeAmt; camera.position.y += rand(-1, 1) * shakeAmt * .5; shakeAmt *= Math.exp(-7 * dt); }
     tmp2.copy(player.pos).addScaledVector(fwd, foot ? (free() ? 6 : 3) : 6); tmp2.y = player.y + (foot ? 1.6 : 1.2) - (fr ? Math.sin(camPitch * .9) * 3 : 0); tmp2.x -= fwd.z * sh; tmp2.z += fwd.x * sh;
     camera.lookAt(tmp2);
@@ -2139,7 +2157,10 @@ function create(data) {
     sun.position.copy(camera.position).addScaledVector(sunDir, 92); sun.lookAt(camera.position);
     moon.position.copy(camera.position).addScaledVector(sunDir, -92); moon.lookAt(camera.position);
     sound(); drawHud();
-    present();
+    const hiddenMesh = eyeView() && player.mesh.visible ? player.mesh : null;
+    if (hiddenMesh) hiddenMesh.visible = false;
+    try { present(); }
+    finally { if (hiddenMesh) hiddenMesh.visible = true; }
   }
 
   const post = (() => {
@@ -2732,9 +2753,9 @@ function create(data) {
     if (was && !locked && !selfUnlock && opened && state === 'play' && !menu && !mapOpen) openPause();
     if (!locked) selfUnlock = false;
   });
-  dlg.addEventListener('mousemove', e => { if (!locked) return; camYaw -= e.movementX * prefs.sens; camPitch = clamp(camPitch + e.movementY * prefs.sens, -.45, 1.05); lastLook = now; });
+  dlg.addEventListener('mousemove', e => { if (locked) lookBy(e.movementX * prefs.sens, e.movementY * prefs.sens); });
   renderer.domElement.addEventListener('click', lock);
-  const titleHtml = () => `<p class="g-kicker">Триада Games представляет</p><h2 class="g-title">GTA VI<span>Добрянка</span></h2><p>Перенесли семь раз. Вышла только в Добрянке.</p><p>${touch ? 'Слева джойстик: в тачке руль и газ (вниз — тормоз), пешком ходьба, до упора — бег. Справа свайп крутит камеру, кнопки — действие и прыжок (в тачке ручник). Тап по плашке сверху — карта, тап по цели — маршрут.' : 'WASD или стрелки, мышь — камера (клик по игре захватывает курсор), Shift — бег, пробел — прыжок (в тачке — ручник), F — выйти или угнать тачку, клик или Ctrl — огонь, M — карта, G — маршрут к цели, Esc — пауза.'} Дави пауков и курьеров, от МВД уходи, в Каму не падай.</p><p class="g-goal">Цель: свалить из Добрянки в закат. Мост на Пермь перекрыл блокпост МВД ${ico('barrier')}. Собери документы — права в автошколе Азиза ${ico('uschool')}, справку в ЦРБ ${ico('cross')}, загранпаспорт на Ozon ${ico('ozon')} — и сунь сержанту ${BRIBE}. Или снеси шлагбаум на броне.</p><p>Магазины на карте — заходи пешком в кольцо. Триада ${ico('skull')} даёт работу, на ${ico('race')} — гонка с МВД.</p><p class="g-inv">${ico('aegis')} Аегис: ${site.loot.aegis} · ${ico('cheese')} Сыр: ${site.loot.cheese}${bestTime.get() ? ` · рекорд побега ${clockStr(bestTime.get())}` : ''}</p>${tip()}${homeTip ? '<p class="g-tip">Полный экран на iPhone: «Поделиться» → «На экран Домой», и запускай с иконки.</p>' : ''}<div class="g-btns"><button type="button" data-go="play">ПОЕХАЛИ</button><button type="button" class="g-out" data-go="settings">НАСТРОЙКИ</button><button type="button" class="bm-back" data-go="out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>На сайт</span></button></div><p class="g-build">сборка ${BUILD}</p>`;
+  const titleHtml = () => `<p class="g-kicker">Триада Games представляет</p><h2 class="g-title">GTA VI<span>Добрянка</span></h2><p>Перенесли семь раз. Вышла только в Добрянке.</p><p>${touch ? 'Слева джойстик: в тачке руль и газ (вниз — тормоз), пешком ходьба, до упора — бег. Справа свайп крутит камеру, кнопки — действие и прыжок (в тачке ручник). Тап по плашке сверху — карта, тап по цели — маршрут.' : 'WASD или стрелки, мышь — камера (клик по игре захватывает курсор), V — сменить вид, Shift — бег, пробел — прыжок (в тачке — ручник), F — выйти или угнать тачку, клик или Ctrl — огонь, M — карта, G — маршрут к цели, Esc — пауза.'} Дави пауков и курьеров, от МВД уходи, в Каму не падай.</p><p class="g-goal">Цель: свалить из Добрянки в закат. Мост на Пермь перекрыл блокпост МВД ${ico('barrier')}. Собери документы — права в автошколе Азиза ${ico('uschool')}, справку в ЦРБ ${ico('cross')}, загранпаспорт на Ozon ${ico('ozon')} — и сунь сержанту ${BRIBE}. Или снеси шлагбаум на броне.</p><p>Магазины на карте — заходи пешком в кольцо. Триада ${ico('skull')} даёт работу, на ${ico('race')} — гонка с МВД.</p><p class="g-inv">${ico('aegis')} Аегис: ${site.loot.aegis} · ${ico('cheese')} Сыр: ${site.loot.cheese}${bestTime.get() ? ` · рекорд побега ${clockStr(bestTime.get())}` : ''}</p>${tip()}${homeTip ? '<p class="g-tip">Полный экран на iPhone: «Поделиться» → «На экран Домой», и запускай с иконки.</p>' : ''}<div class="g-btns"><button type="button" data-go="play">ПОЕХАЛИ</button><button type="button" class="g-out" data-go="settings">НАСТРОЙКИ</button><button type="button" class="bm-back" data-go="out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>На сайт</span></button></div><p class="g-build">сборка ${BUILD}</p>`;
   const overHtml = record => {
     const [title, sub] = DEATHS[cause] || DEATHS.cop, m = Math.floor(run.time / 60), s = Math.floor(run.time % 60);
     return `<h2 class="g-dead">${title}</h2><p>${sub}</p><ul class="g-recap"><li>Золото: <b>${run.gold}</b>${record && run.gold ? ' — рекорд!' : ''}</li><li>Пауков раздавлено: <b>${run.spiders}</b></li><li>Курьеров: <b>${run.couriers}</b></li><li>Розыск: ${ico('star').repeat(run.stars) || 'не было'}</li><li>В игре: ${m}:${String(s).padStart(2, '0')}</li></ul>${tip()}<div class="g-btns"><button type="button" data-go="respawn">ВОСКРЕСНУТЬ</button><button type="button" class="g-out" data-go="play">ЗАНОВО</button><button type="button" class="g-out" data-go="out">НА САЙТ</button></div>`;
@@ -2826,7 +2847,7 @@ function create(data) {
   cv.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && camTouch.id === null) { camTouch.id = e.pointerId; camTouch.x = e.clientX; camTouch.y = e.clientY; } });
   cv.addEventListener('pointermove', e => {
     if (e.pointerId !== camTouch.id) return;
-    camYaw -= (e.clientX - camTouch.x) * .008; camPitch = clamp(camPitch + (e.clientY - camTouch.y) * .005, -.45, 1.05); lastLook = now;
+    lookBy((e.clientX - camTouch.x) * .008, (e.clientY - camTouch.y) * .005);
     camTouch.x = e.clientX; camTouch.y = e.clientY;
   });
   for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, e => { if (e.pointerId === camTouch.id) camTouch.id = null; });
@@ -2965,6 +2986,16 @@ function create(data) {
       return;
     }
     if (RU_KEYS[e.code] && state === 'play' && driving() && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { typed = (typed + RU_KEYS[e.code]).slice(-6); const w = cheatIn(typed); if (w) { typed = ''; cheat(w); } }
+    if (e.code === 'KeyV' && !touch && opened && live() && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      if (!e.repeat) {
+        firstPerson = !firstPerson;
+        camPitch = firstPerson ? clamp(camPitch, -.85, .85) : clamp(camPitch, -.45, 1.05);
+        chase(0);
+        hint(firstPerson ? 'Вид от первого лица' : 'Вид от третьего лица', 1.4);
+      }
+      return;
+    }
     if ((e.code === 'KeyF' || e.code === 'KeyE') && driving()) { e.preventDefault(); if (!e.repeat) act(); return; }
     if (e.code === 'KeyQ' && driving()) { e.preventDefault(); if (!e.repeat) switchGun(); return; }
     if (e.code === 'KeyM' && opened && !e.repeat && (mapOpen || driving())) { e.preventDefault(); mapOpen ? closeMap() : openMap(); return; }
@@ -2980,7 +3011,7 @@ function create(data) {
   return {
     show(s) {
       if (opened) return;
-      site = s; opened = true; state = 'title';
+      site = s; opened = true; firstPerson = false; cameraWasFirstPerson = false; state = 'title';
       paused = [...document.querySelectorAll('video')].filter(v => !v.paused);
       paused.forEach(v => v.pause());
       document.body.classList.add('gta');
