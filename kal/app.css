@@ -173,14 +173,26 @@ dialog::backdrop{background:rgba(8,5,4,.78);-webkit-backdrop-filter:blur(6px);ba
 .dishes{margin:12px var(--pad) 0;padding:0;list-style:none;border-top:1px solid var(--line)}
 .dishes li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
 .dishes li span:last-child{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
-.like-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:14px var(--pad) 0}
 .like{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:10px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);font:750 15px/1 var(--display);font-variant-numeric:tabular-nums}
 .like .ic{width:20px;height:20px}
 .like[aria-pressed=true]{border-color:transparent;background:var(--fill);color:#fff}
 .like[aria-pressed=true] .ic{fill:currentColor}
 .like:disabled{opacity:1;color:var(--muted)}
-.likers{margin:0;color:var(--muted);font-size:13px;line-height:1.35}
 .joke{margin:14px var(--pad) 0;color:var(--muted);font-size:13px}
+.react-row{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:14px var(--pad) 0}
+.rchip{display:inline-flex;align-items:center;gap:5px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:20px;background:var(--card);color:var(--text);font:750 14px/1 var(--display);font-variant-numeric:tabular-nums}
+.rchip .e{font-size:18px;line-height:1}
+.rchip.on{border-color:var(--ketchup);background:color-mix(in srgb,var(--ketchup) 20%,var(--card))}
+.rchip:disabled{opacity:1}
+.rchip.add{width:44px;padding:0;justify-content:center;color:var(--muted)}
+.rchip.add .ic{width:21px;height:21px}
+.rchip.add.on{color:var(--text)}
+.react-none{color:var(--muted);font-size:13px;min-height:40px;display:inline-flex;align-items:center}
+.picker{position:absolute;left:var(--pad);bottom:calc(100% - 6px);z-index:3;display:flex;gap:2px;padding:6px;border:1px solid var(--line);border-radius:26px;background:var(--raised);box-shadow:0 12px 30px rgba(0,0,0,.55)}
+.picker button{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;font-size:26px;line-height:1}
+.picker button.on{background:color-mix(in srgb,var(--ketchup) 32%,transparent)}
+.likers{margin:10px var(--pad) 0;color:var(--muted);font-size:13px;line-height:1.35}
+.like .e{font-size:18px;line-height:1}
 .own{display:flex;flex:none;gap:8px;margin-right:4px}
 .btn.icon{width:44px;padding:0;border-radius:50%}
 .viewer:has(> .toast) .card{max-height:calc(100% - 78px)}
@@ -261,10 +273,11 @@ dialog::backdrop{background:rgba(8,5,4,.78);-webkit-backdrop-filter:blur(6px);ba
 
 .burst{position:absolute;inset:0;z-index:2;display:grid;place-items:center;pointer-events:none}
 .burst .ic{width:96px;height:96px;fill:#fff;stroke:#fff;filter:drop-shadow(0 6px 18px rgba(0,0,0,.45));opacity:0}
-:is(.tile,.btn,.like,.chips button,.step,.story-btn,.icon-btn,.close,.me-btn,.more,.toast button){transition:transform .16s var(--out)}
+:is(.tile,.btn,.like,.rchip,.picker button,.chips button,.step,.story-btn,.icon-btn,.close,.me-btn,.more,.toast button){transition:transform .16s var(--out)}
 .row,.mayor{transition:background-color .16s ease}
 @media (prefers-reduced-motion:no-preference){
-  :is(.tile,.btn,.like,.chips button,.step,.story-btn,.icon-btn,.close,.me-btn,.more,.toast button):active:not(:disabled){transform:scale(.96)}
+  :is(.tile,.btn,.like,.rchip,.picker button,.chips button,.step,.story-btn,.icon-btn,.close,.me-btn,.more,.toast button):active:not(:disabled){transform:scale(.96)}
+  .picker{animation:pop .18s var(--out)}
   .row:active,.mayor:active{background-color:var(--raised)}
   dialog[open]::backdrop{animation:fade .22s ease}
   .ask[open] .card{animation:drop .22s var(--out)}
@@ -280,6 +293,7 @@ dialog::backdrop{background:rgba(8,5,4,.78);-webkit-backdrop-filter:blur(6px);ba
   .burst .ic{animation:burst .7s var(--out)}
 }
 @keyframes fade{from{opacity:0}}
+@keyframes pop{from{opacity:0;transform:translateY(6px) scale(.94)}}
 @keyframes fadeout{to{opacity:0}}
 @keyframes rise{from{opacity:0;transform:translateY(14px) scale(.98)}}
 @keyframes sink{to{opacity:0;transform:translateY(10px) scale(.98)}}

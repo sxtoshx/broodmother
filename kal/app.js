@@ -15,9 +15,17 @@ const RUBRICS = [
   { kind: 'week', title: 'Блюдо недели' },
   { kind: 'month', title: 'Блюдо месяца' },
 ];
+const REACTIONS = [
+  { kind: 'heart', emoji: '❤️', title: 'Сердце' },
+  { kind: 'fire', emoji: '🔥', title: 'Огонь' },
+  { kind: 'drool', emoji: '🤤', title: 'Слюнки' },
+  { kind: 'lol', emoji: '😂', title: 'Ржака' },
+  { kind: 'puke', emoji: '🤢', title: 'Фу' },
+  { kind: 'pig', emoji: '🐷', title: 'Свинство' },
+];
 const DIALOGS = ['post', 'edit', 'ask', 'story'];
 const SCREENS = ['person', 'board'];
-const NOTE = 'Тарелка попадает в ленту сразу после оценки. Отменить можно 10 секунд, удалить — когда угодно. Порцию и граммы правь бесплатно в течение суток, но не позже конца недели. «Пересчитать» спрашивает нейросеть ещё раз и стоит одну оценку, а оценок 10 в день. Лайкать можно только чужие тарелки. Блюдо дня, недели и месяца — пост с самым большим числом лайков за прошлый день, неделю и месяц. Мэр Добрянки — тот, кто съел больше всех за прошлую неделю. Фото удаляются через 30 дней, калории остаются, фото победителей остаются навсегда. Всё это видят только подписчики канала.';
+const NOTE = 'Тарелка попадает в ленту сразу после оценки. Отменить можно 10 секунд, удалить — когда угодно. Порцию и граммы правь бесплатно в течение суток, но не позже конца недели. «Пересчитать» спрашивает нейросеть ещё раз и стоит одну оценку, а оценок 10 в день. Реагировать можно только на чужие тарелки, одна реакция от человека — один голос. Блюдо дня, недели и месяца — пост с самым большим числом реакций за прошлый день, неделю и месяц. Мэр Добрянки — тот, кто съел больше всех за прошлую неделю. Фото удаляются через 30 дней, калории остаются, фото победителей остаются навсегда. Всё это видят только подписчики канала.';
 
 let session = localStorage.getItem(SESSION_KEY) || '', clientId = null, scriptReady = null;
 let state = {
@@ -25,12 +33,12 @@ let state = {
   gate: { text: '', recheck: false, note: '' },
   me: null, home: null, known: {}, who: {}, hidden: {}, pending: null,
   layers: [], viewing: { ids: [], at: 0 }, editing: null, people: {}, board: null, period: 'week',
-  story: null, toast: null, loadingMore: false,
+  story: null, toast: null, loadingMore: false, picking: null,
 };
 let rerender = () => {};
 let homeTurn = 0, leaving = false, savedScroll = 0, refreshedAt = 0;
 let editTimer = 0, editInflight = false, outbox = null, toastTimers = null;
-const personTurns = {}, likeTurns = {};
+const personTurns = {}, reactTurns = {};
 
 function set(patch) {
   state = Object.assign({}, state, typeof patch === 'function' ? patch(state) : patch);
@@ -299,27 +307,33 @@ function openBoard() {
 }
 function openPost(id, ids) {
   const list = ids && ids.includes(id) ? ids : [id];
-  set({ viewing: { ids: list, at: list.indexOf(id) } });
+  set({ viewing: { ids: list, at: list.indexOf(id) }, picking: null });
   if (topKind() !== 'post') openLayer('post');
 }
 function stepPost(delta) {
   const v = state.viewing, next = v.at + delta;
   if (next < 0 || next >= v.ids.length) return;
-  set({ viewing: { ids: v.ids, at: next } });
+  set({ viewing: { ids: v.ids, at: next }, picking: null });
 }
 
-function like(id, on) {
+function react(id, kind) {
   const meal = state.known[id];
-  if (!meal || meal.mine || meal.liked === on) return;
-  const before = { likes: meal.likes, liked: meal.liked, likers: meal.likers };
-  const turn = (likeTurns[id] || 0) + 1;
-  likeTurns[id] = turn;
+  const was = (meal && meal.reaction) || null;
+  if (!meal || meal.mine || was === kind) return;
+  const before = { likes: meal.likes, liked: meal.liked, reaction: was, kinds: meal.kinds, likers: meal.likers };
+  const turn = (reactTurns[id] || 0) + 1;
+  reactTurns[id] = turn;
+  const kinds = Object.assign({}, meal.kinds);
+  if (was) kinds[was] -= 1;
+  if (!kinds[was]) delete kinds[was];
+  if (kind) kinds[kind] = (kinds[kind] || 0) + 1;
   const others = (meal.likers || []).filter((n) => !isMyName(n));
-  remember(Object.assign({}, meal, { liked: on, likes: meal.likes + (on ? 1 : -1), likers: on ? [state.me.name].concat(others).slice(0, 2) : others }));
-  api('/like', { id, liked: on }).then((r) => {
-    if (likeTurns[id] === turn) remember(r);
+  const likers = !kind ? others : was ? meal.likers : [state.me.name].concat(others).slice(0, 2);
+  remember(Object.assign({}, meal, { reaction: kind, liked: !!kind, likes: meal.likes + (kind ? 1 : 0) - (was ? 1 : 0), kinds, likers }));
+  api('/like', { id, kind }).then((r) => {
+    if (reactTurns[id] === turn) remember(r);
   }, (err) => {
-    if (likeTurns[id] !== turn) return;
+    if (reactTurns[id] !== turn) return;
     remember(Object.assign({}, state.known[id], before));
     toast(err.message);
   });
@@ -581,7 +595,7 @@ function Avatar({ name, src, crowned }) {
 
 function Tile({ id, list, withAuthor, label }) {
   const meal = state.known[id];
-  const aria = meal.name + ', ' + kcalText(meal) + ', ' + meal.items.join(', ') + (meal.likes ? ', лайков: ' + meal.likes : '');
+  const aria = meal.name + ', ' + kcalText(meal) + ', ' + meal.items.join(', ') + (meal.likes ? ', реакций: ' + meal.likes : '');
   const pin = label ? html`<span class="tile-label"><${Icon} name="pin" /><span>${label}</span></span>`
     : (meal.wins || []).length ? html`<span class="tile-pin"><${Icon} name="pin" /></span>` : null;
   return html`<button type="button" class=${'tile' + (meal.mine ? ' mine' : '')} aria-label=${label ? label + ': ' + aria : aria} onClick=${() => openPost(id, list())}>
@@ -648,7 +662,7 @@ function Pins() {
   const home = state.home;
   const ids = () => RUBRICS.map((r) => state.home.pins[r.kind] && state.home.pins[r.kind].meal).filter((id) => id && !state.hidden[id] && state.known[id]);
   return html`<section class="pins" aria-labelledby="pinsTitle">
-    <div class="sec"><h2 id="pinsTitle"><${Icon} name="pin" />Лучшие</h2><span>по лайкам</span></div>
+    <div class="sec"><h2 id="pinsTitle"><${Icon} name="pin" />Лучшие</h2><span>по реакциям</span></div>
     <div id="pins" class="grid">${RUBRICS.map((r) => {
       if (!home) return html`<span key=${r.kind} class="tile ghost"></span>`;
       const pin = home.pins[r.kind], id = pin && pin.meal;
@@ -783,13 +797,29 @@ function Modal({ kind, cls, label, style, children }) {
 function likersText(meal) {
   const names = (meal.likers || []).map((n) => (isMyName(n) ? 'Ты' : n)), rest = meal.likes - names.length;
   if (!meal.likes || !names.length) return '';
-  if (rest > 0) return 'Нравится: ' + names.join(', ') + ' и ещё ' + number(rest);
-  return 'Нравится: ' + names.join(' и ');
+  if (rest > 0) return 'Отреагировали: ' + names.join(', ') + ' и ещё ' + number(rest);
+  return 'Отреагировали: ' + names.join(' и ');
 }
-function LikeButton({ meal }) {
-  const label = (meal.mine ? 'Лайков' : meal.liked ? 'Убрать лайк, лайков' : 'Лайкнуть, лайков') + ': ' + meal.likes;
-  return html`<button type="button" class="like" aria-pressed=${String(!!meal.liked)} aria-label=${label} disabled=${meal.mine} title=${meal.mine ? 'Свою тарелку лайкать нельзя' : null}
-    onClick=${() => like(meal.id, !state.known[meal.id].liked)}><${Icon} name="heart" /><span>${number(meal.likes)}</span></button>`;
+const reactionOf = (kind) => REACTIONS.find((r) => r.kind === kind);
+function Reactions({ meal, children }) {
+  const open = state.picking === meal.id, mine = meal.reaction || null;
+  const choose = (kind) => { set({ picking: null }); react(meal.id, mine === kind ? null : kind); };
+  const given = REACTIONS.filter((r) => meal.kinds && meal.kinds[r.kind]);
+  return html`<div class="react-row">
+    ${open ? html`<div class="picker" role="group" aria-label="Выбери реакцию">${REACTIONS.map((r) => html`<button key=${r.kind} type="button" class=${mine === r.kind ? 'on' : ''}
+      aria-label=${r.title} aria-pressed=${String(mine === r.kind)} onClick=${() => choose(r.kind)}>${r.emoji}</button>`)}</div>` : null}
+    ${given.map((r) => html`<button key=${r.kind} type="button" class=${'rchip' + (mine === r.kind ? ' on' : '')} disabled=${meal.mine}
+      aria-label=${r.title + ': ' + meal.kinds[r.kind]} aria-pressed=${String(mine === r.kind)} onClick=${() => choose(r.kind)}><span class="e">${r.emoji}</span><span class="num">${number(meal.kinds[r.kind])}</span></button>`)}
+    ${meal.mine ? (given.length ? null : html`<span class="react-none">Реакций пока нет</span>`) : html`<button type="button" class=${'rchip add' + (open ? ' on' : '')} aria-label="Выбрать реакцию" aria-expanded=${String(open)}
+      onClick=${() => set({ picking: open ? null : meal.id })}><${Icon} name="smile-plus" /></button>`}
+    ${children}
+  </div>`;
+}
+function StoryReact({ meal }) {
+  const mine = meal.reaction ? reactionOf(meal.reaction) : null;
+  const label = meal.mine ? 'Реакций: ' + meal.likes : mine ? 'Убрать реакцию ' + mine.title : 'Поставить сердце';
+  return html`<button type="button" class="like" aria-pressed=${String(!!mine)} aria-label=${label} disabled=${meal.mine}
+    onClick=${() => react(meal.id, mine ? null : 'heart')}>${mine ? html`<span class="e">${mine.emoji}</span>` : html`<${Icon} name="heart" />`}<span>${number(meal.likes)}</span></button>`;
 }
 function PostCard() {
   const v = state.viewing, id = v.ids[v.at], meal = state.known[id];
@@ -803,7 +833,11 @@ function PostCard() {
   const onTap = () => {
     if (meal.mine) return;
     const now = Date.now();
-    if (now - lastTap.current < DOUBLE_TAP_MS) { lastTap.current = 0; setBurst((n) => n + 1); like(id, true); } else lastTap.current = now;
+    if (now - lastTap.current < DOUBLE_TAP_MS) {
+      lastTap.current = 0;
+      setBurst((n) => n + 1);
+      if (!state.known[id].reaction) react(id, 'heart');
+    } else lastTap.current = now;
   };
   const onUp = (e) => {
     const start = swipe.current;
@@ -832,7 +866,8 @@ function PostCard() {
     <p class="kcal-sub">${sub}</p>
     <ul class="dishes">${meal.detail ? meal.detail.items.map((i) => html`<li key=${i.base}><span>${i.name}</span><span>${number(i.grams)} г, ${number(i.kcal)} ккал</span></li>`)
       : meal.items.map((name, k) => html`<li key=${k}><span>${name}</span></li>`)}</ul>
-    <div class="like-row"><${LikeButton} meal=${meal} />${likers ? html`<p class="likers">${likers}</p>` : null}</div>
+    <${Reactions} meal=${meal} />
+    ${likers ? html`<p class="likers">${likers}</p>` : null}
     <p class="joke">Это ≈ ${decimal(mid / SHAWARMA_KCAL)} шаурмы. Или ${minutes} ${plural(minutes, 'минута', 'минуты', 'минут')} убегать от МВД Добрянки.</p>
   </article>`;
 }
@@ -923,7 +958,7 @@ function StoryCard({ s }) {
       </div>
     </div>
     <div class="story-stage"><${Photo} key=${id} src=${ORIGIN + meal.photo} alt=${meal.items.join(', ')} /></div>
-    <div class="story-foot"><p><b>~${number(middle(meal))} ккал</b>${meal.items.join(', ')}</p><${LikeButton} meal=${meal} /></div>
+    <div class="story-foot"><p><b>~${number(middle(meal))} ккал</b>${meal.items.join(', ')}</p><${StoryReact} meal=${meal} /></div>
   </div>`;
 }
 
