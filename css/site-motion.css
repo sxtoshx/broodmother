@@ -183,10 +183,18 @@ html.web:not(.serious).sheet-open .sheet-bar{padding-left:max(16px,env(safe-area
 .subscribe-cue { position:absolute; inset:0; z-index:1; pointer-events:none; animation:subscribe-cue 2.5s both }
 .subscribe-cue[hidden], html:is(.serious,.fx-muted,.section-open) .subscribe-cue { display:none }
 .subscribe-ring { position:absolute; left:-7%; top:-26%; width:114%; height:152% }
-.subscribe-arrow { position:absolute; width:clamp(34px,6vw,104px); height:auto; transform-origin:94% 50%; animation:subscribe-point .8s ease-in-out 2 alternate }
-.subscribe-arrow.from-left { right:100%; top:40%; rotate:-18deg }
-.subscribe-arrow.from-above { right:78%; bottom:103%; rotate:55deg }
-.subscribe-arrow.from-right { right:0; bottom:103%; rotate:131deg }
+.subscribe-arrow { position:absolute; height:auto; translate:0 -50%; transform-origin:94% 50%; animation:subscribe-point 2.5s ease-in-out both }
+.subscribe-arrow.from-left { width:clamp(88px,14vw,250px); right:97%; top:66%; rotate:-18deg }
+.subscribe-arrow.from-right { width:clamp(69px,10.5vw,184px); right:0; top:0; rotate:131deg }
+.subscribe-arrow.from-above { width:clamp(50px,6.6vw,116px); right:78%; top:-8%; rotate:55deg }
 @keyframes subscribe-cue { 0%,100% { opacity:0 } 12%,83% { opacity:1 } }
-@keyframes subscribe-point { from { transform:translateX(-6%) } to { transform:translateX(4%) } }
-@media (max-width:480px) { .subscribe-arrow.from-left { right:96% } }
+@keyframes subscribe-point {
+  0% { transform:translateX(-12%) }
+  36% { transform:translateX(2%) }
+  55% { transform:translateX(-3%) }
+  78%,100% { transform:translateX(0) }
+}
+@media (max-width:600px) {
+  .subscribe-arrow.from-left { right:76%; top:92%; rotate:-40deg }
+  .subscribe-arrow.from-right { right:12%; rotate:120deg }
+}
