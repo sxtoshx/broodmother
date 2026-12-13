@@ -183,6 +183,7 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
   - The mayor is the top kcal eater of last week.
   - Daily limits are counted from `attempts`.
   - Gram edits rescale the first estimate (`meals.base`, `scale()`) without calling the model.
+- **Short limit for abusers:** Telegram ids in `FOOD_LIMITED_USERS` (comma-separated, compose env only, never in git) get `FOOD_LIMITED_LIMIT` estimates a day (default 3, fixes included) instead of `FOOD_USER_LIMIT`. Swapping their model saves nothing: no image model on the OpenCode gateway is cheaper than Haiku 5.5.
 - **Model calls cost real money:** `/estimate` and `/fix` each make one paid call. Never send them to production from tests or checks.
 - **Layout shift:**
   - Draw what is known immediately.
