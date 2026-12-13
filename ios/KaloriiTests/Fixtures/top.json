@@ -1,0 +1,39 @@
+{
+ "week": [
+  {
+   "id": 202,
+   "name": "\u0411\u043e\u0431",
+   "avatar": "/api/food/avatar/202?exp=1797184800000&sig=1c5rfkeZOvRuOG7FS58ASyKNj3nSyRvzmeWcDIt6eTQ",
+   "kcal": 2835,
+   "photos": 3,
+   "me": false
+  },
+  {
+   "id": 101,
+   "name": "\u0410\u043d\u044f",
+   "avatar": "/api/food/avatar/101?exp=1797184800000&sig=6Rf38SG_ul_Pk7m8ddBSi8Yzu-cfoFlQ1FQCwLNc0Yk",
+   "kcal": 1830,
+   "photos": 3,
+   "me": true
+  }
+ ],
+ "all": [
+  {
+   "id": 202,
+   "name": "\u0411\u043e\u0431",
+   "avatar": "/api/food/avatar/202?exp=1797184800000&sig=1c5rfkeZOvRuOG7FS58ASyKNj3nSyRvzmeWcDIt6eTQ",
+   "kcal": 2835,
+   "photos": 3,
+   "me": false
+  },
+  {
+   "id": 101,
+   "name": "\u0410\u043d\u044f",
+   "avatar": "/api/food/avatar/101?exp=1797184800000&sig=6Rf38SG_ul_Pk7m8ddBSi8Yzu-cfoFlQ1FQCwLNc0Yk",
+   "kcal": 1830,
+   "photos": 3,
+   "me": true
+  }
+ ],
+ "mayor": null
+}

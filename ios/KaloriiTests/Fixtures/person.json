@@ -1,0 +1,190 @@
+{
+ "id": 101,
+ "name": "\u0410\u043d\u044f",
+ "avatar": "/api/food/avatar/101?exp=1797184800000&sig=6Rf38SG_ul_Pk7m8ddBSi8Yzu-cfoFlQ1FQCwLNc0Yk",
+ "mayor": false,
+ "me": true,
+ "week": {
+  "kcal": 1830,
+  "place": 2
+ },
+ "total": 3,
+ "last": 1797141031555,
+ "blocked": false,
+ "meals": [
+  {
+   "id": 5,
+   "author": 101,
+   "name": "\u0410\u043d\u044f",
+   "avatar": "/api/food/avatar/101?exp=1797184800000&sig=6Rf38SG_ul_Pk7m8ddBSi8Yzu-cfoFlQ1FQCwLNc0Yk",
+   "at": 1797141031555,
+   "kcal_min": 600,
+   "kcal_max": 780,
+   "items": [
+    "\u041f\u0435\u043b\u044c\u043c\u0435\u043d\u0438 \u0441\u043e \u0441\u043c\u0435\u0442\u0430\u043d\u043e\u0439"
+   ],
+   "photo": "/api/food/photo/5?exp=1797184800000&sig=fme663aSv1wtl-DrF4QXOjdwe-G_WpTVSI8b9S3LYHA",
+   "mine": true,
+   "removable": true,
+   "joke": "\u041f\u0435\u043b\u044c\u043c\u0435\u043d\u0438 \u0432 \u043e\u0434\u0438\u043d\u043e\u0447\u043a\u0443 \u2014 \u044d\u0442\u043e \u0443\u0436\u0435 \u043d\u0435 \u0443\u0436\u0438\u043d, \u044d\u0442\u043e \u0437\u0430\u044f\u0432\u043b\u0435\u043d\u0438\u0435.",
+   "likes": 0,
+   "liked": false,
+   "reaction": null,
+   "kinds": {},
+   "likers": [],
+   "comments": 2,
+   "wins": [],
+   "detail": {
+    "items": [
+     {
+      "name": "\u041f\u0435\u043b\u044c\u043c\u0435\u043d\u0438 \u0441\u043e \u0441\u043c\u0435\u0442\u0430\u043d\u043e\u0439",
+      "grams": 300,
+      "kcal": 690,
+      "base": 0
+     }
+    ],
+    "base": [
+     {
+      "name": "\u041f\u0435\u043b\u044c\u043c\u0435\u043d\u0438 \u0441\u043e \u0441\u043c\u0435\u0442\u0430\u043d\u043e\u0439",
+      "grams": 300,
+      "kcal": 690
+     }
+    ],
+    "until": 1797188400000,
+    "protein": 28,
+    "fat": 34,
+    "carbs": 62,
+    "confidence": "\u0432\u044b\u0441\u043e\u043a\u0430\u044f"
+   }
+  },
+  {
+   "id": 3,
+   "author": 101,
+   "name": "\u0410\u043d\u044f",
+   "avatar": "/api/food/avatar/101?exp=1797184800000&sig=6Rf38SG_ul_Pk7m8ddBSi8Yzu-cfoFlQ1FQCwLNc0Yk",
+   "at": 1797133831551,
+   "kcal_min": 380,
+   "kcal_max": 520,
+   "items": [
+    "\u0413\u0440\u0435\u0447\u043a\u0430 \u0441 \u043a\u0443\u0440\u0438\u0446\u0435\u0439"
+   ],
+   "photo": "/api/food/photo/3?exp=1797184800000&sig=4YKv6rH6aFVhzGZmkk4NhAEOf4FBJpOrCoVSOz7vnVo",
+   "mine": true,
+   "removable": true,
+   "joke": "\u0413\u0440\u0435\u0447\u043a\u0430 \u0441 \u043a\u0443\u0440\u0438\u0446\u0435\u0439: \u0441\u043a\u0443\u0447\u043d\u043e, \u0437\u0430\u0442\u043e \u043f\u0440\u0435\u0441\u0441 \u0433\u0434\u0435-\u0442\u043e \u0440\u044f\u0434\u043e\u043c.",
+   "likes": 2,
+   "liked": false,
+   "reaction": null,
+   "kinds": {
+    "heart": 1,
+    "lol": 1
+   },
+   "likers": [
+    "\u0411\u043e\u0431",
+    "\u0415\u0432\u0430"
+   ],
+   "comments": 0,
+   "wins": [],
+   "detail": {
+    "items": [
+     {
+      "name": "\u0413\u0440\u0435\u0447\u043a\u0430 \u0441 \u043a\u0443\u0440\u0438\u0446\u0435\u0439",
+      "grams": 320,
+      "kcal": 450,
+      "base": 0
+     }
+    ],
+    "base": [
+     {
+      "name": "\u0413\u0440\u0435\u0447\u043a\u0430 \u0441 \u043a\u0443\u0440\u0438\u0446\u0435\u0439",
+      "grams": 320,
+      "kcal": 450
+     }
+    ],
+    "until": 1797188400000,
+    "protein": 38,
+    "fat": 10,
+    "carbs": 48,
+    "confidence": "\u0432\u044b\u0441\u043e\u043a\u0430\u044f"
+   }
+  },
+  {
+   "id": 1,
+   "author": 101,
+   "name": "\u0410\u043d\u044f",
+   "avatar": "/api/food/avatar/101?exp=1797184800000&sig=6Rf38SG_ul_Pk7m8ddBSi8Yzu-cfoFlQ1FQCwLNc0Yk",
+   "at": 1797058231542,
+   "kcal_min": 600,
+   "kcal_max": 780,
+   "items": [
+    "\u041f\u0435\u043b\u044c\u043c\u0435\u043d\u0438 \u0441\u043e \u0441\u043c\u0435\u0442\u0430\u043d\u043e\u0439"
+   ],
+   "photo": "/api/food/photo/1?exp=1797184800000&sig=Jyq-FgsnYLFeM0zZBMu1b0xu7u5nZv4D7iycu5cnuzs",
+   "mine": true,
+   "removable": true,
+   "joke": "\u041f\u0435\u043b\u044c\u043c\u0435\u043d\u0438 \u0432 \u043e\u0434\u0438\u043d\u043e\u0447\u043a\u0443 \u2014 \u044d\u0442\u043e \u0443\u0436\u0435 \u043d\u0435 \u0443\u0436\u0438\u043d, \u044d\u0442\u043e \u0437\u0430\u044f\u0432\u043b\u0435\u043d\u0438\u0435.",
+   "likes": 1,
+   "liked": false,
+   "reaction": null,
+   "kinds": {
+    "fire": 1
+   },
+   "likers": [
+    "\u0415\u0432\u0430"
+   ],
+   "comments": 0,
+   "wins": [
+    {
+     "kind": "day",
+     "start": 1797015600000
+    }
+   ],
+   "detail": {
+    "items": [
+     {
+      "name": "\u041f\u0435\u043b\u044c\u043c\u0435\u043d\u0438 \u0441\u043e \u0441\u043c\u0435\u0442\u0430\u043d\u043e\u0439",
+      "grams": 300,
+      "kcal": 690,
+      "base": 0
+     }
+    ],
+    "base": [
+     {
+      "name": "\u041f\u0435\u043b\u044c\u043c\u0435\u043d\u0438 \u0441\u043e \u0441\u043c\u0435\u0442\u0430\u043d\u043e\u0439",
+      "grams": 300,
+      "kcal": 690
+     }
+    ],
+    "until": 1797144631542,
+    "protein": 28,
+    "fat": 34,
+    "carbs": 62,
+    "confidence": "\u0432\u044b\u0441\u043e\u043a\u0430\u044f"
+   }
+  }
+ ],
+ "streak": {
+  "now": 2,
+  "best": 2
+ },
+ "favorite": {
+  "name": "\u041f\u0435\u043b\u044c\u043c\u0435\u043d\u0438",
+  "count": 2
+ },
+ "chart": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  690,
+  1140
+ ],
+ "badges": [
+  {
+   "code": "day",
+   "title": "\u0411\u043b\u044e\u0434\u043e \u0434\u043d\u044f",
+   "why": "\u0422\u0430\u0440\u0435\u043b\u043a\u0430 \u0441\u043e\u0431\u0440\u0430\u043b\u0430 \u0431\u043e\u043b\u044c\u0448\u0435 \u0432\u0441\u0435\u0445 \u0440\u0435\u0430\u043a\u0446\u0438\u0439 \u0437\u0430 \u0434\u0435\u043d\u044c."
+  }
+ ]
+}

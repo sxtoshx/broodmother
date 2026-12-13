@@ -1,0 +1,10 @@
+MARKETING_VERSION = 1.0
+CURRENT_PROJECT_VERSION = 1
+KAL_TEAM =
+KAL_BUNDLE_ID = ru.broodmother.kalorii
+KAL_TG_REDIRECT = kalorii:/$()/tglogin
+
+#include? "Local.xcconfig"
+
+DEVELOPMENT_TEAM = $(KAL_TEAM)
+PRODUCT_BUNDLE_IDENTIFIER = $(KAL_BUNDLE_ID)
