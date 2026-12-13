@@ -1,0 +1,6 @@
+@dimforge/rapier3d-compat 0.21.0 by Dimforge contributors, Apache-2.0.
+The vendored ES module contains its WebAssembly bytes. It does not need fetch,
+a CDN or a separate .wasm file at runtime. Only its source-map URL was removed.
+Source: https://github.com/dimforge/rapier
+Package: https://registry.npmjs.org/@dimforge/rapier3d-compat/-/rapier3d-compat-0.21.0.tgz
+Package integrity: sha512-tCl1HPGwOhn5aCQbgqWbOH+Nx/5fnr3IPAnzQuR7zIhC/raqi2yxC6LhvZqjdI2El5hQgY5RDAwDrAjAi2FdPA==

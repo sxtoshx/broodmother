@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070a18"><meta name="description" content="Подпольная футбольная арена Broodmother. Управляй своим нападающим и забери матч 3×3.">
+<title>EGO ARENA — Broodmother</title>
+<link rel="icon" href="../favicon.png"><link rel="stylesheet" href="style.css?v=2026121307">
+</head>
+<body>
+<main id="arena" aria-label="EGO ARENA">
+<div id="pitch"></div>
+<div class="vignette" aria-hidden="true"></div>
+<header class="top">
+  <a class="brand" href="../index.html#games" aria-label="Назад к играм Broodmother"><span class="mark">◩</span><span>EGO <em>ARENA</em><small>BROODMOTHER / ИГРЫ</small></span></a>
+  <div class="score" aria-label="Счёт и время"><span class="tn blue">СИНИЕ</span><b id="home">0</b><time id="clock">2:30</time><b id="away">0</b><span class="tn red">КРАСНЫЕ</span></div>
+  <div class="tools"><button id="quality" class="icon" type="button" aria-label="Графика" title="Переключить качество графики">FX</button><button id="mute" class="icon" type="button" aria-label="Выключить звук" aria-pressed="true">ЗВУК: ВКЛ</button><button id="pause" class="icon" type="button" hidden aria-label="Пауза"></button></div>
+</header>
+<div id="mapframe" hidden><div class="map-label">РАДАР <span>// 01</span></div><canvas id="radar" width="154" height="106" aria-label="Мини-карта поля"></canvas></div>
+<aside id="radioPanel" class="radio-panel" aria-label="Добрянка FM" hidden>
+  <div class="radio-name"><span class="radio-led"></span> ДОБРЯНКА FM <small id="radioStatus">ВЫКЛ</small></div>
+  <p id="radioTitle" class="radio-track" aria-live="polite">Плейлист Broodmother</p>
+  <div class="radio-controls">
+    <button id="radioPrev" type="button" aria-label="Предыдущий трек" title="Предыдущий трек (1)">‹</button>
+    <button id="radioToggle" type="button" aria-label="Включить радио" aria-keyshortcuts="M 2" aria-pressed="false" title="Радио (M или 2)">FM</button>
+    <button id="radioNext" type="button" aria-label="Следующий трек" title="Следующий трек (3)">›</button>
+    <input id="radioVolume" type="range" min="0" max="100" step="1" value="30" aria-label="Громкость радио">
+  </div>
+</aside>
+<div id="cross" aria-hidden="true" hidden></div>
+<div id="flash" aria-live="polite"></div>
+<div id="chant" hidden aria-live="polite"></div>
+<div id="matchhud" hidden>
+  <div class="meters"><div class="player-name"><span>07</span> ТВОЙ ИГРОК</div>
+  <div class="meter"><div><label>РЫВОК</label><span id="stamText"></span></div><i><b id="stamina"></b></i></div>
+  <div class="meter ego"><div><label>ЭГО</label><span id="egoText">E</span></div><i><b id="ego"></b></i></div>
+  <div class="meter shot" id="shotMeter" hidden><div><label>СИЛА УДАРА</label><span id="bend">ПРЯМО</span></div><i><b id="power"></b></i></div></div>
+  <div id="skillState">ВОЗЬМИ МЯЧ ДЛЯ ФИНТА</div>
+  <div id="hint">ДОГОНИ МЯЧ</div>
+  <div class="shortkeys"><b>WASD</b> бег <b>SHIFT</b> рывок <b>ЛКМ</b> удар <b>ПКМ</b> пас <b>F</b> отбор <b>⇧+F</b> подкат<br><b>C</b> рулетка <b>R</b> радуга <b>V</b> обманный замах</div>
+</div>
+<div id="touch" hidden aria-label="Сенсорное управление">
+  <div id="stick" aria-label="Джойстик"><i></i></div>
+  <div class="touch-actions"><button data-act="roulette">РУЛЕТКА</button><button data-act="rainbow">РАДУГА</button><button data-act="fake">ЗАМАХ</button><button data-act="slide">ПОДКАТ</button><button data-act="ego">ЭГО</button><button data-act="stance">СТОЙКА</button><button data-act="sprint">РЫВОК</button><button data-act="tackle">ОТБОР</button><button data-act="pass">ПАС</button><button data-act="shoot">УДАР</button></div>
+</div>
+<section id="overlay" class="overlay">
+<div class="panel">
+<p class="serial" id="serial"><span></span> ПОДПОЛЬНАЯ ЛИГА <i>// MATCH ENGINE</i></p>
+<h1 id="title">EGO<span>ARENA</span></h1>
+<p id="intro">Выставь прицел, зажми удар и подкрути мяч отдельным движением мыши. Пасы идут по движению. Попади мимо Broodmother с лёта, низом или с навесом.</p>
+<div id="menuBtns"><button id="start" type="button" class="primary">ИГРАТЬ 3×3 <span>01</span></button><button id="practice" type="button" class="secondary">ТРЕНИРОВКА <span>02</span></button></div>
+<details id="manual"><summary>УПРАВЛЕНИЕ</summary><p><b>WASD</b> движение · <b>Мышь / ← →</b> камера · <b>Shift</b> рывок · <b>ЛКМ / Z</b> зажми и отпусти для удара · При зарядке центр прицела фиксируется: мышь / стрелки двигают точку вращения. Вверх — навес, вниз — нырок. <b>ПКМ / X</b> пас по движению · <b>G</b> стойка дриблинга · <b>F</b> отбор · <b>Shift + F</b> подкат · <b>C</b> рулетка (A/D задаёт сторону) · <b>R</b> радуга · <b>V</b> ложный замах · <b>E</b> режим ЭГО · <b>Q</b> камера на мяч · <b>Esc / P</b> пауза.</p><p><b>Геймпад:</b> левый стик — бег, правый — камера или вращение при зажатом RT/R2. A/✕ — пас, RB/R1 — рывок, LB/L1 — стойка, X/□ — отбор, B/○ — рулетка, Y/△ — радуга.</p><p><b>M / 2</b> — Добрянка FM · <b>1 / 3</b> — сменить трек · <b>Esc / P</b> — пауза и доступ к громкости. Для радио нужен интернет.</p><p>На телефоне веди игрока джойстиком, поворачивай камеру свайпом по полю.</p></details>
+<p id="foot">СОЛО ПРОТИВ БОТОВ <i>•</i> БЕЗ РЕГИСТРАЦИИ</p>
+</div>
+</section>
+</main>
+<script type="module" src="game.mjs?v=2026121307"></script>
+</body></html>
