@@ -864,7 +864,7 @@ test('a person page shows their plates, their week and whether they are the mayo
   const { streak, chart, favorite, badges, ...bob } = await (await person(202)).json();
   assert.deepEqual([streak, favorite, badges.map((b) => b.code)], [{ now: 1, best: 1 }, { name: 'Борщ', count: 2 }, []]);
   assert.deepEqual({ ...bob, avatar: AVATAR.test(bob.avatar), meals: bob.meals.map((m) => [m.id, m.author, m.mine]) }, {
-    id: 202, name: 'Боб', avatar: true, mayor: false, me: false, week: { kcal: 200, place: 1 }, total: 2, last: perm('2026-12-15T10:00:00'),
+    id: 202, name: 'Боб', avatar: true, mayor: false, me: false, blocked: false, week: { kcal: 200, place: 1 }, total: 2, last: perm('2026-12-15T10:00:00'),
     meals: [[b2, 202, false], [b1, 202, false]],
   });
   const ann = await (await person(101, await at('2026-12-15T12:00:00', 'token-ann'))).json();
@@ -1313,4 +1313,186 @@ test('a plate whose author is gone never breaks the feed or the mayor', async (t
   const page = await app.call('/api/food/feed', { session: await at('2026-12-15T10:00:00', 'token-bob') });
   assert.equal(page.status, 200);
   assert.equal((await page.json()).mayor.id, 101);
+});
+
+const block = (app, session, id) => app.call('/api/food/block', { body: { id }, session });
+const unblock = (app, session, id) => app.call('/api/food/unblock', { body: { id }, session });
+
+test('a blocked person disappears from the blocker\'s feed, stories, comments and links, and comes back after unblocking', async (t) => {
+  const { app, at } = await scene(t, '2026-12-08T10:00:00');
+  const a = await app.post(await at('2026-12-08T10:00:00', 'token-ann'), jpeg(1));
+  const b = await app.post(await at('2026-12-08T11:00:00', 'token-bob'), jpeg(2));
+  await say(app, await at('2026-12-08T11:30:00', 'token-bob'), a, 'гадость');
+  await say(app, await at('2026-12-08T11:31:00', 'token-eve'), a, 'вкусно');
+  const ann = await at('2026-12-08T12:00:00', 'token-ann');
+  assert.equal((await block(app, ann, 202)).status, 200);
+  const home = await (await app.call('/api/food/feed', { session: ann })).json();
+  assert.deepEqual(home.meals.map((m) => m.id), [a]);
+  assert.deepEqual(home.fresh.map((p) => p.id), [101]);
+  assert.deepEqual(home.today.map((p) => p.id), [101]);
+  assert.deepEqual((await thread(app, ann, a)).map((c) => c.text), ['вкусно']);
+  assert.equal(home.meals[0].comments, 1);
+  assert.equal((await app.call(`/api/food/post?id=${b}`, { session: ann })).status, 404);
+  const person = await (await app.call('/api/food/person?id=202', { session: ann })).json();
+  assert.deepEqual([person.blocked, person.meals], [true, []]);
+  assert.deepEqual((await app.feed(await at('2026-12-08T12:01:00', 'token-eve'))).map((m) => m.id), [b, a]);
+  assert.equal((await unblock(app, ann, 202)).status, 200);
+  assert.deepEqual((await app.feed(ann)).map((m) => m.id), [b, a]);
+});
+
+test('blocking needs another real person, and the blocked list says who', async (t) => {
+  const app = await serve(t);
+  const ann = await app.login('token-ann');
+  await app.login('token-bob');
+  assert.equal((await block(app, ann, 101)).status, 400);
+  assert.equal((await block(app, ann, 999)).status, 404);
+  const { people } = await (await block(app, ann, 202)).json();
+  assert.deepEqual(people.map(({ id, name }) => ({ id, name })), [{ id: 202, name: 'Боб' }]);
+  assert.match(people[0].avatar, AVATAR);
+  assert.deepEqual((await (await app.call('/api/food/blocked', { session: ann })).json()).people.map((p) => p.id), [202]);
+  assert.deepEqual((await (await unblock(app, ann, 202)).json()).people, []);
+});
+
+test('a report reaches the admin chat with what was reported, and so does a message to the author', async (t) => {
+  const told = [];
+  const telegram = async (method, body) => {
+    if (method === 'sendMessage') { told.push(body); return { ok: true }; }
+    return { ok: true, result: { status: [101, 202].includes(body.user_id) ? 'member' : 'left' } };
+  };
+  const app = await serve(t, { telegram, adminChat: '42' });
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  const id = await app.post(ann);
+  await say(app, bob, id, 'ты дебил');
+  const [c] = await thread(app, ann, id);
+  assert.equal((await app.call('/api/food/report', { body: { meal: id }, session: bob })).status, 200);
+  assert.equal((await app.call('/api/food/report', { body: { comment: c.id, text: 'оскорбление' }, session: ann })).status, 200);
+  assert.equal((await app.call('/api/food/report', { body: { text: 'добавьте тёмную тему' }, session: ann })).status, 200);
+  assert.deepEqual(told.map((m) => m.chat_id), ['42', '42', '42']);
+  assert.match(told[0].text, new RegExp(`Боб.*тарелк.*${id}.*Аня`, 's'));
+  assert.match(told[1].text, /Аня.*Боб.*ты дебил.*оскорбление/s);
+  assert.match(told[2].text, /Аня.*добавьте тёмную тему/s);
+});
+
+test('a report takes one target or a message, and at most twenty a day', async (t) => {
+  const app = await serve(t);
+  const ann = await app.login('token-ann');
+  const id = await app.post(ann);
+  const report = (body) => app.call('/api/food/report', { body, session: ann });
+  for (const body of [{}, { meal: id, comment: 1 }, { meal: 999 }, { comment: 999 }, { text: '' }, { text: 'х'.repeat(501) }]) {
+    assert.ok([400, 404].includes((await report(body)).status), JSON.stringify(body).slice(0, 40));
+  }
+  for (let i = 0; i < 20; i += 1) assert.equal((await report({ meal: id })).status, 200);
+  assert.equal((await report({ meal: id })).status, 429);
+});
+
+const apnsBox = (status = 200, reason) => {
+  const sent = [];
+  const apns = async (device, message) => { sent.push({ device, message }); return { status, reason }; };
+  return { sent, apns };
+};
+const TOKEN = 'ab'.repeat(32);
+
+test('a native phone registers its token and gets the same pushes, and a dead token is dropped', async (t) => {
+  const box = apnsBox();
+  const { app, at } = await scene(t, '2026-12-08T10:00:00', { apns: box.apns });
+  const ann = await at('2026-12-08T10:00:00', 'token-ann');
+  const a = await app.post(ann, jpeg(1));
+  for (const token of ['xyz', 'AB'.repeat(32), 'a'.repeat(63), 'a'.repeat(202)]) {
+    assert.equal((await app.call('/api/food/apns', { body: { token, sandbox: false }, session: ann })).status, 400, token);
+  }
+  assert.equal((await app.call('/api/food/apns', { body: { token: TOKEN, sandbox: true }, session: ann })).status, 200);
+  await say(app, await at('2026-12-08T12:00:00', 'token-bob'), a, 'ого');
+  app.clock.now = perm('2026-12-08T12:05:00');
+  await app.notify();
+  assert.equal(box.sent.length, 1);
+  assert.deepEqual(box.sent[0].device, { token: TOKEN, sandbox: true });
+  assert.deepEqual([box.sent[0].message.title, box.sent[0].message.url], ['Комментарии', `./#p${a}`]);
+  const dead = apnsBox(410, 'Unregistered');
+  const { app: other, at: then } = await scene(t, '2026-12-08T10:00:00', { apns: dead.apns });
+  const bob = await then('2026-12-08T10:00:00', 'token-bob');
+  const b = await other.post(bob, jpeg(2));
+  await other.call('/api/food/apns', { body: { token: TOKEN, sandbox: false }, session: bob });
+  await say(other, await then('2026-12-08T12:00:00', 'token-ann'), b, 'ого');
+  other.clock.now = perm('2026-12-08T12:05:00');
+  await other.notify();
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(join(other.dir, 'food.db'));
+  assert.equal(db.prepare('SELECT count(*) AS n FROM apns').get().n, 0);
+  db.close();
+  assert.equal((await app.call('/api/food/unapns', { body: { token: TOKEN }, session: ann })).status, 200);
+});
+
+test('comments from a blocked person are never pushed', async (t) => {
+  const box = apnsBox();
+  const { app, at } = await scene(t, '2026-12-08T10:00:00', { apns: box.apns });
+  const ann = await at('2026-12-08T10:00:00', 'token-ann');
+  const a = await app.post(ann, jpeg(1));
+  await app.call('/api/food/apns', { body: { token: TOKEN, sandbox: false }, session: ann });
+  const bob = await at('2026-12-08T11:00:00', 'token-bob');
+  assert.equal((await block(app, ann, 202)).status, 200);
+  await say(app, await at('2026-12-08T12:00:00', 'token-bob'), a, 'ого');
+  await say(app, await at('2026-12-08T12:01:00', 'token-eve'), a, 'вкусно');
+  app.clock.now = perm('2026-12-08T12:05:00');
+  await app.notify();
+  assert.equal(box.sent.length, 1);
+  assert.match(box.sent[0].message.body, /^1 новый комментарий/);
+  assert.ok(bob);
+});
+
+test('forgetting also removes the person\'s phones, blocks and reports', async (t) => {
+  const app = await serve(t);
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  const id = await app.post(bob);
+  await app.call('/api/food/apns', { body: { token: TOKEN, sandbox: false }, session: ann });
+  await block(app, ann, 202);
+  await block(app, bob, 101);
+  await app.call('/api/food/report', { body: { meal: id }, session: ann });
+  assert.equal((await app.call('/api/food/forget', { body: {}, session: ann })).status, 200);
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(join(app.dir, 'food.db'));
+  for (const [table, column] of [['apns', 'user'], ['blocks', 'user'], ['blocks', 'blocked'], ['reports', 'user']]) {
+    assert.equal(db.prepare(`SELECT count(*) AS n FROM ${table} WHERE ${column} = 101`).get().n, 0, `${table}.${column}`);
+  }
+  db.close();
+});
+
+test('the reviewer code signs in a reviewer who passes the channel check, and nothing else does', async (t) => {
+  const code = 'apple-review-0123456789';
+  const app = await serve(t, { reviewCode: code });
+  const res = await app.call('/api/food/login', { body: { review: code } });
+  const body = await res.json();
+  assert.deepEqual([res.status, body.eligible], [200, 'ok']);
+  assert.equal((await app.call('/api/food/feed', { session: body.session })).status, 200);
+  assert.equal((await app.call('/api/food/login', { body: { review: 'apple-review-0123456788' } })).status, 401);
+  const closed = await serve(t);
+  assert.equal((await closed.call('/api/food/login', { body: { review: '' } })).status, 401);
+  const short = await serve(t, { reviewCode: 'short' });
+  assert.equal((await short.call('/api/food/login', { body: { review: 'short' } })).status, 401);
+});
+
+test('the prompt and the pushes never name the town', async (t) => {
+  assert.doesNotMatch(SYSTEM, /Добрянк/);
+  const box = apnsBox();
+  const { app, at } = await scene(t, '2026-12-07T10:00:00', { apns: box.apns });
+  const ann = await at('2026-12-07T10:00:00', 'token-ann');
+  await app.post(ann, jpeg(1));
+  await app.call('/api/food/apns', { body: { token: TOKEN, sandbox: false }, session: ann });
+  app.clock.now = perm('2026-12-14T10:00:00');
+  await app.notify();
+  assert.equal(box.sent.length, 1);
+  assert.match(box.sent[0].message.body, /мэр/);
+  assert.doesNotMatch(box.sent[0].message.body, /Добрянк/);
+});
+
+test('the admin may delete anyone\'s plate and comment from the app, others may not', async (t) => {
+  const app = await serve(t, { adminChat: '303', members: new Set([101, 202, 303]) });
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob'), eve = await app.login('token-eve');
+  const id = await app.post(ann);
+  await say(app, bob, id, 'ты дебил');
+  const [c] = await thread(app, eve, id);
+  assert.deepEqual([c.removable, (await app.feed(eve))[0].removable, (await app.feed(bob))[0].removable], [true, true, false]);
+  assert.equal((await app.call('/api/food/delete', { body: { id }, session: bob })).status, 404);
+  assert.equal((await app.call('/api/food/uncomment', { body: { id: c.id }, session: eve })).status, 200);
+  assert.equal((await app.call('/api/food/delete', { body: { id }, session: eve })).status, 200);
+  assert.deepEqual(await app.feed(ann), []);
 });

@@ -33,7 +33,7 @@ export const favoriteOf = (meals) => {
 };
 
 const BADGES = [
-  { code: 'mayor', title: 'Мэр', why: 'Был мэром Добрянки: съел больше всех за неделю.', count: (s) => s.mayorWeeks },
+  { code: 'mayor', title: 'Мэр', why: 'Был мэром недели: съел больше всех за неделю.', count: (s) => s.mayorWeeks },
   { code: 'day', title: 'Блюдо дня', why: 'Тарелка собрала больше всех реакций за день.', count: (s) => s.wins.filter((w) => w.kind === 'day').length },
   { code: 'week', title: 'Блюдо недели', why: 'Тарелка собрала больше всех реакций за неделю.', count: (s) => s.wins.filter((w) => w.kind === 'week').length },
   { code: 'month', title: 'Блюдо месяца', why: 'Тарелка собрала больше всех реакций за месяц.', count: (s) => s.wins.filter((w) => w.kind === 'month').length },

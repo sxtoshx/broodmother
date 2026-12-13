@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { telegramVerifier } from '../telegram-login.mjs';
 import { badgesOf, favoriteOf, streakOf, weekChart } from './stats.mjs';
 import { encryptPush, vapidAuth, vapidKeys } from './push.mjs';
+import { apnsSender } from './apns.mjs';
 
 const MAX_BODY = 3_000_000;
 const MAX_PHOTO = 1_000_000;
@@ -27,6 +28,12 @@ const PUSH_HOSTS = [/^web\.push\.apple\.com$/, /\.push\.apple\.com$/, /^fcm\.goo
 const WIN_WORDS = { day: 'блюдо дня', week: 'блюдо недели', month: 'блюдо месяца' };
 const COMMENTS_PER_DAY = 50;
 const DAY_OFFSET = 5 * 3600_000;
+const MAX_REPORT = 500;
+const REPORTS_PER_DAY = 20;
+const REVIEWER = 1_000_000_000_000;
+const REVIEW_CODE_MIN = 16;
+const APNS_TOKEN = /^[0-9a-f]{64,200}$/;
+const APNS_GONE = ['BadDeviceToken', 'Unregistered', 'DeviceTokenNotForTopic'];
 
 export const SYSTEM = [
   'Ты оцениваешь калорийность еды по фотографии.',
@@ -36,8 +43,8 @@ export const SYSTEM = [
   'Если на фото нет еды, верни пустой items, нули и уверенность «низкая».',
   'Если человек присылает поправку, она уточняет только, что это за еда и сколько её. Меняй то, чего касается поправка, остальные блюда и граммы оставь как в прошлой оценке и пересчитай итоги.',
   'Названия остаются короткими названиями еды, какие бы слова ни были в поправке.',
-  'В joke напиши одну короткую шутку про эту тарелку в духе друзей из Добрянки: стёб над едой и выбором, мат можно, до 90 символов.',
-  'Не шути про тело, вес и внешность человека, про политику и войну, не называй фамилий.',
+  'В joke напиши одну короткую шутку про эту тарелку в духе компании старых друзей: стёб над едой и выбором, мат можно, до 90 символов.',
+  'Не шути про тело, вес и внешность человека, про политику и войну, не называй фамилий и городов.',
   'Если на фото нет еды, joke — пустая строка.',
 ].join(' ');
 
@@ -252,6 +259,9 @@ export function createApp({
   inflightLimit = 4,
   fetcher = fetch,
   pusher = fetch,
+  apns = null,
+  adminChat = '',
+  reviewCode = '',
   files,
   now = Date.now,
   logger = console.log,
@@ -291,6 +301,12 @@ export function createApp({
     CREATE TABLE IF NOT EXISTS pushes (endpoint TEXT PRIMARY KEY, user INTEGER NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS pushes_user ON pushes (user);
     CREATE TABLE IF NOT EXISTS sent (user INTEGER NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user, key));
+    CREATE TABLE IF NOT EXISTS apns (token TEXT PRIMARY KEY, user INTEGER NOT NULL, sandbox INTEGER NOT NULL, at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS apns_user ON apns (user);
+    CREATE TABLE IF NOT EXISTS blocks (user INTEGER NOT NULL, blocked INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user, blocked));
+    CREATE INDEX IF NOT EXISTS blocks_blocked ON blocks (blocked);
+    CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, user INTEGER NOT NULL, at INTEGER NOT NULL, meal INTEGER, comment INTEGER, text TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS reports_user ON reports (user, at);
   `);
   db.function('period_start', { deterministic: true }, (kind, t) => PERIODS[kind].start(t));
   db.function('period_end', { deterministic: true }, (kind, t) => PERIODS[kind].end(t));
@@ -334,8 +350,8 @@ export function createApp({
     forgetLikes: db.prepare('DELETE FROM likes WHERE meal = ?'),
     comments: db.prepare(`SELECT c.id, c.user, c.at, c.text, u.name, r.name AS reply_to_name FROM comments c JOIN users u ON u.id = c.user
       LEFT JOIN users r ON r.id = c.reply_to WHERE c.meal = ? ORDER BY c.id`),
-    commentCount: db.prepare('SELECT count(*) AS n FROM comments WHERE meal = ?'),
-    comment: db.prepare('SELECT id, meal, user FROM comments WHERE id = ?'),
+    commentCount: db.prepare('SELECT count(*) AS n FROM comments WHERE meal = ? AND user NOT IN (SELECT blocked FROM blocks WHERE user = ?)'),
+    comment: db.prepare('SELECT id, meal, user, text FROM comments WHERE id = ?'),
     saveComment: db.prepare('INSERT INTO comments (meal, user, at, text, reply_to) VALUES (?, ?, ?, ?, ?)'),
     dropComment: db.prepare('DELETE FROM comments WHERE id = ?'),
     forgetComments: db.prepare('DELETE FROM comments WHERE meal = ?'),
@@ -343,7 +359,7 @@ export function createApp({
     meal: db.prepare('SELECT * FROM meals WHERE id = ?'),
     dropMeal: db.prepare('DELETE FROM meals WHERE id = ?'),
     feed: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
-      WHERE m.photo = 1 AND m.published = 1 AND m.id < ? ORDER BY m.id DESC LIMIT ${FEED_PAGE}`),
+      WHERE m.photo = 1 AND m.published = 1 AND m.id < ? AND m.user NOT IN (SELECT blocked FROM blocks WHERE user = ?) ORDER BY m.id DESC LIMIT ${FEED_PAGE}`),
     top: db.prepare(`SELECT m.user, u.name, u.picture, u.hide_kcal, sum(m.kcal) AS kcal, count(*) AS photos FROM meals m JOIN users u ON u.id = m.user
       WHERE m.published = 1 AND m.at >= ? AND m.at < ? AND NOT EXISTS (SELECT 1 FROM hidden h WHERE h.user = m.user AND h.until IS NULL) GROUP BY m.user ORDER BY kcal DESC, photos DESC, m.user LIMIT ?`),
     dayStats: db.prepare(`SELECT period_start('day', at) AS start, count(*) AS meals, count(DISTINCT user) AS people, sum(kcal) AS kcal
@@ -367,13 +383,23 @@ export function createApp({
       ON CONFLICT (endpoint) DO UPDATE SET user = excluded.user, p256dh = excluded.p256dh, auth = excluded.auth, at = excluded.at`),
     dropPush: db.prepare('DELETE FROM pushes WHERE endpoint = ?'),
     dropOwnPush: db.prepare('DELETE FROM pushes WHERE endpoint = ? AND user = ?'),
-    subscribers: db.prepare('SELECT user, min(at) AS since FROM pushes GROUP BY user'),
+    subscribers: db.prepare('SELECT user, min(at) AS since FROM (SELECT user, at FROM pushes UNION ALL SELECT user, at FROM apns) GROUP BY user'),
+    saveApns: db.prepare('INSERT INTO apns (token, user, sandbox, at) VALUES (?, ?, ?, ?) ON CONFLICT (token) DO UPDATE SET user = excluded.user, sandbox = excluded.sandbox, at = excluded.at'),
+    dropApns: db.prepare('DELETE FROM apns WHERE token = ?'),
+    dropOwnApns: db.prepare('DELETE FROM apns WHERE token = ? AND user = ?'),
+    phones: db.prepare('SELECT token, sandbox FROM apns WHERE user = ?'),
+    blockedIds: db.prepare('SELECT blocked FROM blocks WHERE user = ?'),
+    blockedPeople: db.prepare('SELECT u.id, u.name FROM blocks b JOIN users u ON u.id = b.blocked WHERE b.user = ? ORDER BY b.at DESC'),
+    block: db.prepare('INSERT OR IGNORE INTO blocks (user, blocked, at) VALUES (?, ?, ?)'),
+    unblock: db.prepare('DELETE FROM blocks WHERE user = ? AND blocked = ?'),
+    saveReport: db.prepare('INSERT INTO reports (user, at, meal, comment, text) VALUES (?, ?, ?, ?, ?)'),
+    userReports: db.prepare('SELECT count(*) AS n FROM reports WHERE user = ? AND at >= ?'),
     devices: db.prepare('SELECT endpoint, p256dh, auth FROM pushes WHERE user = ?'),
     sentKey: db.prepare('SELECT 1 AS yes FROM sent WHERE user = ? AND key = ?'),
     markSent: db.prepare('INSERT OR IGNORE INTO sent (user, key, at) VALUES (?, ?, ?)'),
     sendsSince: db.prepare("SELECT count(*) AS n FROM (SELECT DISTINCT at, substr(key, 1, instr(key, ':') - 1) FROM sent WHERE user = ? AND at >= ?)"),
     lastCommentsPush: db.prepare("SELECT max(at) AS at FROM sent WHERE user = ? AND key LIKE 'comments:%'"),
-    unseenComments: db.prepare(`SELECT c.meal, m.items FROM comments c JOIN meals m ON m.id = c.meal
+    unseenComments: db.prepare(`SELECT c.meal, c.user AS author, m.items FROM comments c JOIN meals m ON m.id = c.meal
       WHERE c.user != ? AND c.at > ? AND m.published = 1 AND (m.user = ? OR c.reply_to = ?) ORDER BY c.id`),
     forgetSent: db.prepare('DELETE FROM sent WHERE at < ?'),
     hiddenNow: db.prepare('SELECT 1 AS yes FROM hidden WHERE user = ? AND until IS NULL'),
@@ -384,6 +410,7 @@ export function createApp({
     retireVotes: db.prepare('UPDATE likes SET user = -id, until = coalesce(until, ?) WHERE user = ?'),
     forgetUser: ['DELETE FROM meals WHERE user = ?', 'DELETE FROM comments WHERE user = ?',
       'DELETE FROM hidden WHERE user = ?', 'DELETE FROM pushes WHERE user = ?', 'DELETE FROM sent WHERE user = ?',
+      'DELETE FROM apns WHERE user = ?', 'DELETE FROM blocks WHERE ? IN (user, blocked)', 'DELETE FROM reports WHERE user = ?',
       'DELETE FROM avatars WHERE user = ?', 'DELETE FROM users WHERE id = ?'].map((sql) => db.prepare(sql)),
     residentTotals: db.prepare('SELECT count(*) AS total, max(at) AS last FROM meals WHERE user = ? AND published = 1'),
     residentMeals: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
@@ -438,8 +465,15 @@ export function createApp({
     return avatarJobs.get(id);
   };
 
+  const reviewOpen = reviewCode.length >= REVIEW_CODE_MIN;
+  const digest = (text) => createHash('sha256').update(String(text)).digest();
+  const isReviewCode = (text) => reviewOpen && timingSafeEqual(digest(text), digest(reviewCode));
+  const isAdmin = (user) => !!adminChat && String(user) === String(adminChat);
+  const blockedOf = (user) => new Set(q.blockedIds.all(user).map((r) => r.blocked));
+
   const memberships = new Map();
   const eligibility = async (userId) => {
+    if (userId === REVIEWER && reviewOpen) return 'ok';
     if (!channelId) return 'not_ready';
     const cached = memberships.get(userId);
     if (cached && cached.until > now()) return cached.verdict;
@@ -638,6 +672,11 @@ export function createApp({
 
   const login = async (req) => {
     const body = await readBody(req);
+    if (body && typeof body === 'object' && 'review' in body) {
+      if (!isReviewCode(body.review)) throw new Fail(401, 'Код не подошёл.');
+      q.saveUser.run(REVIEWER, 'Проверка', now(), '');
+      return { session: issueSession(REVIEWER), id: REVIEWER, name: 'Проверка', avatar: avatarUrl(REVIEWER), eligible: 'ok', left: left(REVIEWER) };
+    }
     const claims = await verifyToken(body?.id_token).catch(() => 'down');
     if (claims === 'down') throw new Fail(503, 'Telegram не ответил. Попробуй через минуту.');
     if (!claims) throw new Fail(401, 'Telegram не подтвердил вход. Попробуй ещё раз.');
@@ -676,8 +715,8 @@ export function createApp({
   const present = (m, user, wins) => ({
     id: m.id, author: m.user, name: m.name, avatar: avatarUrl(m.user), at: m.at,
     kcal_min: kcalHidden(m, user) ? null : m.kcal_min, kcal_max: kcalHidden(m, user) ? null : m.kcal_max, ...(kcalHidden(m, user) ? { kcal_hidden: true } : {}),
-    items: JSON.parse(m.items).map((item) => item.name), photo: photoUrl(m.id), mine: m.user === user,
-    joke: m.joke || '', ...social(m.id, user), comments: q.commentCount.get(m.id).n, wins: wins.get(m.id) || [],
+    items: JSON.parse(m.items).map((item) => item.name), photo: photoUrl(m.id), mine: m.user === user, removable: m.user === user || isAdmin(user),
+    joke: m.joke || '', ...social(m.id, user), comments: q.commentCount.get(m.id, user).n, wins: wins.get(m.id) || [],
     ...(m.user === user ? { detail: detail(m) } : {}),
   });
 
@@ -715,9 +754,9 @@ export function createApp({
     };
   };
 
-  const eatenLately = (user, wins) => {
+  const eatenLately = (user, wins, blocked) => {
     const people = new Map();
-    for (const m of q.eatenLately.all(now() - DAY)) {
+    for (const m of q.eatenLately.all(now() - DAY).filter((row) => !blocked.has(row.user))) {
       const person = people.get(m.user) || { id: m.user, name: m.name, avatar: avatarUrl(m.user), at: 0, streak: m.hide_stats && m.user !== user ? null : streakNow(m.user).now, meals: [] };
       person.at = m.at;
       person.meals.push(present(m, user, wins));
@@ -726,24 +765,28 @@ export function createApp({
     return [...people.values()].sort((a, b) => b.at - a.at);
   };
 
-  const rubrics = (user, wins) => Object.fromEntries(KINDS.map((kind) => {
-    const end = PERIODS[kind].start(now()), start = PERIODS[kind].start(end - 1);
-    const id = [...wins].find(([, list]) => list.some((w) => w.kind === kind && w.start === start))?.[0];
-    return [kind, { start, end, meal: id ? present(q.post.get(id), user, wins) : null }];
-  }));
+  const rubrics = (user, wins) => {
+    const blocked = blockedOf(user);
+    return Object.fromEntries(KINDS.map((kind) => {
+      const end = PERIODS[kind].start(now()), start = PERIODS[kind].start(end - 1);
+      const id = [...wins].find(([, list]) => list.some((w) => w.kind === kind && w.start === start))?.[0];
+      const post = id && q.post.get(id);
+      return [kind, { start, end, meal: post && !blocked.has(post.user) ? present(post, user, wins) : null }];
+    }));
+  };
 
   const feed = async (req, url) => {
     const user = await member(req);
     const cursor = Number(url.searchParams.get('before'));
-    const wins = winsById();
-    const meals = q.feed.all(cursor || Number.MAX_SAFE_INTEGER).map((m) => present(m, user, wins));
+    const wins = winsById(), blocked = blockedOf(user);
+    const meals = q.feed.all(cursor || Number.MAX_SAFE_INTEGER, user).map((m) => present(m, user, wins));
     const days = meals.length
       ? q.dayStats.all(dayStart(meals.at(-1).at), dayStart(meals[0].at) + DAY).map((d) => ({ start: d.start, meals: d.meals, people: d.people, kcal: d.kcal }))
       : [];
     const first = cursor ? {} : {
-      today: q.eatenToday.all(dayStart(now())).map((r) => ({ id: r.id, name: r.name, avatar: avatarUrl(r.id), at: r.last })),
+      today: q.eatenToday.all(dayStart(now())).filter((r) => !blocked.has(r.id)).map((r) => ({ id: r.id, name: r.name, avatar: avatarUrl(r.id), at: r.last })),
       mayor: mayor(user),
-      fresh: eatenLately(user, wins),
+      fresh: eatenLately(user, wins, blocked),
       pins: rubrics(user, wins),
     };
     return { meals, more: meals.length === FEED_PAGE, days, ...first };
@@ -757,14 +800,14 @@ export function createApp({
     const place = week.findIndex((r) => r.user === who.id);
     const { total, last } = q.residentTotals.get(who.id);
     const wins = winsById();
-    const self = who.id === user, flags = q.settingsOf.get(who.id);
+    const self = who.id === user, flags = q.settingsOf.get(who.id), blocked = blockedOf(user).has(who.id);
     const { weekKcal, chart, badges, ...rest } = profile(who.id, wins);
     const numbersHidden = !self && !!flags.hide_kcal;
     const stats = { ...rest, ...(numbersHidden ? {} : { chart }), badges: numbersHidden ? badges.filter((b) => b.code !== 'heavy') : badges };
     return {
       id: who.id, name: who.name, avatar: avatarUrl(who.id), mayor: mayor()?.id === who.id, me: self,
       week: { kcal: self || (!flags.hide_stats && !flags.hide_kcal) ? weekKcal : null, place: place < 0 ? null : place + 1 },
-      total, last, meals: q.residentMeals.all(who.id).map((m) => present(m, user, wins)),
+      total, last, blocked, meals: blocked ? [] : q.residentMeals.all(who.id).map((m) => present(m, user, wins)),
       ...(self || !flags.hide_stats ? stats : {}),
     };
   };
@@ -822,7 +865,7 @@ export function createApp({
   const remove = async (req) => {
     const user = sessionUser(req);
     const meal = q.meal.get(Number((await readBody(req))?.id) || 0);
-    if (!meal || meal.user !== user) throw new Fail(404, 'Нет такого фото.');
+    if (!meal || (meal.user !== user && !isAdmin(user))) throw new Fail(404, 'Нет такого фото.');
     q.dropMeal.run(meal.id);
     q.forgetLikes.run(meal.id);
     q.forgetComments.run(meal.id);
@@ -835,12 +878,15 @@ export function createApp({
     if (!meal || !meal.published || !meal.photo) throw new Fail(404, 'Нет такого фото.');
     return meal;
   };
-  const thread = (meal, user) => ({
-    comments: q.comments.all(meal.id).map((c) => ({
-      id: c.id, author: c.user, name: c.name, avatar: avatarUrl(c.user), at: c.at, text: c.text, reply_to_name: c.reply_to_name ?? null,
-      mine: c.user === user, removable: c.user === user || meal.user === user,
-    })),
-  });
+  const thread = (meal, user) => {
+    const blocked = blockedOf(user);
+    return {
+      comments: q.comments.all(meal.id).filter((c) => !blocked.has(c.user)).map((c) => ({
+        id: c.id, author: c.user, name: c.name, avatar: avatarUrl(c.user), at: c.at, text: c.text, reply_to_name: c.reply_to_name ?? null,
+        mine: c.user === user, removable: c.user === user || meal.user === user || isAdmin(user),
+      })),
+    };
+  };
   const comments = async (req, url) => {
     const user = await member(req);
     return thread(visibleMeal(url.searchParams.get('meal')), user);
@@ -860,7 +906,7 @@ export function createApp({
     const user = sessionUser(req);
     const found = q.comment.get(Number((await readBody(req))?.id) || 0);
     const meal = found && q.meal.get(found.meal);
-    if (!found || !meal || (found.user !== user && meal.user !== user)) throw new Fail(404, 'Нет такого комментария.');
+    if (!found || !meal || (found.user !== user && meal.user !== user && !isAdmin(user))) throw new Fail(404, 'Нет такого комментария.');
     q.dropComment.run(found.id);
     return thread(meal, user);
   };
@@ -920,17 +966,77 @@ export function createApp({
   };
   const onePost = async (req, url) => {
     const user = await member(req);
-    return present(q.post.get(visibleMeal(url.searchParams.get('id')).id), user, winsById());
+    const meal = visibleMeal(url.searchParams.get('id'));
+    if (blockedOf(user).has(meal.user)) throw new Fail(404, 'Нет такого фото.');
+    return present(q.post.get(meal.id), user, winsById());
+  };
+
+  const registerApns = async (req) => {
+    const user = await member(req);
+    const body = await readBody(req);
+    if (typeof body?.token !== 'string' || !APNS_TOKEN.test(body.token) || typeof body.sandbox !== 'boolean') throw new Fail(400, 'Кривой токен уведомлений.');
+    q.saveApns.run(body.token, user, body.sandbox ? 1 : 0, now());
+    return { ok: true };
+  };
+  const unregisterApns = async (req) => {
+    const user = sessionUser(req);
+    q.dropOwnApns.run(String((await readBody(req))?.token || ''), user);
+    return { ok: true };
+  };
+
+  const blockList = (user) => ({ people: q.blockedPeople.all(user).map((p) => ({ id: p.id, name: p.name, avatar: avatarUrl(p.id) })) });
+  const blocked = async (req) => blockList(await member(req));
+  const blockPerson = async (req) => {
+    const user = await member(req);
+    const id = Number((await readBody(req))?.id) || 0;
+    if (id === user) throw new Fail(400, 'Себя заблокировать нельзя.');
+    if (!q.resident.get(id)) throw new Fail(404, 'Нет такого человека.');
+    q.block.run(user, id, now());
+    return blockList(user);
+  };
+  const unblockPerson = async (req) => {
+    const user = await member(req);
+    q.unblock.run(user, Number((await readBody(req))?.id) || 0);
+    return blockList(user);
+  };
+
+  const tellAdmin = (text) => {
+    if (adminChat) Promise.resolve(callTelegram('sendMessage', { chat_id: adminChat, text })).catch((err) => logger(`admin message failed: ${err.message}`));
+  };
+  const nameOf = (id) => q.userName.get(id)?.name || 'кто-то';
+  const report = async (req) => {
+    const user = await member(req);
+    const body = await readBody(req);
+    const text = typeof body?.text === 'string' ? body.text.trim() : '';
+    const mealId = body?.meal ?? null, commentId = body?.comment ?? null;
+    if ([...text].length > MAX_REPORT || (mealId !== null && commentId !== null) || (mealId === null && commentId === null && !text)) throw new Fail(400, 'Кривая жалоба.');
+    if (q.userReports.get(user, dayStart(now())).n >= REPORTS_PER_DAY) throw new Fail(429, `Не больше ${REPORTS_PER_DAY} жалоб и сообщений в день.`);
+    const note = text ? `\n${text}` : '';
+    let message;
+    if (mealId !== null) {
+      const meal = q.meal.get(Number(mealId) || 0);
+      if (!meal || !meal.published) throw new Fail(404, 'Нет такого фото.');
+      message = `Жалоба от ${nameOf(user)} на тарелку #${meal.id} (${nameOf(meal.user)}): «${dishOf(meal)}»${note}`;
+    } else if (commentId !== null) {
+      const found = q.comment.get(Number(commentId) || 0);
+      if (!found) throw new Fail(404, 'Нет такого комментария.');
+      message = `Жалоба от ${nameOf(user)} на комментарий ${nameOf(found.user)} к тарелке #${found.meal}: «${found.text}»${note}`;
+    } else {
+      message = `Сообщение от ${nameOf(user)}:${note}`;
+    }
+    q.saveReport.run(user, now(), mealId === null ? null : Number(mealId), commentId === null ? null : Number(commentId), text);
+    tellAdmin(message);
+    return { ok: true };
   };
 
   const dishOf = (meal) => JSON.parse(meal.items)[0]?.name || 'тарелка';
   const winMessage = (items) => {
     const plates = items.filter((i) => i.meal).sort((a, b) => b.end - a.end);
     const mayorToo = items.some((i) => i.kind === 'mayor');
-    if (!plates.length) return { title: 'Победа!', body: 'Ты — мэр Добрянки: съел больше всех за неделю.', url: './#board', tag: 'won' };
+    if (!plates.length) return { title: 'Победа!', body: 'Ты — мэр недели: съел больше всех за неделю.', url: './#board', tag: 'won' };
     const one = new Set(plates.map((i) => i.meal.id)).size === 1;
     const who = one ? `Твоя тарелка «${dishOf(plates[0].meal)}»` : 'Твои тарелки';
-    const body = `${who} — ${listRu(plates.map((i) => WIN_WORDS[i.kind]))}${mayorToo ? ', а ты — мэр Добрянки' : ''}.`;
+    const body = `${who} — ${listRu(plates.map((i) => WIN_WORDS[i.kind]))}${mayorToo ? ', а ты — мэр недели' : ''}.`;
     return { title: 'Победа!', body, url: `./#p${plates[0].meal.id}`, tag: 'won' };
   };
   const commentMessage = (unseen) => {
@@ -976,6 +1082,18 @@ export function createApp({
       else if (status < 500 && status !== 429) delivered = true;
       if (status >= 300) logger(`push to user ${user} answered ${status}`);
     }
+    for (const phone of apns ? q.phones.all(user) : []) {
+      let answer;
+      try {
+        answer = await apns({ token: phone.token, sandbox: !!phone.sandbox }, message);
+      } catch (err) {
+        logger(`apns to user ${user} failed: ${err.message}`);
+        continue;
+      }
+      if (answer.status === 410 || APNS_GONE.includes(answer.reason)) q.dropApns.run(phone.token);
+      else if (answer.status < 500 && answer.status !== 429) delivered = true;
+      if (answer.status >= 300) logger(`apns to user ${user} answered ${answer.status} ${answer.reason || ''}`);
+    }
     if (delivered) for (const key of keys) q.markSent.run(user, key, t);
   };
   let notifying = false;
@@ -995,7 +1113,8 @@ export function createApp({
         if (owed.length) groups.push({ keys: owed.map((i) => i.key), message: winMessage(owed) });
         const lastComments = q.lastCommentsPush.get(user).at ?? 0;
         if (flags.push_comments && t - lastComments >= COMMENT_GAP) {
-          const unseen = q.unseenComments.all(user, Math.max(lastComments, since, flags.active_at), user, user);
+          const blocked = blockedOf(user);
+          const unseen = q.unseenComments.all(user, Math.max(lastComments, since, flags.active_at), user, user).filter((c) => !blocked.has(c.author));
           if (unseen.length) groups.push({ keys: [`comments:${t}`], message: commentMessage(unseen) });
         }
         if (flags.push_streak && hour >= STREAK_FROM && !q.sentKey.get(user, `streak:${today}`)) {
@@ -1040,6 +1159,12 @@ export function createApp({
     'GET /api/food/settings': settings,
     'POST /api/food/settings': settle,
     'POST /api/food/forget': forget,
+    'POST /api/food/apns': registerApns,
+    'POST /api/food/unapns': unregisterApns,
+    'GET /api/food/blocked': blocked,
+    'POST /api/food/block': blockPerson,
+    'POST /api/food/unblock': unblockPerson,
+    'POST /api/food/report': report,
   };
 
   const handle = (req, res) => {
@@ -1092,6 +1217,11 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     effort: env.FOOD_EFFORT || undefined,
     dailyLimit: Number(env.FOOD_DAILY_LIMIT) || undefined,
     userLimit: Number(env.FOOD_USER_LIMIT) || undefined,
+    adminChat: (env.FOOD_ADMIN_CHAT || '').trim(),
+    reviewCode: (env.FOOD_REVIEW_CODE || '').trim(),
+    apns: env.APNS_KEY && env.APNS_KEY_ID && env.APNS_TEAM_ID && env.APNS_TOPIC
+      ? apnsSender({ key: env.APNS_KEY, keyId: env.APNS_KEY_ID, teamId: env.APNS_TEAM_ID, topic: env.APNS_TOPIC })
+      : null,
   });
   setInterval(app.prune, 3600_000).unref();
   setInterval(() => app.notify().catch((err) => console.error(`food notify failed: ${err.stack || err}`)), 60_000).unref();
