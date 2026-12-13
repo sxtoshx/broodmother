@@ -8,7 +8,6 @@ import { telegramVerifier } from '../telegram-login.mjs';
 import { badgesOf, favoriteOf, streakOf, weekChart } from './stats.mjs';
 import { encryptPush, vapidAuth, vapidKeys } from './push.mjs';
 import { apnsSender } from './apns.mjs';
-import { desktopLogin } from './desktop-login.mjs';
 
 const MAX_BODY = 3_000_000;
 const MAX_PHOTO = 1_000_000;
@@ -263,7 +262,6 @@ export function createApp({
   apns = null,
   adminChat = '',
   reviewCode = '',
-  desktopBot = null,
   files,
   now = Date.now,
   logger = console.log,
@@ -271,12 +269,6 @@ export function createApp({
   const botId = botToken.split(':')[0];
   const verifyToken = verify || telegramVerifier({ botId, log: logger });
   const callTelegram = telegram || telegramApi(botToken);
-  const desktop = desktopLogin({
-    username: desktopBot?.username || '',
-    webhookSecret: desktopBot?.webhookSecret || '',
-    sendMessage: desktopBot?.sendMessage,
-    now,
-  });
   const fetchFile = files || ((path) => fetch(`https://api.telegram.org/file/bot${botToken}/${path}`, { signal: AbortSignal.timeout(10_000) })
     .then((r) => (r.ok ? r.arrayBuffer().then((b) => Buffer.from(b)) : null)));
   mkdirSync(photos, { recursive: true });
@@ -517,7 +509,6 @@ export function createApp({
   };
 
   const prune = () => {
-    desktop.prune();
     const winners = winsById();
     for (const { id, media, at } of q.stalePhotos.all(now() - PHOTO_DAYS * DAY)) {
       if (winners.has(id) || monthEnd(at) > now()) continue;
@@ -587,13 +578,13 @@ export function createApp({
     res.end(body === undefined ? '' : Buffer.isBuffer(body) ? body : JSON.stringify(body));
   };
 
-  const readBody = (req, limit = MAX_BODY) => new Promise((resolve, reject) => {
+  const readBody = (req) => new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on('data', (chunk) => {
       size += chunk.length;
-      if (size > 2 * limit) return req.destroy();
-      if (size > limit) { chunks.length = 0; reject(new Fail(413, 'Фото слишком тяжёлое.')); return; }
+      if (size > 2 * MAX_BODY) return req.destroy();
+      if (size > MAX_BODY) { chunks.length = 0; reject(new Fail(413, 'Фото слишком тяжёлое.')); return; }
       chunks.push(chunk);
     });
     req.on('end', () => {
@@ -693,37 +684,6 @@ export function createApp({
     const picture = /^https:\/\/[^\s"'<>]{1,500}$/.test(claims.picture) ? claims.picture : '';
     q.saveUser.run(claims.id, name, now(), picture);
     return { session: issueSession(claims.id), id: claims.id, name, avatar: avatarUrl(claims.id), eligible: await eligibility(claims.id), left: left(claims.id) };
-  };
-
-  const desktopBrowserRoute = (req) => {
-    if (!desktop.enabled) throw new Fail(404, 'Запасной вход не настроен.');
-    if (req.headers.origin !== 'https://broodmother.ru') throw new Fail(403, 'Открой КАЛории на broodmother.ru.');
-  };
-
-  const beginDesktop = async (req) => {
-    desktopBrowserRoute(req);
-    await readBody(req, 1024);
-    const handoff = desktop.begin();
-    if (!handoff) throw new Fail(429, 'Слишком много попыток входа. Попробуй через несколько минут.');
-    return handoff;
-  };
-
-  const finishDesktop = async (req) => {
-    desktopBrowserRoute(req);
-    const body = await readBody(req, 1024);
-    const who = desktop.finish(body && typeof body === 'object' ? body : {});
-    if (!who || who.id === REVIEWER) throw new Fail(401, 'Код не подошел или истек. Проверь его или запроси новый.');
-    const saved = q.resident.get(who.id);
-    const name = saved?.name || who.name || 'Безымянный';
-    q.saveUser.run(who.id, name, now(), saved?.picture || '');
-    return { session: issueSession(who.id), id: who.id, name, avatar: avatarUrl(who.id), eligible: await eligibility(who.id), left: left(who.id) };
-  };
-
-  const desktopUpdate = async (req) => {
-    if (!desktop.authorized(req.headers['x-telegram-bot-api-secret-token'])) throw new Fail(403, 'Запрос не подтвержден.');
-    const update = await readBody(req, 32768);
-    await desktop.onUpdate(update && typeof update === 'object' ? update : {});
-    return { ok: true };
   };
 
   const me = async (req) => {
@@ -1180,10 +1140,7 @@ export function createApp({
   };
 
   const routes = {
-    'GET /api/food/config': () => ({ client_id: botId, vapid: vapid.publicKey, ...(desktop.enabled ? { bot_login: true } : {}) }),
-    'POST /api/food/desktop/start': beginDesktop,
-    'POST /api/food/desktop/finish': finishDesktop,
-    'POST /api/food/desktop/webhook': desktopUpdate,
+    'GET /api/food/config': () => ({ client_id: botId, vapid: vapid.publicKey }),
     'GET /api/food/post': onePost,
     'POST /api/food/push': subscribePush,
     'POST /api/food/unpush': unsubscribePush,
@@ -1256,11 +1213,6 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     key: env.OPENCODE_API_KEY || '',
     botToken: env.BOT_TOKEN || '',
     channelId: (env.CHANNEL_ID || '').trim(),
-    desktopBot: env.FOOD_DESKTOP_BOT_TOKEN && env.FOOD_DESKTOP_BOT_TOKEN !== env.BOT_TOKEN ? {
-      username: (env.FOOD_DESKTOP_BOT_USERNAME || '').trim(),
-      webhookSecret: (env.FOOD_DESKTOP_WEBHOOK_SECRET || '').trim(),
-      sendMessage: (body) => telegramApi(env.FOOD_DESKTOP_BOT_TOKEN)('sendMessage', body),
-    } : null,
     file: env.FOOD_DB || '/data/food.db',
     photos: env.FOOD_PHOTOS || '/data/photos',
     base: env.FOOD_BASE || undefined,

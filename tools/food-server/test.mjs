@@ -61,9 +61,9 @@ const serve = async (t, options = {}) => {
   await new Promise((done) => server.listen(0, done));
   t.after(() => new Promise((done) => { server.close(done); app.close(); }));
   const url = `http://127.0.0.1:${server.address().port}`;
-  const call = (path, { body, session, headers = {}, method = body === undefined ? 'GET' : 'POST' } = {}) => fetch(`${url}${path}`, {
+  const call = (path, { body, session, method = body === undefined ? 'GET' : 'POST' } = {}) => fetch(`${url}${path}`, {
     method,
-    headers: { 'content-type': 'application/json', ...(session ? { authorization: `Session ${session}` } : {}), ...headers },
+    headers: { 'content-type': 'application/json', ...(session ? { authorization: `Session ${session}` } : {}) },
     body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
   });
   const login = async (token) => (await (await call('/api/food/login', { body: { id_token: token } })).json()).session;
@@ -1558,58 +1558,4 @@ test('the reviewer is turned away without asking Telegram once the code is gone'
   const closed = await serve(t, { dir: open.dir, clock: open.clock, telegram });
   assert.equal((await closed.call('/api/food/feed', { session })).status, 403);
   assert.deepEqual(asked, []);
-});
-
-test('desktop login requires a trusted private update, a browser proof and a one-time code', async (t) => {
-  const secret = 'S'.repeat(43);
-  const sent = [];
-  const app = await serve(t, { desktopBot: {
-    username: 'test_kal_bot', webhookSecret: secret,
-    sendMessage: async (body) => { sent.push(body); return { ok: true }; },
-  } });
-  const origin = { origin: 'https://broodmother.ru' };
-  const path = '/api/food/desktop/';
-  assert.equal((await (await app.call('/api/food/config')).json()).bot_login, true);
-  assert.equal((await app.call(path + 'start', { body: {} })).status, 403);
-  const session = await app.login('token-ann');
-  const begin = async () => (await (await app.call(path + 'start', { body: {}, headers: origin })).json());
-  const a = await begin();
-  const b = await begin();
-  assert.match(a.link, /^tg:\/\/resolve\?domain=test_kal_bot&start=kal_/);
-  assert.ok(!a.link.includes(a.proof));
-  const update = (ticket, id = 101, type = 'private') => ({
-    message: { text: '/start kal_' + ticket.id, chat: { id, type }, from: { id, first_name: 'Telegram', is_bot: false } }
-  });
-  const hook = (body, key = secret) => app.call(path + 'webhook', { body, headers: { 'x-telegram-bot-api-secret-token': key } });
-  const finish = (ticket, code, proof = ticket.proof) => app.call(path + 'finish', { body: { id: ticket.id, code, proof }, headers: origin });
-  assert.equal((await hook(update(a), 'T'.repeat(43))).status, 403);
-  assert.equal((await hook(update(a, 101, 'group'))).status, 200);
-  assert.equal(sent.length, 0);
-  assert.equal((await hook(update(a))).status, 200);
-  assert.equal((await hook(update(a))).status, 200);
-  assert.equal((await hook(update(a, 202))).status, 200);
-  assert.equal(sent.length, 1);
-  const code = sent[0].text.match(/[0-9A-F]{8}/)[0];
-  assert.equal((await finish(a, code, b.proof)).status, 401);
-  assert.equal((await finish(b, code)).status, 401);
-  const result = await (await finish(a, code)).json();
-  assert.equal(result.id, 101);
-  assert.equal(result.eligible, 'ok');
-  assert.equal((await app.call('/api/food/me', { session: result.session })).status, 200);
-  assert.equal((await app.call('/api/food/me', { session })).status, 200);
-  assert.equal((await finish(a, code)).status, 401);
-  assert.equal((await hook(update(b, 303))).status, 200);
-  const other = sent.at(-1).text.match(/[0-9A-F]{8}/)[0];
-  assert.equal((await (await finish(b, other)).json()).eligible, 'not_subscribed');
-  const c = await begin();
-  await hook(update(c));
-  const expired = sent.at(-1).text.match(/[0-9A-F]{8}/)[0];
-  app.clock.now += 300001;
-  assert.equal((await finish(c, expired)).status, 401);
-});
-
-test('desktop login disables the feature when no bot is configured', async (t) => {
-  const app = await serve(t);
-  assert.equal((await (await app.call('/api/food/config')).json()).bot_login, undefined);
-  assert.equal((await app.call('/api/food/desktop/start', { body: {}, headers: { origin: 'https://broodmother.ru' } })).status, 404);
 });
