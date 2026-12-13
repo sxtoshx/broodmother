@@ -114,6 +114,15 @@ main{display:flow-root;max-width:var(--col);margin:0 auto;padding-bottom:calc(32
 .gate p{max-width:46ch;margin:0 0 14px}
 .gate .actions{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 8px}
 .gate-note{min-height:1.4em;color:var(--cheese);font-weight:650}
+.bot-login{display:grid;justify-items:start;gap:10px;max-width:46ch;margin:4px 0 12px}
+.bot-login p{margin:0}
+.gate .bot-login .actions{width:100%;margin:0}
+.bot-login input{flex:1 1 9rem;min-width:0;min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);font:inherit;font-size:16px;letter-spacing:.12em}
+.bot-login input:focus{border-color:var(--cheese);outline:none}
+.bot-login input::placeholder{letter-spacing:normal}
+.bot-login a.btn{text-decoration:none}
+.bot-manual{color:var(--muted);font-size:12.5px;line-height:1.5}
+.bot-manual code{color:var(--text);word-break:break-all;user-select:all}
 
 .person-head{display:flex;align-items:center;gap:16px;padding:18px var(--pad) 6px}
 .person-head .ava{width:86px;height:86px;font-size:32px;box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--line)}

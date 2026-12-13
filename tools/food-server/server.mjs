@@ -1,13 +1,14 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { telegramVerifier } from '../telegram-login.mjs';
 import { badgesOf, favoriteOf, streakOf, weekChart } from './stats.mjs';
 import { encryptPush, vapidAuth, vapidKeys } from './push.mjs';
 import { apnsSender } from './apns.mjs';
+import { BASE64URL_32, HANDOFF_HEADER, challengeOf, handoffSigned } from '../bot-login.mjs';
 
 const MAX_BODY = 3_000_000;
 const MAX_PHOTO = 1_000_000;
@@ -34,6 +35,16 @@ const REVIEWER = 1_000_000_000_000;
 const REVIEW_CODE_MIN = 16;
 const APNS_TOKEN = /^[0-9a-f]{64,200}$/;
 const APNS_GONE = ['BadDeviceToken', 'Unregistered', 'DeviceTokenNotForTopic'];
+const MAX_HANDOFF = 4096;
+const BOT_NAME = /^[A-Za-z0-9_]{5,32}$/;
+const BOT_CODE_MS = 5 * 60_000;
+const BOT_CODE_TRIES = 5;
+const BOT_CODES_PER_PERSON = 3;
+const BOT_CODES_LIVE = 1000;
+const BOT_TAKEN = 'Этот вход уже подтвердил другой аккаунт. Начни вход на сайте заново.';
+const BOT_BUSY = 'Слишком много кодов подряд. Подожди пять минут и начни вход заново.';
+const BOT_NO_CODE = 'Кода для этого входа нет или он устарел. Открой бота и нажми «Запустить» — придёт новый код.';
+const botCodeText = (code) => `Код для входа в КАЛории: ${code}\n\nВведи его на сайте, в той же вкладке, где начал вход. Код действует 5 минут. Никому его не пересылай. Если вход начинал не ты, просто ничего не делай.`;
 
 export const SYSTEM = [
   'Ты оцениваешь калорийность еды по фотографии.',
@@ -578,20 +589,22 @@ export function createApp({
     res.end(body === undefined ? '' : Buffer.isBuffer(body) ? body : JSON.stringify(body));
   };
 
-  const readBody = (req) => new Promise((resolve, reject) => {
+  const readRaw = (req, limit = MAX_BODY) => new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on('data', (chunk) => {
       size += chunk.length;
-      if (size > 2 * MAX_BODY) return req.destroy();
-      if (size > MAX_BODY) { chunks.length = 0; reject(new Fail(413, 'Фото слишком тяжёлое.')); return; }
+      if (size > 2 * limit) return req.destroy();
+      if (size > limit) { chunks.length = 0; reject(new Fail(413, 'Фото слишком тяжёлое.')); return; }
       chunks.push(chunk);
     });
-    req.on('end', () => {
-      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch { reject(new Fail(400, 'Кривой запрос.')); }
-    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
+  const parsed = (raw) => {
+    try { return JSON.parse(raw); } catch { throw new Fail(400, 'Кривой запрос.'); }
+  };
+  const readBody = (req, limit) => readRaw(req, limit).then(parsed);
 
   let inflight = 0;
   const spend = async (user, work) => {
@@ -670,20 +683,79 @@ export function createApp({
     });
   };
 
+  const signedIn = async (id, name, picture) => {
+    q.saveUser.run(id, name, now(), picture);
+    return { session: issueSession(id), id, name, avatar: avatarUrl(id), eligible: await eligibility(id), left: left(id) };
+  };
+
   const login = async (req) => {
     const body = await readBody(req);
     if (body && typeof body === 'object' && 'review' in body) {
       if (!isReviewCode(body.review)) throw new Fail(401, 'Код не подошёл.');
-      q.saveUser.run(REVIEWER, 'Проверка', now(), '');
-      return { session: issueSession(REVIEWER), id: REVIEWER, name: 'Проверка', avatar: avatarUrl(REVIEWER), eligible: 'ok', left: left(REVIEWER) };
+      return signedIn(REVIEWER, 'Проверка', '');
     }
     const claims = await verifyToken(body?.id_token).catch(() => 'down');
     if (claims === 'down') throw new Fail(503, 'Telegram не ответил. Попробуй через минуту.');
     if (!claims) throw new Fail(401, 'Telegram не подтвердил вход. Попробуй ещё раз.');
     const name = String(claims.name || claims.preferred_username || `Безымянный ${claims.id}`).trim().slice(0, 40);
     const picture = /^https:\/\/[^\s"'<>]{1,500}$/.test(claims.picture) ? claims.picture : '';
-    q.saveUser.run(claims.id, name, now(), picture);
-    return { session: issueSession(claims.id), id: claims.id, name, avatar: avatarUrl(claims.id), eligible: await eligibility(claims.id), left: left(claims.id) };
+    return signedIn(claims.id, name, picture);
+  };
+
+  let botName = '', namingBot = null;
+  const nameBot = () => {
+    if (!botName && !namingBot) {
+      namingBot = Promise.resolve()
+        .then(() => callTelegram('getMe', {}))
+        .then((r) => { if (typeof r?.result?.username === 'string' && BOT_NAME.test(r.result.username)) botName = r.result.username; }, () => {})
+        .finally(() => { namingBot = null; });
+    }
+    return botName;
+  };
+
+  const botCodes = new Map();
+  const liveBotCodes = () => {
+    for (const [challenge, held] of botCodes) if (held.until <= now()) botCodes.delete(challenge);
+    return botCodes;
+  };
+  const tell = async (user, text) => {
+    const sent = await Promise.resolve().then(() => callTelegram('sendMessage', { chat_id: user, text })).catch(() => null);
+    if (!sent?.ok) throw new Fail(502, 'Telegram не принял сообщение.');
+    return { ok: true };
+  };
+
+  const botStarted = async (req) => {
+    const raw = await readRaw(req, MAX_HANDOFF);
+    if (!handoffSigned(botToken, req.headers[HANDOFF_HEADER], raw, now())) throw new Fail(403, 'Запрос не от бота.');
+    const start = parsed(raw);
+    const user = start?.user;
+    if (typeof start?.challenge !== 'string' || !BASE64URL_32.test(start.challenge) || !Number.isSafeInteger(user) || user <= 0
+      || user === REVIEWER || !Number.isFinite(start.at)) throw new Fail(400, 'Кривой запрос.');
+    if (now() - start.at > BOT_CODE_MS) return { ok: true };
+    const live = liveBotCodes();
+    const held = live.get(start.challenge);
+    if (held) return tell(user, held.user === user ? botCodeText(held.code) : BOT_TAKEN);
+    if (live.size >= BOT_CODES_LIVE || [...live.values()].filter((c) => c.user === user).length >= BOT_CODES_PER_PERSON) return tell(user, BOT_BUSY);
+    const code = String(randomInt(1_000_000)).padStart(6, '0');
+    live.set(start.challenge, { user, name: String(start.name ?? '').trim().slice(0, 40), code, until: now() + BOT_CODE_MS, tries: 0 });
+    return tell(user, botCodeText(code));
+  };
+
+  const botLogin = async (req) => {
+    const body = await readBody(req, MAX_HANDOFF);
+    const challenge = typeof body?.secret === 'string' && BASE64URL_32.test(body.secret) ? challengeOf(body.secret) : '';
+    const held = challenge && liveBotCodes().get(challenge);
+    if (!held) throw new Fail(401, BOT_NO_CODE);
+    if (!timingSafeEqual(digest(String(body.code ?? '').replace(/\D/g, '')), digest(held.code))) {
+      held.tries += 1;
+      if (held.tries < BOT_CODE_TRIES) throw new Fail(401, 'Код не подошёл. Проверь цифры в сообщении бота.');
+      botCodes.delete(challenge);
+      throw new Fail(401, 'Код не подошёл пять раз. Открой бота и нажми «Запустить» ещё раз — придёт новый код.');
+    }
+    botCodes.delete(challenge);
+    logger(`food bot login user ${held.user}`);
+    const saved = q.resident.get(held.user);
+    return signedIn(held.user, held.name || saved?.name || `Безымянный ${held.user}`, saved?.picture || '');
   };
 
   const me = async (req) => {
@@ -1140,7 +1212,9 @@ export function createApp({
   };
 
   const routes = {
-    'GET /api/food/config': () => ({ client_id: botId, vapid: vapid.publicKey }),
+    'GET /api/food/config': () => ({ client_id: botId, vapid: vapid.publicKey, bot: nameBot() || undefined }),
+    'POST /api/food/bot/start': botStarted,
+    'POST /api/food/bot/login': botLogin,
     'GET /api/food/post': onePost,
     'POST /api/food/push': subscribePush,
     'POST /api/food/unpush': unsubscribePush,
@@ -1202,6 +1276,7 @@ export function createApp({
   };
 
   prune();
+  nameBot();
   return { handle, prune, notify, close: () => db.close() };
 }
 

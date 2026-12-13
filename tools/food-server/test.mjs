@@ -7,6 +7,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SYSTEM, SCHEMA, createApp, monthEnd, monthStart, readJpeg, scale, sniffImage, tidy, weekStart } from './server.mjs';
+import { challengeOf, signHandoff } from '../bot-login.mjs';
 
 const segment = (marker, payload) => Buffer.concat([Buffer.from([0xff, marker, (payload.length + 2) >> 8, (payload.length + 2) & 255]), Buffer.from(payload)]);
 const latin = (text) => Buffer.from(text, 'latin1');
@@ -716,6 +717,7 @@ test('avatars come from the bot, are kept for a few days, and a person without a
   const albums = { 101: [[{ file_id: 'small-ann', width: 160 }, { file_id: 'big-ann', width: 640 }]], 202: [] };
   const telegram = async (method, body) => {
     if (method === 'getChatMember') return { ok: true, result: { status: 'member' } };
+    if (method === 'getMe') return { ok: false };
     asked.push(`${method} ${body.user_id ?? body.file_id}`);
     if (method === 'getUserProfilePhotos') return { ok: true, result: { total_count: albums[body.user_id].length, photos: albums[body.user_id] } };
     if (method === 'getFile') return { ok: true, result: { file_path: `photos/${body.file_id}.jpg` } };
@@ -1552,10 +1554,151 @@ test('an iPhone push Apple rejects is retried on the next tick, not marked as se
 test('the reviewer is turned away without asking Telegram once the code is gone', async (t) => {
   const code = 'apple-review-0123456789';
   const asked = [];
-  const telegram = async (method, body) => { asked.push(body.user_id); return { ok: true, result: { status: 'member' } }; };
+  const telegram = async (method, body) => {
+    if (method === 'getChatMember') asked.push(body.user_id);
+    return { ok: true, result: { status: 'member' } };
+  };
   const open = await serve(t, { reviewCode: code, telegram });
   const session = (await (await open.call('/api/food/login', { body: { review: code } })).json()).session;
   const closed = await serve(t, { dir: open.dir, clock: open.clock, telegram });
   assert.equal((await closed.call('/api/food/feed', { session })).status, 403);
   assert.deepEqual(asked, []);
+});
+
+const BOT_TOKEN = '9137358066:test-secret';
+const browserSecret = () => randomBytes(32).toString('base64url');
+const botLogin = async (t, options = {}) => {
+  const told = [];
+  const members = options.members || new Set([101, 202]);
+  const telegram = async (method, body) => {
+    if (method === 'sendMessage') { told.push(body); return { ok: options.deliver !== false }; }
+    if (method === 'getMe') return { ok: true, result: { username: 'kal_test_bot' } };
+    return { ok: true, result: { status: members.has(body.user_id) ? 'member' : 'left' } };
+  };
+  const app = await serve(t, { telegram, ...options });
+  const handoff = (raw, header) => fetch(`${app.url}/api/food/bot/start`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-kal-handoff': header }, body: raw });
+  const started = (secret, user, { name = 'Аня Т', token = BOT_TOKEN, at = app.clock.now, stamp = app.clock.now } = {}) => {
+    const raw = JSON.stringify({ challenge: challengeOf(secret), user, name, at });
+    return handoff(raw, signHandoff(token, raw, stamp));
+  };
+  const codeOf = (user) => /\b(\d{6})\b/.exec(told.filter((m) => m.chat_id === user).at(-1)?.text || '')?.[1];
+  const enter = (secret, code) => app.call('/api/food/bot/login', { body: { secret, code } });
+  return { app, told, handoff, started, codeOf, enter };
+};
+
+test('a code from the bot signs in the browser that started, once, into the same account as the web login', async (t) => {
+  const { app, told, started, codeOf, enter } = await botLogin(t);
+  const web = await app.login('token-ann');
+  const plate = await app.post(web);
+  const secret = browserSecret();
+  assert.equal((await started(secret, 101)).status, 200);
+  assert.deepEqual(told.map((m) => m.chat_id), [101]);
+  assert.match(told[0].text, /^Код для входа в КАЛории: \d{6}\n/);
+  assert.doesNotMatch(told[0].text, /Добрянк/);
+  const res = await enter(secret, codeOf(101));
+  const body = await res.json();
+  assert.equal(res.status, 200);
+  assert.deepEqual([body.id, body.name, body.eligible, AVATAR.test(body.avatar)], [101, 'Аня Т', 'ok', true]);
+  assert.match(body.session, /^101\.\d+\.[\w-]{43}$/);
+  const mine = (await app.feed(body.session)).find((m) => m.id === plate);
+  assert.equal(mine.mine, true);
+  assert.equal((await app.call('/api/food/feed', { session: web })).status, 200);
+  const replay = await enter(secret, codeOf(101));
+  assert.equal(replay.status, 401);
+  assert.match((await replay.json()).error, /устарел/);
+});
+
+test('a code works only in the browser that started that login, and only for five minutes after Start', async (t) => {
+  const { app, started, codeOf, enter } = await botLogin(t);
+  const ann = browserSecret(), bob = browserSecret(), late = browserSecret();
+  await started(ann, 101);
+  const annCode = codeOf(101);
+  assert.equal((await enter(bob, annCode)).status, 401);
+  await started(bob, 202);
+  if (codeOf(202) !== annCode) assert.equal((await enter(bob, annCode)).status, 401);
+  await started(late, 202);
+  app.clock.now += 5 * 60_000 - 1000;
+  assert.equal((await enter(ann, annCode)).status, 200);
+  app.clock.now += 2000;
+  assert.equal((await enter(late, codeOf(202))).status, 401);
+  assert.equal((await enter(bob, codeOf(202))).status, 401);
+});
+
+test('five wrong codes burn the login, and a code typed with spaces still counts', async (t) => {
+  const { started, codeOf, enter } = await botLogin(t);
+  const secret = browserSecret();
+  await started(secret, 101);
+  const code = codeOf(101), wrong = code === '000000' ? '111111' : '000000';
+  for (let i = 0; i < 4; i++) assert.match((await (await enter(secret, wrong)).json()).error, /Проверь цифры/);
+  assert.match((await (await enter(secret, wrong)).json()).error, /пять раз/);
+  assert.equal((await enter(secret, code)).status, 401);
+  const spaced = browserSecret();
+  await started(spaced, 202);
+  assert.equal((await enter(spaced, `${codeOf(202).slice(0, 3)} ${codeOf(202).slice(3)}`)).status, 200);
+  for (const bad of [{ secret: 'short', code }, { secret: null, code }, { secret: browserSecret(), code }, {}]) {
+    assert.equal((await enter(bad.secret, bad.code)).status, 401);
+  }
+});
+
+test('a non-subscriber signed in through the bot is still turned away by the channel check', async (t) => {
+  const { app, started, codeOf, enter } = await botLogin(t);
+  const secret = browserSecret();
+  await started(secret, 303, { name: 'Ева' });
+  const body = await (await enter(secret, codeOf(303))).json();
+  assert.equal(body.eligible, 'not_subscribed');
+  assert.equal((await app.call('/api/food/feed', { session: body.session })).status, 403);
+  assert.equal((await app.upload(body.session)).status, 403);
+});
+
+test('only the bot can tie a Telegram account to a login, and the browser cannot name one', async (t) => {
+  const { app, told, handoff, started, enter } = await botLogin(t);
+  const secret = browserSecret();
+  assert.equal((await started(secret, 101, { token: '9137358066:someone-else' })).status, 403);
+  assert.equal((await started(secret, 101, { stamp: app.clock.now - 61_000 })).status, 403);
+  assert.equal((await started(secret, 101, { stamp: app.clock.now + 61_000 })).status, 403);
+  const raw = JSON.stringify({ challenge: challengeOf(secret), user: 101, name: 'Аня', at: app.clock.now });
+  const swapped = JSON.stringify({ challenge: challengeOf(secret), user: 202, name: 'Аня', at: app.clock.now });
+  assert.equal((await handoff(swapped, signHandoff(BOT_TOKEN, raw, app.clock.now))).status, 403);
+  assert.equal((await handoff(raw, '')).status, 403);
+  assert.equal((await started(secret, 1_000_000_000_000)).status, 400);
+  assert.equal((await started(secret, 101, { at: app.clock.now - 5 * 60_000 - 1 })).status, 200);
+  assert.deepEqual(told, []);
+  assert.equal((await app.call('/api/food/bot/login', { body: { secret, code: '123456', user: 101, id: 101 } })).status, 401);
+  assert.equal((await enter(secret, '123456')).status, 401);
+});
+
+test('a repeated Start resends the same code and never hands the login to someone else', async (t) => {
+  const { told, started, codeOf, enter } = await botLogin(t);
+  const secret = browserSecret();
+  await started(secret, 101);
+  await started(secret, 101);
+  assert.equal(told.length, 2);
+  assert.equal(told[0].text, told[1].text);
+  await started(secret, 202);
+  assert.match(told.at(-1).text, /другой аккаунт/);
+  assert.equal(told.at(-1).chat_id, 202);
+  const body = await (await enter(secret, codeOf(101))).json();
+  assert.equal(body.id, 101);
+});
+
+test('one person holds at most three live codes, and Telegram failing to deliver is reported to the bot', async (t) => {
+  const { app, told, started, codeOf, enter } = await botLogin(t);
+  for (let i = 0; i < 3; i++) assert.equal((await started(browserSecret(), 101)).status, 200);
+  const fourth = browserSecret();
+  await started(fourth, 101);
+  assert.match(told.at(-1).text, /Слишком много кодов/);
+  assert.equal((await enter(fourth, '000000')).status, 401);
+  app.clock.now += 5 * 60_000 + 1;
+  const fresh = browserSecret();
+  await started(fresh, 101);
+  assert.equal((await enter(fresh, codeOf(101))).status, 200);
+  const mute = await botLogin(t, { deliver: false });
+  assert.equal((await mute.started(browserSecret(), 101)).status, 502);
+});
+
+test('the config names the bot once Telegram has said its username', async (t) => {
+  const { app } = await botLogin(t);
+  assert.equal((await (await app.call('/api/food/config')).json()).bot, 'kal_test_bot');
+  const plain = await serve(t);
+  assert.equal('bot' in (await (await plain.call('/api/food/config')).json()), false);
 });

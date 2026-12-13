@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { telegramVerifier, TELEGRAM_JWKS_URL } from '../telegram-login.mjs';
+import { botStartForwarder } from '../bot-login.mjs';
 
 import { PROPOSALS_OPEN, VOTING_OPEN, ROUND_MS, MAX_NAMES, parseName, runningRound, makeField, matchIn } from './rename-election.mjs';
 
@@ -17,6 +18,7 @@ const CHANNEL_ID = (env.CHANNEL_ID || '').trim();
 const SITE_URL = env.SITE_URL || 'https://broodmother.ru/#vote';
 const TG_API = env.TG_API || 'https://api.telegram.org';
 const JWKS_URL = env.JWKS_URL || TELEGRAM_JWKS_URL;
+const FOOD_API = (env.FOOD_API || '').trim().replace(/\/+$/, '');
 const SESSION_GRACE = 3600000;
 const RENAME_SESSION_END = VOTING_OPEN + Math.ceil(Math.log2(MAX_NAMES)) * ROUND_MS;
 const MEMBER_TTL = 60000;
@@ -103,6 +105,8 @@ const tg = async (method, body, ms = 10000) => {
   return res.json();
 };
 
+const forwardBotStart = botStartForwarder({ botToken: BOT_TOKEN, url: FOOD_API, tg });
+
 const memberships = new Map();
 const isSubscribed = (m) => MEMBER_STATUSES.includes(m?.status) || (m?.status === 'restricted' && m.is_member);
 
@@ -138,6 +142,7 @@ const handleUpdate = (u) => {
     q.chat.run(origin.chat.id, origin.chat.title || '', 'forwarded', Date.now());
     console.log(`forwarded post from channel ${origin.chat.id} «${origin.chat.title || ''}»`);
   }
+  if (forwardBotStart(msg)) return;
   if (/^\/start\b/.test(msg.text || '')) {
     tg('sendMessage', {
       chat_id: msg.chat.id,

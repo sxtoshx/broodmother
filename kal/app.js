@@ -26,11 +26,12 @@ const REACTIONS = [
 const BADGE_ICONS = { mayor: 'crown', day: 'trophy', week: 'trophy', month: 'trophy', night: 'moon', early: 'sunrise', streak7: 'calendar-check', streak30: 'calendar-check', shawarma: 'sandwich', heavy: 'weight', hundred: 'award' };
 const STORY_FLAME = 3;
 const DIALOGS = ['post', 'edit', 'ask', 'say', 'forget', 'story'];
+const BOT_CODE = /^\d{6}$/;
 const SCREENS = ['person', 'board', 'settings'];
 const NOTE = 'Тарелка попадает в ленту сразу после оценки. Отменить можно 10 секунд, удалить — когда угодно. Порцию и граммы правь бесплатно в течение суток, но не позже конца недели. «Пересчитать» спрашивает нейросеть ещё раз и стоит одну оценку, а оценок 10 в день. Реагировать можно только на чужие тарелки, одна реакция от человека — один голос. Блюдо дня, недели и месяца — пост с самым большим числом реакций за прошлый день, неделю и месяц. Мэр Добрянки — тот, кто съел больше всех за прошлую неделю. Фото удаляются через 30 дней, калории остаются, фото победителей остаются навсегда. Всё это видят только подписчики канала.';
 
 let session = localStorage.getItem(SESSION_KEY) || '', clientId = null, vapidKey = null, scriptReady = null;
-let scriptFailed = false;
+let scriptFailed = false, botSecret = '';
 let pendingLink = /^#(p\d+|board)$/.test(location.hash) ? location.hash : '';
 let state = {
   phase: session ? 'app' : 'boot',
@@ -39,6 +40,7 @@ let state = {
   layers: [], viewing: { ids: [], at: 0 }, editing: null, people: {}, board: null, period: 'week',
   story: null, toast: null, loadingMore: false, picking: null, threads: {}, saying: null, incoming: [],
   settings: null, push: 'checking', forgetting: false, forgetNote: '',
+  bot: '', botLink: '', botBusy: false,
 };
 let rerender = () => {};
 let homeTurn = 0, leaving = false, savedScroll = 0, refreshedAt = 0;
@@ -146,6 +148,7 @@ function prepare() {
   if (!clientId) api('/config').then((c) => {
     clientId = c.client_id;
     vapidKey = c.vapid || null;
+    if (c.bot) set({ bot: c.bot });
   }, () => {});
   return loadScript().then(() => true, () => false);
 }
@@ -803,6 +806,45 @@ function Bar() {
   </div></header>`;
 }
 
+const base64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function openBotLogin() {
+  if (botSecret) return;
+  botSecret = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(botSecret))));
+  set((st) => ({ botLink: 'tg://resolve?domain=' + st.bot + '&start=kal_' + challenge, gate: Object.assign({}, st.gate, { note: '' }) }));
+}
+function enterBotCode(e) {
+  e.preventDefault();
+  const code = String(new FormData(e.currentTarget).get('code') || '').replace(/\D/g, '');
+  if (!BOT_CODE.test(code)) return gateNote('В коде шесть цифр. Скопируй его из сообщения бота.');
+  if (state.botBusy) return;
+  set({ botBusy: true });
+  api('/bot/login', { secret: botSecret, code }).then((s) => {
+    botSecret = '';
+    session = s.session;
+    localStorage.setItem(SESSION_KEY, session);
+    set({ botLink: '', botBusy: false });
+    applyState(s);
+  }, (err) => {
+    set({ botBusy: false });
+    gateNote(err.message);
+  });
+}
+function BotLogin() {
+  const start = state.botLink.slice(state.botLink.indexOf('start=') + 6);
+  return html`<form class="bot-login" onSubmit=${enterBotCode}>
+    <p>1. Открой бота в Telegram и нажми «Запустить». Бот пришлёт код из шести цифр.</p>
+    <a class="btn" href=${state.botLink}><${Icon} name="send" />Открыть бота</a>
+    <p>2. Введи код здесь, в этой вкладке.</p>
+    <div class="actions">
+      <input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" spellcheck="false"
+        placeholder="Код из бота" aria-label="Код из бота" required />
+      <button type="submit" class="btn main" disabled=${state.botBusy}>Войти</button>
+    </div>
+    <p class="bot-manual">Telegram не открылся? Найди в нём бота @${state.bot} и отправь ему сообщение: <code>/start ${start}</code></p>
+  </form>`;
+}
+
 function Gate() {
   const g = state.gate;
   return html`<section id="gate" class="gate">
@@ -810,9 +852,11 @@ function Gate() {
     <p>${g.text}</p>
     <div class="actions">
       ${session ? null : html`<button type="button" class="btn main" onClick=${login}><${Icon} name="send" />Войти через Telegram</button>`}
+      ${session || !state.bot || state.botLink ? null : html`<button type="button" class="btn" onClick=${openBotLogin}><${Icon} name="message-circle" />Войти через бота</button>`}
       ${g.recheck ? html`<button type="button" class="btn" onClick=${check}><${Icon} name="refresh-cw" />Проверить ещё раз</button>` : null}
       ${session ? html`<button type="button" class="btn" onClick=${signOut}><${Icon} name="log-out" />Выйти</button>` : null}
     </div>
+    ${session || !state.botLink ? null : html`<${BotLogin} />`}
     <p class="gate-note" role="status">${g.note}</p>
   </section>`;
 }

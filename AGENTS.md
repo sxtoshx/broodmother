@@ -21,6 +21,7 @@ browser ──► GitHub Pages: index.html, js/, css/, dvizh/, kal/, guess/, img
    │                                                                             Claude via the OpenCode gateway)
    └─ guess/ (Угадай героя) ────► static JSON only, no server
 all three servers: Telegram login id_token ─► tools/telegram-login.mjs (one shared verifier)
+bot updates: tools/vote-server getUpdates loop ─► /start kal_… ─► signed handoff ─► tools/food-server (tools/bot-login.mjs)
 ```
 
 | Path | What it is |
@@ -44,6 +45,7 @@ all three servers: Telegram login id_token ─► tools/telegram-login.mjs (one 
 | `supabase/` | `setup.sql` (tables, RLS, storage), `music.sql`. Run in the Supabase SQL editor by the project owner |
 | `tools/*-server/` | Node servers (Node 24 in Docker, `node:sqlite`, no deps) with a `Dockerfile` that builds from the repo root |
 | `tools/telegram-login.mjs`, `tools/fileenv.mjs` | Shared by all servers: id_token verifier; `NAME_FILE` env vars turned into `NAME` |
+| `tools/bot-login.mjs` | Shared by vote and food: the КАЛории bot sign-in handoff (Start payload, HMAC from the bot token) |
 | `tools/premid/` | PreMiD Discord-status activity (`presence.ts`, `metadata.json`, `build.sh` → `broodmother.zip`) |
 | `tools/*.py` | Asset generators: `icons.py` (pixel icon atlas), `sfx.py` (8-bit sounds via ffmpeg), `banner.py`, `dobryanka.py` (OSM town for GTA) |
 | `img/ music/ sfx/ fonts/` | Assets. `avatar.png` is the og:image; keep it as PNG |
@@ -201,6 +203,11 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
 - **Reactions are votes:** `likes.kind` holds the reaction; switching keeps the row and its time, so `WINS` never looks at the kind. The client field is `reaction` (`mine` already means "my plate").
 - **Privacy settings:** «не участвовать в рейтингах» is stored as intervals (`hidden`), like likes, so past winners never change; «удалить все мои данные» keeps the person's votes on other plates under an anonymous negative user id.
 - **Login:** both apps preload `/config` and Telegram's login script, so `Telegram.Login.auth` runs inside the tap gesture; iOS blocks the popup otherwise.
+- **Bot sign-in (fallback for browsers that can't reach oauth.telegram.org):**
+  - The browser keeps a random secret and opens `tg://resolve?domain=<bot>&start=kal_<sha256(secret)>`. Nothing is stored until a real Telegram user presses Start.
+  - The bot's only update receiver is the `getUpdates` loop in `tools/vote-server`. Never set a webhook or start a second poller for this bot: that breaks the vote. Vote forwards the Start to `POST /api/food/bot/start`, signed with an HMAC derived from the shared bot token (`tools/bot-login.mjs`).
+  - Food keeps codes in memory: 6 digits, 5 minutes after Start, 5 tries, one-time, at most 3 live per person. `POST /api/food/bot/login {secret, code}` returns the same response as `/login`, so the subscription check is unchanged. The browser never names a Telegram id.
+  - `/config` shows the button only when food knows the bot username (`getMe`). Vote forwards only when its `FOOD_API` env is set.
 
 ## КАЛории for iPhone (`ios/`)
 
@@ -261,6 +268,7 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
 - **`tools/vote-server`:**
   - The «Новое название репа» rename election. Bracket logic is in `rename-election.mjs`, the schedule in `tools/vote-server/README.md`.
   - It refuses to start without its schedule and bot env.
+  - It owns the bot's `getUpdates` loop and forwards `/start kal_…` to КАЛории (see КАЛории «Bot sign-in»); `tools/vote-server/server.test.mjs` runs the real process against a fake Telegram.
   - Never send test proposals or votes to production.
 - **Privacy invariants to keep:**
   - ДВИЖ never sends Telegram ids to clients and exposes only `tg: boolean`.
