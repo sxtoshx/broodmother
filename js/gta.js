@@ -316,7 +316,7 @@ function cabinRadioFace() {
       rect('#362748', 18, 18, 476, 182);
       rect('#191026', 23, 24, 466, 167);
       rect('#090815', 118, 24, 276, 19);
-      ctx.fillStyle = '#e5c4ed'; fitText(ctx, cursor ? '4 КУРСОР' : '', 256, 34, 260, 15, 700);
+      ctx.fillStyle = '#e5c4ed'; fitText(ctx, cursor ? '4 КУРСОР · 5 − / 6 +' : '', 256, 34, 260, 16, 700);
       rect('#070611', 117, 45, 278, 99);
       rect(active ? '#10242f' : '#14182d', 123, 51, 266, 87);
       rect(active ? '#81ffa2' : '#7b698b', 134, 64, 8, 8);
@@ -325,7 +325,14 @@ function cabinRadioFace() {
       ctx.fillStyle = active ? '#91ffe5' : '#d8cade'; fitText(ctx, title, 256, 100, 242, 22, 700);
       rect('#2b2442', 133, 121, 246, 8);
       rect(active ? '#89ffe3' : '#c761a2', 133, 121, 246 * clamp(progress, 0, 1), 8);
-      knob(66, 'ГРОМК.', volume, true); knob(446, 'ПОИСК', progress, canSeek);
+      ctx.fillStyle = '#e9c9ed'; fitText(ctx, 'ГРОМКОСТЬ', 66, 76, 82, 13, 700);
+      ctx.fillStyle = '#91ffe5'; fitText(ctx, Math.round(volume * 100) + '%', 66, 107, 82, 24, 700);
+      for (const [x, sign] of [[25, '−'], [67, '+']]) {
+        rect('#c29ed6', x, 127, 39, 43);
+        rect('#eed3f5', x, 127, 39, 3);
+        ctx.fillStyle = '#181128'; fitText(ctx, sign, x + 19.5, 148, 36, 27, 700);
+      }
+      knob(446, 'ПОИСК', progress, canSeek);
       for (let k = 0; k < 3; k++) {
         const x = 119 + k * 94, y = 154;
         rect('#0b0615', x, y, 86, 39);
@@ -342,11 +349,10 @@ function cabinRadioFace() {
         const k = Math.floor((x - 119) / 94);
         if ((x - 119) % 94 <= 86) return { action: ['prev', 'toggle', 'next'][k] };
       }
-      if (y >= 62 && y <= 155) for (const [cx, action] of [[66, 'volume'], [446, 'seek']]) {
-        if (Math.hypot(x - cx, y - 110) <= 46) {
-          const a = Math.atan2(y - 110, x - cx);
-          return { action, value: clamp(((a < Math.PI * .5 ? a + 2 * Math.PI : a) - Math.PI * .75) / (Math.PI * 1.5), 0, 1) };
-        }
+      if (y >= 124 && y <= 173 && x >= 23 && x <= 108) return { action: 'volume', value: x < 66 ? -.05 : .05 };
+      if (Math.hypot(x - 446, y - 110) <= 46) {
+        const a = Math.atan2(y - 110, x - 446);
+        return { action: 'seek', value: clamp(((a < Math.PI * .5 ? a + 2 * Math.PI : a) - Math.PI * .75) / (Math.PI * 1.5), 0, 1) };
       }
       return { action: 'panel' };
     }
@@ -3241,9 +3247,6 @@ function create(data) {
   radio.setAttribute('aria-label', 'Добрянка FM');
   radio.innerHTML = `
     <div class="g-speaker" aria-hidden="true"></div>
-    <label class="g-dial" title="Громкость радио"><i></i><span>ГРОМК.</span>
-      <input type="range" class="g-volume" aria-label="Громкость радио" min="0" max="100" step="5">
-    </label>
     <div class="g-deck">
       <div class="g-slot">${canLock ? '<span>4 КУРСОР</span>' : ''}</div>
       <div class="g-display">
@@ -3260,9 +3263,14 @@ function create(data) {
     <label class="g-dial" title="Перемотка трека"><i></i><span>ПОИСК</span>
       <input type="range" class="g-seek" aria-label="Перемотка трека" min="0" max="100" step="0.1">
     </label>
-    <div class="g-speaker" aria-hidden="true"></div>`;
+    <div class="g-speaker" aria-hidden="true"></div>
+    <label class="g-volume-row"><span>Громкость</span><output aria-hidden="true"></output>
+      <input type="range" class="g-volume" aria-label="Громкость радио" min="0" max="100" step="5">
+      ${canLock ? '<small aria-hidden="true">5 − / 6 +</small>' : ''}
+    </label>`;
   const song = $('.g-song span'), elapsed = $('.g-station span'), tape = $('.g-tape i');
-  const volume = $('.g-volume'), seek = $('.g-seek');
+  const volume = $('.g-volume'), volumeText = $('.g-volume-row output'), seek = $('.g-seek');
+  const volumeKeys = { Digit5: -.05, Digit6: .05 };
   const radioPrev = $('[data-radio="prev"]'), radioToggle = $('[data-radio="toggle"]');
   const radioKeys = { Digit1: 'prev', Digit2: 'toggle', Digit3: 'next', Digit4: 'cursor' };
 
@@ -3288,21 +3296,44 @@ function create(data) {
     const progress = track.duration ? track.elapsed / track.duration : 0;
     cabinTuner = { active, title, time, progress, volume: prefs.music, canSeek: track.canSeek, canGoBack: track.canGoBack, cursor: canLock };
     tape.style.width = progress * 100 + '%';
+    const percent = Math.round(prefs.music * 100);
+    volume.value = percent;
+    if (volumeText.textContent !== percent + '%') volumeText.textContent = percent + '%';
     if (!player.foot) {
-      volume.value = prefs.music * 100;
       seek.disabled = !track.canSeek;
       seek.value = progress * 100;
       seek.setAttribute('aria-valuetext', clockStr(track.elapsed));
-      volume.parentElement.style.setProperty('--angle', (prefs.music * 270 - 135) + 'deg');
       seek.parentElement.style.setProperty('--angle', (progress * 270 - 135) + 'deg');
     }
   }
 
-  volume.addEventListener('input', () => {
-    prefs.music = volume.valueAsNumber / 100;
+  function setRadioVolume(value) {
+    const next = clamp(Math.round(value * 20) / 20, 0, 1);
+    if (prefs.music === next) return;
+    prefs.music = next;
     applyRadio();
     savePrefs();
     drawRadio();
+  }
+  volume.addEventListener('input', () => setRadioVolume(volume.valueAsNumber / 100));
+  let volumePointer = null;
+  const moveVolume = e => {
+    const { left, width } = volume.getBoundingClientRect();
+    setRadioVolume((e.clientX - left - 8) / Math.max(1, width - 16));
+  };
+  volume.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    e.preventDefault();
+    volume.focus({ preventScroll: true });
+    volumePointer = e.pointerId;
+    volume.setPointerCapture(e.pointerId);
+    moveVolume(e);
+  });
+  dlg.addEventListener('pointermove', e => {
+    if (e.pointerId === volumePointer && e.buttons === 1 && !radio.hidden) moveVolume(e);
+  });
+  for (const type of ['pointerup', 'pointercancel']) dlg.addEventListener(type, e => {
+    if (e.pointerId === volumePointer) volumePointer = null;
   });
   seek.addEventListener('input', () => {
     BMusic.seek(seek.valueAsNumber / 100);
@@ -3311,8 +3342,7 @@ function create(data) {
 
   function adjustCabinRadio({ action, value }) {
     if (action === 'volume') {
-      prefs.music = Math.round(value * 20) / 20;
-      applyRadio(); savePrefs(); drawRadio();
+      setRadioVolume(prefs.music + value);
     } else if (action === 'seek') {
       if (BMusic.current.canSeek) { BMusic.seek(value); drawRadio(); }
     } else if (action !== 'panel') radioAction(action);
@@ -3357,6 +3387,12 @@ function create(data) {
   let typed = '';
   addEventListener('keydown', e => {
     if (e.key === 'Escape' && opened) { e.preventDefault(); if (!e.repeat) onEsc(); return; }
+    if (volumeKeys[e.code] && opened && live() && window.BMusic && !serious && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      setRadioVolume(prefs.music + volumeKeys[e.code]);
+      return;
+    }
+    if (e.target === volume && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) return;
     if (radioKeys[e.code] && opened && live() && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       if (!e.repeat) radioAction(radioKeys[e.code]);
@@ -3515,7 +3551,7 @@ html:not(.serious,.fx-muted) .g-radio.on .g-song span{animation:gTrack 9s linear
 .g-tape{height:3px;background:#423753;margin-top:2px}
 .g-tape i{position:relative;display:block;height:100%;background:var(--light)}
 .g-slot,.g-dial,.in-car .g-speaker,.g-radio.in-car::before,.g-radio.in-car::after{display:none}
-.g-radio.in-car{--cone:54px;gap:8px;padding:10px 12px 12px;background:linear-gradient(#352846,#21192f);box-shadow:inset 0 0 0 2px #ff9add,inset 0 0 0 6px var(--shell),inset 0 0 0 8px #0e0818,var(--sh)}
+.g-radio.in-car{--cone:54px;grid-template-columns:minmax(0,1fr) var(--cone);gap:8px;padding:10px 12px 12px;background:linear-gradient(#352846,#21192f);box-shadow:inset 0 0 0 2px #ff9add,inset 0 0 0 6px var(--shell),inset 0 0 0 8px #0e0818,var(--sh)}
 .in-car .g-slot{position:relative;display:block;height:11px;width:86%;justify-self:center;background:#090613;border:2px solid #120d1b;box-shadow:inset 0 -3px #463354,0 1px #9076a3}
 .g-slot::before,.g-slot::after{content:"";position:absolute;top:1px;width:9%;height:2px;background:#a49ab3}
 .g-slot::before{left:5%}.g-slot::after{right:5%}
@@ -3532,6 +3568,12 @@ html:not(.serious,.fx-muted) .g-radio.on .g-song span{animation:gTrack 9s linear
 .g-dial input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:auto;cursor:ew-resize}
 .g-dial:has(input:focus-visible){outline:2px solid var(--cyan)}
 .g-dial input:disabled{cursor:default}
+.g-volume-row{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 6px;padding:3px 6px;background:#1a1025;color:#f5e6ff;font:700 11px/1.2 var(--px)}
+.g-volume-row output{color:#91ffe5}
+.g-volume-row input{min-width:0;width:100%;height:22px;margin:0;accent-color:#ffd960;pointer-events:auto;cursor:ew-resize}
+.g-volume-row small{color:#ffd960;font:inherit;white-space:nowrap}
+.g-volume-row input:last-child{grid-column:1/-1}
+@media (pointer:coarse){.g-volume-row input{height:30px}}
 .g-keys{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:4px}
 #gta .g-keys button{all:unset;box-sizing:border-box;pointer-events:auto;display:flex;justify-content:center;align-items:center;gap:6px;height:34px;background:#e6d9fc;border:2px solid #070510;box-shadow:inset 0 3px #fff,inset 0 -4px #a188c7,0 2px #09051a;color:#100925;cursor:pointer;touch-action:manipulation}
 #gta .g-keys button[data-radio=toggle]{background:var(--gold);box-shadow:inset 0 3px #fff2aa,inset 0 -4px #ea852f,0 2px #09051a}
@@ -3627,7 +3669,7 @@ html:not(.serious,.fx-muted) .g-radio.on .g-song span{animation:gTrack 9s linear
 }
 @media (pointer:coarse){
   .g-radio{left:calc(10px + env(safe-area-inset-left,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));width:214px;grid-template-columns:44px minmax(0,1fr)}
-  .g-speaker:last-child,.g-keys kbd{display:none}
+  .g-speaker:nth-last-child(2),.g-keys kbd{display:none}
   #gta .g-keys button{height:38px}
 }
 @media (pointer:coarse) and (min-height:521px){

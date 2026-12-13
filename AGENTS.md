@@ -104,6 +104,8 @@ The servers run in Docker on the owner's host, behind HTTPS at the API origin ab
 
 ## Cache-busting `?v=` tokens
 
+- For a main-page release, advance the numeric `bm-release` meta in `index.html` (YYYYMMDDNN). Keep the individual asset tokens too.
+
 GitHub Pages ignores the query string but serves `max-age=600`, and browsers keep old module copies. Change the token on every include whose file changed (README rule 4, extended):
 
 - `index.html`: every `js/*.js` and `css/*.css` include carries `?v=`.
