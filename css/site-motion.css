@@ -70,6 +70,16 @@ html.web .food-transition {
 }
 html.web.sheet-open.food-departure .sheet-bar { display:none }
 /* Размываем весь кадр одним слоем под активной кнопкой. */
+@property --menu-tilt {
+  syntax:"<angle>";
+  inherits:false;
+  initial-value:0deg;
+}
+@keyframes menu-sway {
+  0%, 100% { --menu-tilt:0deg }
+  25% { --menu-tilt:-3deg }
+  75% { --menu-tilt:3deg }
+}
 @media (any-hover:hover) and (any-pointer:fine) {
   html.bm-site:not(.serious):not(.fx-muted):not(.section-open) #menu {
     transition:z-index 0s .24s;
@@ -106,10 +116,13 @@ html.web.sheet-open.food-departure .sheet-bar { display:none }
   }
   html.bm-site:not(.serious):not(.fx-muted):not(.section-open) body #menu .menu-btn:is(.is-spotlit,.is-landing) {
     z-index:11;
-    transform:translate(var(--focus-x),var(--focus-y)) scale(var(--focus-scale));
+    transform:translate(var(--focus-x),var(--focus-y)) scale(var(--focus-scale)) rotate(var(--menu-tilt,0deg));
     transition-delay:0s;
       border-color:color-mix(in srgb,var(--silk-color) 60%,white);
       box-shadow:0 20px 46px #010817aa, 0 0 30px color-mix(in srgb,var(--silk-color) 55%,transparent), inset 0 1px #ffffff38;
+  }
+  html.bm-site:not(.serious):not(.fx-muted):not(.section-open) body #menu .menu-btn.is-spotlit {
+    animation:menu-sway 4.8s ease-in-out 1s infinite;
   }
   html.bm-site:not(.serious):not(.fx-muted) body #menu .menu-btn.is-landing {
     transition:none;

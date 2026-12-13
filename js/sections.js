@@ -123,7 +123,8 @@
       var y = dy + b.top + (b.height - h) / 2;
       return {
         offset:step.offset, easing:step.easing || 'linear',
-        transform:'translate(' + x + 'px,' + y + 'px) scale(' + sx * b.width / w + ',' + sy * b.height / h + ')',
+        transform:step.offset === 0 && origin.zoom ? origin.transform :
+          'translate(' + x + 'px,' + y + 'px) scale(' + sx * b.width / w + ',' + sy * b.height / h + ')',
         borderRadius:step.offset < .2 ? origin.radius : step.offset === .46 ? '7px' : '0px',
         borderColor:step.offset === 0 ? origin.border : color
       };
