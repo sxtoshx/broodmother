@@ -327,7 +327,7 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
   - winners computed rather than saved.
 - **README rules, binding:**
   1. **Animations must not depend on the OS "reduce motion" setting.** Don't wrap effects in `@media (prefers-reduced-motion)` and don't check `matchMedia('(prefers-reduced-motion…)')`. The site must behave the same either way; the site's own switches are 1С and СДВГ.
-     - Known conflict, to resolve with the owner, not on your own. The code checks reduced motion in `kal/app.css`, `kal/app.js` (`Modal`), `js/site-motion.js` (`SiteMotion.gentle`), `js/sections.js` and `css/site-motion.css`. `js/vote.js` and `js/photos.js` check it through `window.SiteMotion.gentle`.
+     - КАЛории manages its own reduced-motion behaviour in `kal/app.css` and `kal/app.js`.
      - Don't add more checks, and don't rip them out unasked.
   2. A new button gets its style through `window.loudBtn(el)`, not `Math.random()`.
   3. A new button style is one entry in `NEW` in `js/loud.js`.
@@ -404,4 +404,3 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
 - README describes an FX button. It was removed; СДВГ owns the main page's effects.
 - README says 14 hero pages; `#heroesView` now has 15 `.hero-panel`s (Бекс и Богг was added).
 - README's repo-structure block predates `kal/`, `js/web.js`, `js/sections.js`, the motion files and `css/`.
-- The reduced-motion rule conflicts with current code (rule 1 above).

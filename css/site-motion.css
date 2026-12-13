@@ -41,12 +41,6 @@ html:has(#loginWrap:not([hidden]),#lightbox:not([hidden])) :is(#heroesView,#phot
   html:not(.fx-muted):not(.serious) #gallery .shot img{transition:transform .28s cubic-bezier(.16,1,.3,1)}
   html:not(.fx-muted):not(.serious) #gallery .shot:hover img{transform:scale(1.035)}
 }
-@media(prefers-reduced-motion:reduce){
-  html.winter.web-in:not(.fx-muted):not(.serious) .hero h1{animation:site-soft .14s ease-out}
-  html:not(.fx-muted):not(.serious) .hero-panel.hero-arriving.active :is(.art,.intro>:not(.art)){animation:site-soft .14s ease-out}
-  html:not(.fx-muted):not(.serious) #gallery .shot:hover img{transform:none}
-}
-@keyframes site-soft{from{opacity:.7}}
 
 #menu .menu-games { --silk-color:#ff5043 }
 #menu [data-view="heroesView"] { --silk-color:#ff982e }
@@ -126,11 +120,6 @@ html.web.sheet-open.food-departure .sheet-bar { display:none }
   }
   html.bm-site:not(.serious):not(.fx-muted) body #menu .menu-btn.is-landing {
     transition:none;
-  }
-  @media (prefers-reduced-motion:reduce) {
-    html.bm-site:not(.serious):not(.fx-muted) body #menu .menu-btn {
-      transition-property:box-shadow,border-color;
-    }
   }
 }
 /* Keep the same blur behind the expanding button until the sheet covers it. */

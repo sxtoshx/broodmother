@@ -250,7 +250,6 @@
     lb.hidden = false;
     lb.querySelector('button').focus({preventScroll:true});
     if (document.documentElement.matches('.fx-muted,.serious')) return;
-    if (window.SiteMotion && window.SiteMotion.gentle.matches) { window.SiteMotion.enter(lbImg); return; }
     function enter() {
       if (run !== photoRun || lb.hidden || !lbImg.naturalWidth) return;
       var to = lbImg.getBoundingClientRect();

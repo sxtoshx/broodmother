@@ -23,8 +23,7 @@
 
   var view = document.getElementById('voteView');
   var reduce = { get matches() {
-    return document.documentElement.matches('.fx-muted,.serious') ||
-      !!(window.SiteMotion && window.SiteMotion.gentle.matches);
+    return document.documentElement.matches('.fx-muted,.serious');
   } };
   var session = localStorage.getItem(SESSION_KEY) || '', loginReady = null;
   var snap = null, B = null, offset = 0, round = -1, fights = [], cur = 0;

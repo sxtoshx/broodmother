@@ -16,7 +16,6 @@
   var silk = "cubic-bezier(.22,.8,.24,1)";
   var home = [].slice.call(document.querySelectorAll('.hero,#menu,footer'));
   var backdrop = document.getElementById('bgBeast');
-  var gentle = matchMedia('(prefers-reduced-motion: reduce)');
   function effects() {
     return !root.matches('.fx-muted,.serious') && typeof bar.animate === 'function';
   }
@@ -50,7 +49,7 @@
         run.button.getBoundingClientRect();
         requestAnimationFrame(function () { run.button.classList.remove('is-landing'); });
       }
-      if (run.removeSilk && web() && !gentle.matches && effects()) {
+      if (run.removeSilk && web() && effects()) {
         run.button.animate([
           { scale:1, rotate:'0deg', filter:'brightness(1)' },
           { scale:1.095, rotate:'-2.5deg', filter:'brightness(1.7)', offset:.22 },
@@ -181,7 +180,7 @@
       button: section.button, panel: panel, wasInert: panel.inert, inert: [],
       width: innerWidth, height: innerHeight,
       external: section.external, animations: [], zoom: fixed && origin.zoom,
-      duration: fixed && !gentle.matches ? 1200 : 480
+      duration: fixed ? 1200 : 480
     };
     if (fixed) {
       home.forEach(function (node) { run.inert.push([node, node.inert]); node.inert = true; });
@@ -195,7 +194,7 @@
         });
       }
     }
-    if (fixed && !gentle.matches && origin.rect.width && origin.rect.height) {
+    if (fixed && origin.rect.width && origin.rect.height) {
       unfold(run, origin);
     } else {
       var accent = getComputedStyle(run.button).getPropertyValue('--silk-color').trim();
@@ -214,7 +213,6 @@
   addEventListener('resize', function () {
     if (portal && (portal.width !== innerWidth || portal.height !== innerHeight)) stopPortal(true);
   });
-  gentle.addEventListener('change', function () { stopPortal(true); });
 
   // Calories is a real navigation. Keep the final frame until the browser swaps
   // documents and mark only this history entry for the trip back.
