@@ -7,7 +7,7 @@ struct StoriesRow: View {
     var body: some View {
         ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: 14) {
-                Button { add(UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .library) } label: {
+                AddMenu(add: add) {
                     VStack(spacing: 6) {
                         ZStack {
                             Circle().fill(Color.card)
@@ -197,8 +197,7 @@ struct StoryView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let person, let post, let current = mealIndex {
-                RemoteImage(url: model.url(post.photo), pixels: 1200, placeholder: .black)
-                    .scaledToFit()
+                RemoteImage(url: model.url(post.photo), pixels: 1200, placeholder: .black, mode: .fit)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .ignoresSafeArea()
                     .overlay {

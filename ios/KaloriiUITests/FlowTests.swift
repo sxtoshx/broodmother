@@ -55,6 +55,38 @@ final class FlowTests: XCTestCase {
         app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
     }
 
+    private func assertSquareAndOnScreen(_ element: XCUIElement, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let frame = element.frame, screen = app.windows.firstMatch.frame
+        XCTAssertEqual(frame.width, frame.height, accuracy: 1, "\(element.identifier) is \(frame.size), not square", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(frame.minX, screen.minX - 0.5, "\(element.identifier) starts off screen", file: file, line: line)
+        XCTAssertLessThanOrEqual(frame.maxX, screen.maxX + 0.5, "\(element.identifier) ends off screen", file: file, line: line)
+    }
+
+    func testPhotosOfAnyShapeStayInsideTheirSquares() async throws {
+        let eve = try await session(303, "Ева")
+        let ids = try await posts(by: 101, session: eve) + posts(by: 202, session: eve)
+        let app = launch(eve)
+        let first = app.buttons["tile-\(ids.max() ?? 0)"]
+        XCTAssertTrue(first.waitForExistence(timeout: Self.wait))
+        for id in ids where app.buttons["tile-\(id)"].exists {
+            assertSquareAndOnScreen(app.buttons["tile-\(id)"], in: app)
+            let picture = app.buttons["tile-\(id)"].images.firstMatch
+            if picture.exists { assertSquareAndOnScreen(picture, in: app) }
+        }
+        for period in ["day"] where app.buttons["pin-\(period)"].exists {
+            XCTAssertLessThanOrEqual(app.buttons["pin-\(period)"].frame.maxX, app.windows.firstMatch.frame.maxX)
+        }
+        first.tap()
+        let photo = app.descendants(matching: .any)["photo"]
+        XCTAssertTrue(photo.waitForExistence(timeout: Self.wait))
+        assertSquareAndOnScreen(photo, in: app)
+        let picture = photo.images.firstMatch.exists ? photo.images.firstMatch : photo
+        assertSquareAndOnScreen(picture, in: app)
+        XCTAssertLessThanOrEqual(app.staticTexts["kcal"].frame.maxX, app.windows.firstMatch.frame.maxX)
+        XCTAssertGreaterThanOrEqual(app.staticTexts["kcal"].frame.minX, 0)
+        shot("11-shapes")
+    }
+
     private func eventually(_ check: () async throws -> Bool) async throws {
         for _ in 0..<30 {
             if try await check() { return }
@@ -146,7 +178,7 @@ final class FlowTests: XCTestCase {
         let app = launch(liza)
         let camera = app.buttons["camera"]
         XCTAssertTrue(camera.waitForExistence(timeout: Self.wait))
-        camera.press(forDuration: 1.2)
+        camera.tap()
         let library = app.buttons["Выбрать из фото"]
         XCTAssertTrue(library.waitForExistence(timeout: Self.wait))
         library.tap()
@@ -166,6 +198,9 @@ final class FlowTests: XCTestCase {
         let camera = app.buttons["camera"]
         XCTAssertTrue(camera.waitForExistence(timeout: Self.wait))
         camera.tap()
+        let shoot = app.buttons["Снять тарелку"]
+        XCTAssertTrue(shoot.waitForExistence(timeout: Self.wait))
+        shoot.tap()
         XCTAssertTrue(app.buttons["PhotoCapture"].waitForExistence(timeout: Self.wait))
         shot("06b-camera")
         app.buttons["DismissButton"].tap()

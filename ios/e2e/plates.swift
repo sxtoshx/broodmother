@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 let arguments = CommandLine.arguments
 let folder = URL(fileURLWithPath: arguments.count > 1 ? arguments[1] : "plates")
 let count = arguments.count > 2 ? Int(arguments[2]) ?? 8 : 8
-let side = 900
+let sizes = [(900, 900), (1200, 800), (800, 1200)]
 
 struct Seeded: RandomNumberGenerator {
     var state: UInt64
@@ -22,9 +22,12 @@ let foods = [color(0.85, 0.35, 0.2), color(0.95, 0.8, 0.35), color(0.4, 0.65, 0.
 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 for index in 0..<count {
     var random = Seeded(state: UInt64(index + 1) * 7919)
-    let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    let (width, height) = sizes[index % sizes.count]
+    let dx = Double(width - 900) / 2, dy = Double(height - 900) / 2
+    let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
     context.setFillColor(color(0.35 + Double(index % 3) * 0.08, 0.22, 0.14))
-    context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    context.translateBy(x: dx, y: dy)
     context.setFillColor(color(0.97, 0.97, 0.95))
     context.fillEllipse(in: CGRect(x: 90, y: 90, width: 720, height: 720))
     context.setFillColor(color(0.9, 0.9, 0.88))

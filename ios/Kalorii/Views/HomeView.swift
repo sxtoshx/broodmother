@@ -292,24 +292,8 @@ struct CameraButton: View {
     let add: (Source) -> Void
     @State private var bounce = 0
 
-    private var hasCamera: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
-
     var body: some View {
-        Group {
-            if hasCamera {
-                Menu {
-                    if let me = model.me { Text("Осталось \(Format.estimates(me.left)) сегодня") }
-                    Button { add(.camera) } label: { Label("Снять тарелку", systemImage: "camera") }
-                    Button { add(.library) } label: { Label("Выбрать из фото", systemImage: "photo.on.rectangle") }
-                } label: {
-                    face
-                } primaryAction: {
-                    add(.camera)
-                }
-            } else {
-                Button { add(.library) } label: { face }
-            }
-        }
+        AddMenu(add: add) { face }
         .buttonStyle(Squish())
         .sensoryFeedback(.impact(weight: .medium), trigger: bounce)
         .simultaneousGesture(TapGesture().onEnded { bounce += 1 })
@@ -331,6 +315,25 @@ struct CameraButton: View {
         .frame(width: 74, height: 74)
         .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1))
         .shadow(color: Color.accentColor.opacity(0.45), radius: 18, y: 8)
+    }
+}
+
+struct AddMenu<Face: View>: View {
+    @Environment(AppModel.self) private var model
+    let add: (CameraButton.Source) -> Void
+    @ViewBuilder let face: Face
+
+    var body: some View {
+        Menu {
+            Button { add(.library) } label: { Label("Выбрать из фото", systemImage: "photo.on.rectangle") }
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button { add(.camera) } label: { Label("Снять тарелку", systemImage: "camera") }
+            }
+            if let me = model.me { Text("Осталось \(Format.estimates(me.left)) сегодня") }
+        } label: {
+            face
+        }
+        .menuOrder(.fixed)
     }
 }
 

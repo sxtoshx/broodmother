@@ -85,20 +85,21 @@ struct RemoteImage: View {
     let url: URL?
     var pixels: CGFloat = 480
     var placeholder: Color = Color("Raised")
+    var mode: ContentMode = .fill
 
     @State private var image: UIImage?
 
     var body: some View {
-        ZStack {
-            placeholder
-            if let shown = image ?? url.flatMap({ ImageStore.shared.cached($0, pixels: pixels) }) {
-                Image(uiImage: shown)
-                    .resizable()
-                    .scaledToFill()
-                    .transition(.opacity)
+        placeholder
+            .overlay {
+                if let shown = image ?? url.flatMap({ ImageStore.shared.cached($0, pixels: pixels) }) {
+                    Image(uiImage: shown)
+                        .resizable()
+                        .aspectRatio(contentMode: mode)
+                        .transition(.opacity)
+                }
             }
-        }
-        .clipped()
+            .clipped()
         .task(id: url) {
             guard let url else { return }
             if let ready = ImageStore.shared.cached(url, pixels: pixels) {
