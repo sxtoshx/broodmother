@@ -266,7 +266,7 @@ struct BoardView: View {
                                     .frame(width: 26)
                                 Avatar(path: row.avatar, name: row.name, size: 36)
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(row.me ? "Ты" : row.name).font(.body.weight(row.me ? .heavy : .semibold))
+                                    Text(row.name).font(.body.weight(row.me ? .heavy : .semibold))
                                     Text(Format.plates(row.photos)).font(.caption).foregroundStyle(Color.muted)
                                 }
                                 Spacer()

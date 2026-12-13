@@ -4,10 +4,17 @@ import TelegramLogin
 
 enum Route: Hashable {
     case post(Int)
+    case thread(Int, comment: Int)
     case person(Int)
     case board
     case settings
     case blocked
+    case inbox
+}
+
+struct Pending: Equatable {
+    let image: UIImage
+    let count: Int
 }
 
 struct Toast: Identifiable, Equatable {
@@ -53,6 +60,7 @@ final class AppModel {
     static let flameFrom = 3
     static let maxComment = 300
     static let maxNote = 200
+    static let maxShots = 4
 
     enum Phase: Equatable { case boot, gate, app }
 
@@ -71,7 +79,8 @@ final class AppModel {
     var pins: Pins?
     var incoming: [Int] = []
     var atTop = true
-    var pending: UIImage?
+    var pending: Pending?
+    var unread = 0
     var toast: Toast?
     var path: [Route] = []
     var story: Story?
@@ -79,8 +88,10 @@ final class AppModel {
     var pushStatus: PushStatus = .unknown
     var seen: Set<Int> = Set(UserDefaults.standard.array(forKey: "kalSeen") as? [Int] ?? [])
     var scrollToTop = 0
+    var healthStatus: HealthStatus = .unsupported
 
     let origin: URL
+    let health = Health()
     let telegramRedirect: String
     private var session: String?
     private var telegramReturned = false
@@ -109,6 +120,7 @@ final class AppModel {
         }
         #endif
         self.origin = origin
+        healthStatus = health.status
     }
 
     func url(_ path: String) -> URL? { path.isEmpty ? nil : api.url(path) }
@@ -231,6 +243,7 @@ final class AppModel {
     private func forgetSession() {
         session = nil
         Keychain.write("session", nil)
+        disableHealth()
         me = nil
         posts = [:]
         feed = []
@@ -239,6 +252,7 @@ final class AppModel {
         pins = nil
         mayor = nil
         incoming = []
+        unread = 0
         loaded = false
         settings = nil
         path = []
@@ -299,7 +313,25 @@ final class AppModel {
         fresh = page.fresh ?? []
         pins = page.pins
         mayor = page.mayor
+        if let count = page.unread { show(unread: count) }
         loaded = true
+    }
+
+    private func show(unread count: Int) {
+        guard count != unread else { return }
+        unread = count
+        if pushStatus == .on { UNUserNotificationCenter.current().setBadgeCount(count) }
+    }
+
+    func inbox() async throws -> Inbox {
+        let inbox: Inbox = try await api.get("/inbox")
+        show(unread: inbox.unread)
+        return inbox
+    }
+
+    func read(through at: Millis) async {
+        guard let result: Unread = try? await api.post("/inbox/seen", ["at": .int(at)]) else { return }
+        show(unread: result.unread)
     }
 
     func showIncoming() {
@@ -349,6 +381,7 @@ final class AppModel {
         switch link {
         case .post(let id): path = [.post(id)]
         case .board: path = [.board]
+        case .inbox: path = [.inbox]
         }
     }
 
@@ -371,13 +404,15 @@ final class AppModel {
         }
     }
 
-    func estimate(_ jpeg: Data, preview: UIImage) async {
+    func estimate(_ jpegs: [Data], preview: UIImage) async {
+        guard !jpegs.isEmpty else { return }
         toast = nil
-        withAnimation(.spring(duration: 0.4)) { pending = preview }
+        withAnimation(.spring(duration: 0.4)) { pending = Pending(image: preview, count: jpegs.count) }
         scrollToTop += 1
         defer { withAnimation(.spring(duration: 0.4)) { pending = nil } }
         do {
-            let result: Estimate = try await api.post("/estimate", ["image": .string(Photo.dataURL(jpeg))])
+            let pictures = jpegs.map { JSON.string(Photo.dataURL($0)) }
+            let result: Estimate = try await api.post("/estimate", jpegs.count == 1 ? ["image": pictures[0]] : ["images": .array(pictures)])
             if let current = me { me = Me(id: current.id, name: current.name, avatar: current.avatar, eligible: current.eligible, left: result.left) }
             guard let post = result.post else {
                 show("Еды не нашёл. Участковый тоже ничего не нашёл.")
@@ -387,6 +422,7 @@ final class AppModel {
             ImageStore.shared.remember(preview, for: api.url(post.photo), pixels: 480)
             withAnimation(.spring(duration: 0.4)) { feed = [post.id] + feed.filter { $0 != post.id } }
             show("Опубликовано: \(Format.kcal(post))", action: .undoPost(post.id), seconds: Self.undoSeconds)
+            await health.save([post])
             await refresh()
         } catch {
             fail(error)
@@ -401,6 +437,7 @@ final class AppModel {
             let _: Done = try await api.post("/delete", ["id": .int(id)])
             posts[id] = nil
             if undo { show("Отменено") }
+            await health.remove(id)
             await refresh()
         } catch {
             if let index { feed.insert(id, at: min(index, feed.count)) }
@@ -412,6 +449,7 @@ final class AppModel {
         do {
             let edited: Edited = try await api.post("/edit", ["id": .int(id), "parts": .array(parts.map { ["base": .int($0.base), "grams": .int($0.grams)] })])
             posts[id] = edited.post
+            await health.save([edited.post])
             return true
         } catch {
             fail(error)
@@ -422,7 +460,10 @@ final class AppModel {
     func fix(_ id: Int, note: String) async -> Bool {
         do {
             let result: Estimate = try await api.post("/fix", ["id": .int(id), "note": .string(note)])
-            if let post = result.post { posts[id] = post }
+            if let post = result.post {
+                posts[id] = post
+                await health.save([post])
+            }
             if let current = me { me = Me(id: current.id, name: current.name, avatar: current.avatar, eligible: current.eligible, left: result.left) }
             return true
         } catch {
@@ -437,9 +478,13 @@ final class AppModel {
         return thread.comments
     }
 
-    func say(_ id: Int, text: String, replyTo: Int?) async -> [Comment]? {
+    func say(_ id: Int, text: String, parent: Comment?, mentions: [Int]) async -> [Comment]? {
         do {
-            let thread: Thread = try await api.post("/comment", ["meal": .int(id), "text": .string(text), "reply_to": replyTo.map { .int($0) } ?? .null])
+            let thread: Thread = try await api.post("/comment", [
+                "meal": .int(id), "text": .string(text),
+                "parent": parent.map { .int($0.id) } ?? .null, "reply_to": parent.map { .int($0.author) } ?? .null,
+                "mentions": .array(mentions.map { .int($0) }),
+            ])
             if let post = posts[id] { posts[id] = post.with(comments: thread.comments.count) }
             return thread.comments
         } catch {
@@ -472,6 +517,7 @@ final class AppModel {
     }
 
     func setting(_ key: String, _ on: Bool) async {
+        settings?.set(key, on)
         do {
             settings = try await api.post("/settings", .object([key: .bool(on)]))
             if key == "hide_kcal" || key == "hide_stats" || key == "hide_rank" { await refresh() }
@@ -536,6 +582,21 @@ final class AppModel {
         guard !seen.contains(id) else { return }
         seen.insert(id)
         UserDefaults.standard.set(Array(seen.sorted().suffix(500)), forKey: "kalSeen")
+    }
+
+    func enableHealth() async {
+        healthStatus = await health.enable()
+        guard healthStatus == .on, let me else { return }
+        if let mine = try? await person(me.id) { await health.save(mine.meals) }
+    }
+
+    func disableHealth() {
+        health.disable()
+        healthStatus = health.status
+    }
+
+    func refreshHealth() {
+        healthStatus = health.status
     }
 
     func refreshPush() async {

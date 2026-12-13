@@ -101,6 +101,21 @@ nonisolated enum Format {
         }
     }
 
+    static func notice(_ notice: Notice) -> String {
+        let dish = notice.dish.map { "«\($0)»" } ?? "тарелку"
+        switch notice.kind {
+        case .reply: return "ответ на твой комментарий"
+        case .mention: return "упоминание"
+        case .comment: return "комментарий к \(dish)"
+        case .reaction: return "реакция на \(dish)"
+        case .won: return "Твоя тарелка \(dish) — \(notice.period.map { $0.title.lowercased() } ?? "победитель")"
+        case .mayor: return "Ты — мэр недели"
+        case .other: return ""
+        }
+    }
+
+    static func badge(_ n: Int) -> String { n > 9 ? "9+" : "\(n)" }
+
     static func revealText(_ period: Period) -> String {
         switch period {
         case .day: "выберут завтра"
@@ -113,10 +128,12 @@ nonisolated enum Format {
 nonisolated enum DeepLink: Equatable, Sendable {
     case post(Int)
     case board
+    case inbox
 
     init?(_ text: String) {
         guard let hash = text.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).last.map(String.init), text.contains("#") else { return nil }
         if hash == "board" { self = .board; return }
+        if hash == "inbox" { self = .inbox; return }
         guard hash.first == "p", let id = Int(hash.dropFirst()), id > 0 else { return nil }
         self = .post(id)
     }

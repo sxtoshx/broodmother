@@ -52,6 +52,12 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>KalHealth</key>
+	<string>$(KAL_HEALTH)</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>КАЛории ничего не читает из «Здоровья», только записывает калории твоих тарелок.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>КАЛории записывает в «Здоровье» калории, белки, жиры и углеводы твоих тарелок, чтобы они были рядом с остальными данными о питании.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Камера нужна, чтобы сфоткать тарелку, — нейросеть посчитает калории.</string>
 	<key>UIAppFonts</key>

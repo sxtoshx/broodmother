@@ -24,7 +24,7 @@ struct StoriesRow: View {
                 .accessibilityIdentifier("ate")
                 ForEach(model.fresh) { person in
                     Button { model.story = Story(person: person.id, meal: firstUnseen(person)) } label: {
-                        Ring(person: person, seen: person.meals.allSatisfy { model.seen.contains($0.id) }, me: person.id == model.me?.id)
+                        Ring(person: person, seen: person.meals.allSatisfy { model.seen.contains($0.id) })
                     }
                     .buttonStyle(Squish())
                     .accessibilityIdentifier("story-\(person.id)")
@@ -52,7 +52,6 @@ struct StoriesRow: View {
 struct Ring: View {
     let person: Fresh
     let seen: Bool
-    let me: Bool
 
     var body: some View {
         VStack(spacing: 6) {
@@ -66,7 +65,7 @@ struct Ring: View {
                     Flame(days: streak).offset(x: 4, y: 2)
                 }
             }
-            Text(me ? "Ты" : person.name)
+            Text(person.name)
                 .font(.caption)
                 .foregroundStyle(seen ? Color.muted : Color.cream)
                 .lineLimit(1)
@@ -254,7 +253,7 @@ struct StoryView: View {
                 HStack(spacing: 10) {
                     Avatar(path: person.avatar, name: person.name, size: 34)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(person.id == model.me?.id ? "Ты" : person.name).font(.subheadline.weight(.bold))
+                        Text(person.name).font(.subheadline.weight(.bold))
                         Text(Format.ago(post.at)).font(.caption).opacity(0.75)
                     }
                 }

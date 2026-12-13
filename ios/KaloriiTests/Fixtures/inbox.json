@@ -1,0 +1,56 @@
+{
+ "items": [
+  {
+   "id": "c3",
+   "kind": "reply",
+   "at": 1797144631563,
+   "unread": true,
+   "author": 202,
+   "name": "Боб",
+   "avatar": "/api/food/avatar/202?exp=1&sig=x",
+   "meal": 6,
+   "dish": "Шаурма",
+   "photo": "/api/food/photo/6?exp=1&sig=x",
+   "comment": 3,
+   "text": "@Аня не дам"
+  },
+  {
+   "id": "r9",
+   "kind": "reaction",
+   "at": 1797144631000,
+   "unread": false,
+   "author": 303,
+   "name": "Ева",
+   "avatar": "/api/food/avatar/303?exp=1&sig=x",
+   "meal": 6,
+   "dish": "Шаурма",
+   "photo": null,
+   "reaction": "fire"
+  },
+  {
+   "id": "wday1797100000000",
+   "kind": "won",
+   "period": "day",
+   "start": 1797100000000,
+   "at": 1797186400000,
+   "unread": false,
+   "meal": 6,
+   "dish": "Шаурма",
+   "photo": null
+  },
+  {
+   "id": "m1797000000000",
+   "kind": "mayor",
+   "start": 1797000000000,
+   "at": 1797604800000,
+   "unread": false
+  },
+  {
+   "id": "x1",
+   "kind": "birthday",
+   "at": 1,
+   "unread": false
+  }
+ ],
+ "unread": 1
+}

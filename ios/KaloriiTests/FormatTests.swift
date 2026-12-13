@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import UIKit
+import HealthKit
 @testable import Kalorii
 
 private final class Marker {}
@@ -102,5 +103,117 @@ private func perm(_ text: String) -> Millis {
         #expect(back.size == CGSize(width: 1024, height: 683))
         #expect(jpeg.starts(with: [0xFF, 0xD8]))
         #expect(jpeg.count < 1_000_000)
+    }
+}
+
+private func comment(_ id: Int, parent: Int? = nil, author: Int = 202, name: String = "Боб", text: String = "ок", mentions: [Mention] = []) -> Kalorii.Comment {
+    Kalorii.Comment(id: id, author: author, name: name, avatar: "", at: Millis(id), text: text, replyToName: nil, parent: parent, mentions: mentions, mine: false, removable: false)
+}
+
+@Suite struct Threads {
+    @Test func `replies hang under their root in order and roots keep their own order`() {
+        let branches = Branch.of([comment(1), comment(2), comment(3, parent: 1), comment(4, parent: 2), comment(5, parent: 1)])
+        #expect(branches.map(\.root.id) == [1, 2])
+        #expect(branches.map { $0.replies.map(\.id) } == [[3, 5], [4]])
+    }
+
+    @Test func `a reply whose root is gone stands on its own where it was written`() {
+        let branches = Branch.of([comment(2), comment(3, parent: 1), comment(4, parent: 2)])
+        #expect(branches.map(\.root.id) == [2, 3])
+        #expect(branches.first?.replies.map(\.id) == [4])
+    }
+
+    @Test func `a thread with a reply decodes with its parent and mentions`() throws {
+        let thread = try fixture("comments", as: Thread.self)
+        let reply = try #require(thread.comments.last)
+        #expect(reply.parent == 1)
+        #expect(reply.mentions == [Mention(id: 202, name: "Боб")])
+        #expect(Branch.of(thread.comments).count == 2)
+    }
+}
+
+@Suite struct Mentions {
+    private let people = [Someone(id: 1, name: "Аня", avatar: ""), Someone(id: 2, name: "Антон Палыч", avatar: ""), Someone(id: 3, name: "Боб", avatar: ""), Someone(id: 4, name: "Жанна", avatar: "")]
+
+    @Test(arguments: [("@Ан", "Ан"), ("привет @", ""), ("ну @Антон П", "Антон П"), ("@аня", "аня")])
+    func `the word after the last at sign is the query`(draft: String, query: String) {
+        #expect(Mentioning(draft)?.query == query)
+    }
+
+    @Test(arguments: ["почта@ya.ru", "без собаки", "@Аня\nпривет", "@ Аня", "@\(String(repeating: "я", count: 25))"])
+    func `addresses, line breaks and long tails are not mentions`(draft: String) {
+        #expect(Mentioning(draft) == nil)
+    }
+
+    @Test func `names that start with the query come first, then names that contain it`() {
+        #expect(Mentioning("@ан")?.matches(people).map(\.id) == [1, 2, 4])
+        #expect(Mentioning("@")?.matches(people).count == 4)
+        #expect(Mentioning("@Аня ")?.matches(people).isEmpty == true)
+    }
+
+    @Test func `the people list keeps the first of each person and never offers me`() {
+        let list = Mentioning.people([[people[2]], people, [people[0]]], except: 4)
+        #expect(list.map(\.id) == [3, 1, 2])
+    }
+
+    @Test func `only picked people whose name is still in the text are sent`() {
+        #expect(Mentioning.mentioned([people[0], people[2], people[0]], in: "@Аня глянь") == [1])
+        #expect(Mentioning.mentioned([people[0], people[2]], in: "@Аняша и @Боб.") == [3])
+        #expect(Mentioning.mentioned([people[0]], in: "@Аняша, @Аня") == [1])
+    }
+
+    @Test func `a mention in a comment links to the person and an old reply name is only coloured`() {
+        let text = CommentText.attributed(comment(9, text: "@Боб и @Аня", mentions: [Mention(id: 101, name: "Аня")]))
+        let links = text.runs.compactMap { run in run.link.map { (String(text[run.range].characters), $0) } }
+        #expect(links.map(\.0) == ["@Аня"])
+        #expect(CommentText.person(links[0].1) == 101)
+        #expect(CommentText.person(URL(string: "kalorii://tglogin")!) == nil)
+    }
+}
+
+@Suite struct Notices {
+    @Test func `the inbox decodes every kind and keeps unknown ones harmless`() throws {
+        let inbox = try fixture("inbox", as: Inbox.self)
+        #expect(inbox.items.map(\.kind) == [.reply, .reaction, .won, .mayor, .other])
+        #expect(inbox.items[1].reaction == .fire)
+        #expect(Format.notice(inbox.items[0]) == "ответ на твой комментарий")
+        #expect(Format.notice(inbox.items[2]) == "Твоя тарелка «Шаурма» — блюдо дня")
+        #expect(Format.badge(12) == "9+")
+    }
+
+    @Test func `a push can open the inbox`() {
+        #expect(DeepLink("./#inbox") == .inbox)
+    }
+}
+
+@Suite struct HealthSamples {
+    @Test func `my plate becomes energy and three macros at the time I ate, each with its own sync id`() throws {
+        let feed = try fixture("feed", as: Feed.self)
+        let mine = try #require(feed.meals.first { $0.mine })
+        let samples = HealthRecord.samples(for: mine, version: 7)
+        #expect(samples.count == 4)
+        let energy = try #require(samples.first { $0.quantityType == HealthRecord.energy })
+        #expect(energy.quantity.doubleValue(for: .kilocalorie()) == Double(mine.middle ?? -1))
+        #expect(energy.startDate == Format.date(mine.at))
+        #expect(energy.metadata?[HKMetadataKeySyncIdentifier] as? String == "kal-\(mine.id)-HKQuantityTypeIdentifierDietaryEnergyConsumed")
+        #expect(energy.metadata?[HKMetadataKeySyncVersion] as? Int == 7)
+        #expect(Set(samples.compactMap { $0.metadata?[HKMetadataKeySyncIdentifier] as? String }) == Set(HealthRecord.syncIDs(mine.id)))
+    }
+
+    @Test func `someone else's plate never reaches Health`() throws {
+        let feed = try fixture("feed", as: Feed.self)
+        let theirs = try #require(feed.meals.first { !$0.mine })
+        #expect(HealthRecord.samples(for: theirs, version: 1).isEmpty)
+    }
+}
+
+@Suite struct Pictures {
+    @Test func `a plate from an older server shows its one photo, a newer one all of them`() throws {
+        let feed = try fixture("feed", as: Feed.self)
+        let post = try #require(feed.meals.first)
+        #expect(post.pictures == [post.photo])
+        let json = #"{"id":1,"author":2,"name":"Б","avatar":"","at":0,"items":[],"photo":"/a","photos":["/a","/b"],"mine":false,"likes":0,"kinds":{},"likers":[],"comments":0,"wins":[]}"#
+        let many = try API.decoder.decode(Post.self, from: Data(json.utf8))
+        #expect(many.pictures == ["/a", "/b"])
     }
 }

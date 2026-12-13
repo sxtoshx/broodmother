@@ -4,6 +4,7 @@ KAL_TEAM =
 KAL_BUNDLE_ID = ru.broodmother.kalorii
 KAL_TG_REDIRECT = kalorii:/$()/tglogin
 KAL_ENTITLEMENTS = Config/Kalorii.entitlements
+KAL_HEALTH = YES
 
 #include? "Local.xcconfig"
 

@@ -29,8 +29,10 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Namespace private var zoom
     @State private var picking = false
+    @State private var pickingSeveral = false
     @State private var shooting = false
     @State private var item: PhotosPickerItem?
+    @State private var items: [PhotosPickerItem] = []
 
     private struct Section: Identifiable {
         let start: Millis
@@ -69,7 +71,7 @@ struct HomeView: View {
                         } else if model.feed.isEmpty && model.pending == nil {
                             empty
                         }
-                        if let pending = model.pending { PendingTile(image: pending) }
+                        if let pending = model.pending { PendingTile(pending: pending) }
                         ForEach(sections) { section in
                             DaySection(start: section.start, ids: section.ids)
                         }
@@ -121,13 +123,14 @@ struct HomeView: View {
             await model.live()
         }
         .photosPicker(isPresented: $picking, selection: $item, matching: .images, preferredItemEncoding: .compatible)
+        .photosPicker(isPresented: $pickingSeveral, selection: $items, maxSelectionCount: AppModel.maxShots, selectionBehavior: .ordered, matching: .images, preferredItemEncoding: .compatible)
         .fullScreenCover(isPresented: $shooting) {
             CameraPicker { image in
                 shooting = false
                 guard let image else { return }
                 Task {
                     guard let jpeg = try? Photo.shrink(image) else { return model.show(Photo.unreadable) }
-                    await model.estimate(jpeg, preview: UIImage(data: jpeg) ?? image)
+                    await model.estimate([jpeg], preview: UIImage(data: jpeg) ?? image)
                 }
             }
             .ignoresSafeArea()
@@ -135,15 +138,26 @@ struct HomeView: View {
         .onChange(of: item) {
             guard let chosen = item else { return }
             item = nil
-            Task {
-                do {
-                    guard let data = try await chosen.loadTransferable(type: Data.self) else { throw APIError(status: 0, message: Photo.unreadable) }
-                    let jpeg = try await Photo.shrink(data)
-                    await model.estimate(jpeg, preview: UIImage(data: jpeg) ?? UIImage())
-                } catch {
-                    model.show((error as? APIError)?.message ?? Photo.unreadable)
-                }
+            Task { await publish([chosen]) }
+        }
+        .onChange(of: items) {
+            guard !items.isEmpty else { return }
+            let chosen = items
+            items = []
+            Task { await publish(chosen) }
+        }
+    }
+
+    private func publish(_ chosen: [PhotosPickerItem]) async {
+        do {
+            var jpegs: [Data] = []
+            for item in chosen {
+                guard let data = try await item.loadTransferable(type: Data.self) else { throw APIError(status: 0, message: Photo.unreadable) }
+                jpegs.append(try await Photo.shrink(data))
             }
+            await model.estimate(jpegs, preview: jpegs.first.flatMap(UIImage.init(data:)) ?? UIImage())
+        } catch {
+            model.show((error as? APIError)?.message ?? Photo.unreadable)
         }
     }
 
@@ -151,6 +165,7 @@ struct HomeView: View {
         switch source {
         case .camera: shooting = true
         case .library: picking = true
+        case .several: pickingSeveral = true
         }
     }
 
@@ -202,7 +217,30 @@ struct HomeView: View {
             Wordmark(size: 26)
                 .onTapGesture { model.scrollToTop += 1 }
         }
-        ToolbarItem(placement: .topBarTrailing) {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            NavigationLink(value: Route.inbox) {
+                Image(systemName: model.unread > 0 ? "bell.badge.fill" : "bell")
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(Color.accentColor, Color.cream)
+                    .symbolEffect(.bounce, value: model.unread)
+                    .overlay(alignment: .topTrailing) {
+                        if model.unread > 0 {
+                            Text(Format.badge(model.unread))
+                                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 5)
+                                .frame(minWidth: 18, minHeight: 18)
+                                .background(Color.accentColor, in: Capsule())
+                                .overlay(Capsule().strokeBorder(Color.canvas, lineWidth: 2))
+                                .offset(x: 10, y: -8)
+                                .transition(.scale.combined(with: .opacity))
+                        }
+                    }
+                    .animation(.spring(duration: 0.3), value: model.unread)
+            }
+            .accessibilityLabel(model.unread > 0 ? "Уведомления, новых: \(model.unread)" : "Уведомления")
+            .accessibilityIdentifier("inbox")
             NavigationLink(value: Route.board) {
                 Image(systemName: "crown.fill")
                     .foregroundStyle(Color.cheese)
@@ -216,10 +254,12 @@ struct HomeView: View {
     private func destination(_ route: Route) -> some View {
         switch route {
         case .post(let id): PostView(id: id).zoomTarget(id, zoom)
+        case .thread(let id, let comment): PostView(id: id, highlight: comment)
         case .person(let id): PersonView(id: id)
         case .board: BoardView()
         case .settings: SettingsView()
         case .blocked: BlockedView()
+        case .inbox: InboxView()
         }
     }
 }
@@ -260,20 +300,30 @@ struct DaySection: View {
 }
 
 struct PendingTile: View {
-    let image: UIImage
+    let pending: Pending
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(uiImage: image)
+            Image(uiImage: pending.image)
                 .resizable()
                 .scaledToFill()
                 .frame(width: 76, height: 76)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.black.opacity(0.35)) }
                 .overlay { ProgressView().tint(.white) }
+                .overlay(alignment: .bottomTrailing) {
+                    if pending.count > 1 {
+                        Text("×\(pending.count)")
+                            .font(.caption2.weight(.heavy))
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Color.accentColor, in: Capsule())
+                            .foregroundStyle(.white)
+                            .padding(4)
+                    }
+                }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Нейросеть считает…").font(.headline)
-                Text("Обычно пара секунд.").font(.subheadline).foregroundStyle(Color.muted)
+                Text(pending.count > 1 ? "\(pending.count) фото в одну тарелку. Пара секунд." : "Обычно пара секунд.").font(.subheadline).foregroundStyle(Color.muted)
             }
             Spacer()
         }
@@ -286,7 +336,7 @@ struct PendingTile: View {
 }
 
 struct CameraButton: View {
-    enum Source { case camera, library }
+    enum Source { case camera, library, several }
 
     @Environment(AppModel.self) private var model
     let add: (Source) -> Void
@@ -326,6 +376,8 @@ struct AddMenu<Face: View>: View {
     var body: some View {
         Menu {
             Button { add(.library) } label: { Label("Выбрать из фото", systemImage: "photo.on.rectangle") }
+            Button { add(.several) } label: { Label("Несколько блюд", systemImage: "square.stack") }
+                .accessibilityIdentifier("several")
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button { add(.camera) } label: { Label("Снять тарелку", systemImage: "camera") }
             }

@@ -3,23 +3,45 @@
   {
    "id": 1,
    "author": 202,
-   "name": "\u0411\u043e\u0431",
+   "name": "Боб",
    "avatar": "/api/food/avatar/202?exp=1797184800000&sig=1c5rfkeZOvRuOG7FS58ASyKNj3nSyRvzmeWcDIt6eTQ",
    "at": 1797144631561,
-   "text": "\u041e\u043f\u044f\u0442\u044c \u043f\u0435\u043b\u044c\u043c\u0435\u043d\u0438? \u041c\u044d\u0440 \u043d\u0435 \u043e\u0434\u043e\u0431\u0440\u044f\u0435\u0442.",
+   "text": "Опять пельмени? Мэр не одобряет.",
    "reply_to_name": null,
    "mine": false,
-   "removable": true
+   "removable": true,
+   "parent": null,
+   "mentions": []
   },
   {
    "id": 2,
    "author": 303,
-   "name": "\u0415\u0432\u0430",
+   "name": "Ева",
    "avatar": "/api/food/avatar/303?exp=1797184800000&sig=dTx44T_zwLohOJFQCyBev77xRoX2fD25zMpnDUy0fzM",
    "at": 1797144631562,
-   "text": "\u0412\u044b\u0433\u043b\u044f\u0434\u0438\u0442 \u0432\u043a\u0443\u0441\u043d\u043e",
+   "text": "Выглядит вкусно",
    "reply_to_name": null,
    "mine": false,
+   "removable": true,
+   "parent": null,
+   "mentions": []
+  },
+  {
+   "id": 3,
+   "author": 101,
+   "name": "Аня",
+   "avatar": "/api/food/avatar/101?exp=1797184800000&sig=x",
+   "at": 1797144631563,
+   "text": "@Боб это мэр одобряет",
+   "reply_to_name": "Боб",
+   "parent": 1,
+   "mentions": [
+    {
+     "id": 202,
+     "name": "Боб"
+    }
+   ],
+   "mine": true,
    "removable": true
   }
  ]

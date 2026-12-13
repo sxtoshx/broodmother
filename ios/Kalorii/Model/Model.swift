@@ -100,16 +100,19 @@ nonisolated struct Post: Decodable, Sendable, Hashable, Identifiable {
     let kcalHidden: Bool?
     let items: [String]
     let photo: String
+    let photos: [String]?
     let mine: Bool
     let removable: Bool?
     let joke: String?
-    let likes: Int
-    let reaction: Reaction?
-    let kinds: [String: Int]
-    let likers: [String]
-    let comments: Int
+    var likes: Int
+    var reaction: Reaction?
+    var kinds: [String: Int]
+    var likers: [String]
+    var comments: Int
     let wins: [Win]
     let detail: Detail?
+
+    var pictures: [String] { photos.flatMap { $0.isEmpty ? nil : $0 } ?? [photo] }
 
     var middle: Int? {
         guard let kcalMin, let kcalMax else { return nil }
@@ -123,15 +126,18 @@ nonisolated struct Post: Decodable, Sendable, Hashable, Identifiable {
     func count(_ reaction: Reaction) -> Int { kinds[reaction.rawValue] ?? 0 }
 
     func with(social: Social) -> Post {
-        Post(id: id, author: author, name: name, avatar: avatar, at: at, kcalMin: kcalMin, kcalMax: kcalMax, kcalHidden: kcalHidden,
-             items: items, photo: photo, mine: mine, removable: removable, joke: joke, likes: social.likes, reaction: social.reaction,
-             kinds: social.kinds, likers: social.likers, comments: comments, wins: wins, detail: detail)
+        var post = self
+        post.likes = social.likes
+        post.reaction = social.reaction
+        post.kinds = social.kinds
+        post.likers = social.likers
+        return post
     }
 
     func with(comments count: Int) -> Post {
-        Post(id: id, author: author, name: name, avatar: avatar, at: at, kcalMin: kcalMin, kcalMax: kcalMax, kcalHidden: kcalHidden,
-             items: items, photo: photo, mine: mine, removable: removable, joke: joke, likes: likes, reaction: reaction,
-             kinds: kinds, likers: likers, comments: count, wins: wins, detail: detail)
+        var post = self
+        post.comments = count
+        return post
     }
 }
 
@@ -200,6 +206,7 @@ nonisolated struct Feed: Decodable, Sendable {
     let mayor: Mayor?
     let fresh: [Fresh]?
     let pins: Pins?
+    let unread: Int?
 }
 
 nonisolated struct Streak: Decodable, Sendable, Hashable {
@@ -272,6 +279,11 @@ nonisolated struct Board: Decodable, Sendable {
     let mayor: Mayor?
 }
 
+nonisolated struct Mention: Decodable, Sendable, Hashable {
+    let id: Int
+    let name: String
+}
+
 nonisolated struct Comment: Decodable, Sendable, Hashable, Identifiable {
     let id: Int
     let author: Int
@@ -280,8 +292,64 @@ nonisolated struct Comment: Decodable, Sendable, Hashable, Identifiable {
     let at: Millis
     let text: String
     let replyToName: String?
+    let parent: Int?
+    let mentions: [Mention]?
     let mine: Bool
     let removable: Bool
+}
+
+nonisolated struct Branch: Hashable, Identifiable {
+    let root: Comment
+    let replies: [Comment]
+
+    var id: Int { root.id }
+
+    static func of(_ comments: [Comment]) -> [Branch] {
+        let present = Set(comments.map(\.id))
+        let rootOf: (Comment) -> Int = { comment in comment.parent.flatMap { present.contains($0) ? $0 : nil } ?? comment.id }
+        let replies = Dictionary(grouping: comments.filter { rootOf($0) != $0.id }, by: rootOf)
+        return comments.filter { rootOf($0) == $0.id }.map { Branch(root: $0, replies: replies[$0.id] ?? []) }
+    }
+}
+
+nonisolated struct Mentioning: Equatable {
+    static let longestQuery = 24
+
+    let query: String
+    let range: Range<String.Index>
+
+    init?(_ draft: String) {
+        guard let at = draft.lastIndex(of: "@") else { return nil }
+        let query = draft[draft.index(after: at)...]
+        guard draft[..<at].last.map(\.isWhitespace) ?? true, query.count <= Self.longestQuery, !query.contains(where: \.isNewline), !query.hasPrefix(" ") else { return nil }
+        self.query = String(query)
+        range = at..<draft.endIndex
+    }
+
+    func matches(_ people: [Someone]) -> [Someone] {
+        let wanted = query.lowercased()
+        let fitting = people.filter { $0.name.lowercased().hasPrefix(wanted) && $0.name.count > query.count }
+        let inside = wanted.isEmpty ? [] : people.filter { !$0.name.lowercased().hasPrefix(wanted) && $0.name.lowercased().contains(wanted) }
+        return Array((fitting + inside).prefix(5))
+    }
+
+    static func people(_ lists: [[Someone]], except me: Int?) -> [Someone] {
+        var seen: Set<Int> = me.map { [$0] } ?? []
+        return lists.joined().filter { seen.insert($0.id).inserted }
+    }
+
+    static func mentioned(_ picked: [Someone], in text: String) -> [Int] {
+        Array(Set(picked.filter { named($0.name, in: text) }.map(\.id))).sorted()
+    }
+
+    static func named(_ name: String, in text: String) -> Bool {
+        var rest = text[...]
+        while let found = rest.range(of: "@\(name)") {
+            if !(text[found.upperBound...].first.map { $0.isLetter || $0.isNumber || $0 == "_" } ?? false) { return true }
+            rest = text[found.upperBound...]
+        }
+        return false
+    }
 }
 
 nonisolated struct Thread: Decodable, Sendable {
@@ -293,8 +361,58 @@ nonisolated struct Settings: Codable, Sendable, Equatable {
     var hideStats: Bool
     var hideKcal: Bool
     var pushWon: Bool
+    var pushReplies: Bool?
     var pushComments: Bool
+    var pushReactions: Bool?
     var pushStreak: Bool
+
+    mutating func set(_ key: String, _ on: Bool) {
+        switch key {
+        case "hide_rank": hideRank = on
+        case "hide_stats": hideStats = on
+        case "hide_kcal": hideKcal = on
+        case "push_won": pushWon = on
+        case "push_replies": pushReplies = on
+        case "push_comments": pushComments = on
+        case "push_reactions": pushReactions = on
+        case "push_streak": pushStreak = on
+        default: break
+        }
+    }
+}
+
+nonisolated struct Notice: Decodable, Sendable, Hashable, Identifiable {
+    enum Kind: String, Decodable, Sendable {
+        case reply, mention, comment, reaction, won, mayor, other
+
+        init(from decoder: Decoder) throws {
+            self = Kind(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .other
+        }
+    }
+
+    let id: String
+    let kind: Kind
+    let at: Millis
+    let unread: Bool
+    let author: Int?
+    let name: String?
+    let avatar: String?
+    let meal: Int?
+    let comment: Int?
+    let text: String?
+    let reaction: Reaction?
+    let dish: String?
+    let photo: String?
+    let period: Period?
+}
+
+nonisolated struct Inbox: Decodable, Sendable {
+    let items: [Notice]
+    let unread: Int
+}
+
+nonisolated struct Unread: Decodable, Sendable {
+    let unread: Int
 }
 
 nonisolated struct Estimate: Decodable, Sendable {

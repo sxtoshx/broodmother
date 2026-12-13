@@ -60,17 +60,34 @@ struct Tile: View {
         RemoteImage(url: model.url(post.photo), pixels: 420)
             .aspectRatio(1, contentMode: .fit)
             .overlay(alignment: .bottomLeading) {
-                if post.likes > 0 {
-                    HStack(spacing: 2) {
-                        Text(Reaction.allCases.max { post.count($0) < post.count($1) }?.emoji ?? "❤️")
-                        Text("\(post.likes)").monospacedDigit()
+                HStack(spacing: 4) {
+                    if post.likes > 0 {
+                        HStack(spacing: 2) {
+                            Text(Reaction.allCases.max { post.count($0) < post.count($1) }?.emoji ?? "❤️")
+                            Text("\(post.likes)").monospacedDigit()
+                        }
+                        .modifier(TileBadge())
                     }
-                    .font(.caption2.weight(.bold))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .background(.black.opacity(0.55), in: Capsule())
-                    .foregroundStyle(.white)
-                    .padding(5)
+                    if post.comments > 0 {
+                        HStack(spacing: 3) {
+                            Image(systemName: "bubble.left.fill").font(.system(size: 9, weight: .bold))
+                            Text("\(post.comments)").monospacedDigit()
+                        }
+                        .modifier(TileBadge())
+                    }
+                }
+                .padding(5)
+                .accessibilityHidden(true)
+            }
+            .overlay(alignment: .topLeading) {
+                if post.pictures.count > 1 {
+                    Image(systemName: "square.stack.fill")
+                        .font(.caption2)
+                        .foregroundStyle(.white)
+                        .padding(5)
+                        .background(.black.opacity(0.55), in: Circle())
+                        .padding(5)
+                        .accessibilityHidden(true)
                 }
             }
             .overlay(alignment: .topTrailing) {
@@ -86,8 +103,19 @@ struct Tile: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(post.name): \(post.items.joined(separator: ", ")), \(Format.kcal(post))")
+            .accessibilityLabel("\(post.name): \(post.items.joined(separator: ", ")), \(Format.kcal(post))\(post.comments > 0 ? ", комментариев: \(post.comments)" : "")")
             .accessibilityAddTraits(.isButton)
+    }
+}
+
+struct TileBadge: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(.caption2.weight(.bold))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(.black.opacity(0.55), in: Capsule())
+            .foregroundStyle(.white)
     }
 }
 

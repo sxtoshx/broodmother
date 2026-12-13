@@ -236,6 +236,119 @@ final class FlowTests: XCTestCase {
         _ = try await call("/api/food/unblock", session: gosha, body: ["id": 202])
     }
 
+    private func comments(_ meal: Int, session: String) async throws -> [[String: Any]] {
+        let thread = try await call("/api/food/comments?meal=\(meal)", session: session) as? [String: Any]
+        return thread?["comments"] as? [[String: Any]] ?? []
+    }
+
+    private func field(_ app: XCUIApplication) -> XCUIElement {
+        app.textFields["comment-field"].exists ? app.textFields["comment-field"] : app.textViews["comment-field"]
+    }
+
+    func testRepliesHangUnderTheirCommentAndAtSuggestsPeople() async throws {
+        let eve = try await session(303, "Ева")
+        var target = 0, root = 0
+        for id in try await posts(by: 101, session: eve) {
+            if let first = try await comments(id, session: eve).first(where: { $0["author"] as? Int == 202 }) {
+                target = id
+                root = first["id"] as? Int ?? 0
+            }
+        }
+        XCTAssertGreaterThan(root, 0)
+        let app = launch(eve)
+        let tile = app.buttons["tile-\(target)"]
+        XCTAssertTrue(tile.waitForExistence(timeout: Self.wait))
+        tile.tap()
+        XCTAssertTrue(text(app, containing: "а мне нравится").waitForExistence(timeout: Self.wait))
+        XCTAssertFalse(app.staticTexts["Ты"].exists)
+        let reply = app.buttons["reply-\(root)"]
+        XCTAssertTrue(reply.waitForExistence(timeout: Self.wait))
+        reply.tap()
+        XCTAssertTrue(app.otherElements["replying"].waitForExistence(timeout: Self.wait) || text(app, containing: "Ответ Боб").exists)
+        field(app).typeText("согласна")
+        app.buttons["comment-send"].tap()
+        try await eventually {
+            let sent = try await self.comments(target, session: eve).first { ($0["text"] as? String)?.hasSuffix("согласна") == true }
+            return sent?["parent"] as? Int == root && sent?["reply_to_name"] as? String == "Боб"
+        }
+        field(app).tap()
+        field(app).typeText("@Ан")
+        let suggestion = app.buttons["mention-101"]
+        XCTAssertTrue(suggestion.waitForExistence(timeout: Self.wait))
+        shot("12-mention")
+        suggestion.tap()
+        field(app).typeText("кексик")
+        app.buttons["comment-send"].tap()
+        try await eventually {
+            let sent = try await self.comments(target, session: eve).first { ($0["text"] as? String)?.hasSuffix("@Аня кексик") == true }
+            return (sent?["mentions"] as? [[String: Any]])?.first?["id"] as? Int == 101
+        }
+        shot("13-thread")
+    }
+
+    func testInboxListsResponsesAndClearsTheBadge() async throws {
+        let ann = try await session(101, "Аня")
+        let app = launch(ann)
+        let bell = app.buttons["inbox"]
+        XCTAssertTrue(bell.waitForExistence(timeout: Self.wait))
+        try await eventually { bell.label.contains("новых") }
+        shot("14-bell")
+        bell.tap()
+        XCTAssertTrue(app.navigationBars["Уведомления"].waitForExistence(timeout: Self.wait))
+        XCTAssertTrue(text(app, containing: "упоминание").waitForExistence(timeout: Self.wait))
+        XCTAssertTrue(text(app, containing: "реакция на").exists)
+        shot("15-inbox")
+        try await eventually {
+            let inbox = try await self.call("/api/food/inbox", session: ann) as? [String: Any]
+            return inbox?["unread"] as? Int == 0
+        }
+        text(app, containing: "упоминание").tap()
+        XCTAssertTrue(text(app, containing: "попробуй, это лучше").waitForExistence(timeout: Self.wait))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(bell.waitForExistence(timeout: Self.wait))
+        XCTAssertFalse(bell.label.contains("новых"))
+    }
+
+    func testSeveralPhotosBecomeOnePlateYouCanSwipe() async throws {
+        let kira = try await session(707, "Кира")
+        let app = launch(kira)
+        let camera = app.buttons["camera"]
+        XCTAssertTrue(camera.waitForExistence(timeout: Self.wait))
+        camera.tap()
+        let several = app.buttons["Несколько блюд"]
+        XCTAssertTrue(several.waitForExistence(timeout: Self.wait))
+        several.tap()
+        let cells = app.images.matching(identifier: "PXGGridLayout-Info")
+        XCTAssertTrue(cells.firstMatch.waitForExistence(timeout: Self.wait))
+        cells.element(boundBy: 2).tap()
+        cells.element(boundBy: 3).tap()
+        shot("16-picker")
+        let add = app.buttons.matching(NSPredicate(format: "label IN %@ OR identifier IN %@", ["Добавить", "Add", "Готово", "Done"], ["Add", "Done"])).firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: Self.wait))
+        add.tap()
+        XCTAssertTrue(text(app, containing: "Опубликовано").waitForExistence(timeout: 30))
+        var mine = 0
+        try await eventually {
+            let feed = try await self.call("/api/food/feed", session: kira) as? [String: Any]
+            let post = (feed?["meals"] as? [[String: Any]] ?? []).first { $0["author"] as? Int == 707 }
+            mine = post?["id"] as? Int ?? 0
+            return (post?["photos"] as? [String])?.count == 2
+        }
+        let tile = app.buttons["tile-\(mine)"]
+        XCTAssertTrue(tile.waitForExistence(timeout: Self.wait))
+        tile.tap()
+        let photo = app.descendants(matching: .any)["photo"]
+        XCTAssertTrue(photo.waitForExistence(timeout: Self.wait))
+        let page = app.staticTexts["page"]
+        XCTAssertTrue(page.waitForExistence(timeout: Self.wait))
+        XCTAssertEqual(page.label, "Фото 1 из 2")
+        photo.swipeLeft()
+        try await eventually { page.label == "Фото 2 из 2" }
+        assertSquareAndOnScreen(photo, in: app)
+        shot("17-swipe")
+    }
+
     func testProfileSettingsContactAndBoard() async throws {
         let ann = try await session(101, "Аня")
         let app = launch(ann)
@@ -275,6 +388,8 @@ final class FlowTests: XCTestCase {
         app.buttons["board"].tap()
         XCTAssertTrue(app.navigationBars["Обжоры"].waitForExistence(timeout: Self.wait))
         XCTAssertTrue(text(app, containing: "ккал").waitForExistence(timeout: Self.wait))
+        XCTAssertTrue(text(app, containing: "Аня").exists)
+        XCTAssertFalse(app.staticTexts["Ты"].exists)
         shot("10-board")
     }
 }

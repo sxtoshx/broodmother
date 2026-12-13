@@ -62,18 +62,16 @@ const call = async (path, session, body) => {
 const login = async (id, name) => (await call('/login', null, { id_token: `dev:${id}:${name}` })).session;
 const plates = PLATES ? readdirSync(PLATES).filter((f) => f.endsWith('.jpg')).sort().map((f) => readFileSync(join(PLATES, f))) : [];
 let plate = 0;
-const post = async (session) => {
-  const bytes = plates[plate++ % plates.length];
-  const result = await call('/estimate', session, { image: `data:image/jpeg;base64,${bytes.toString('base64')}` });
-  return result.id;
-};
+const picture = () => `data:image/jpeg;base64,${plates[plate++ % plates.length].toString('base64')}`;
+const post = async (session) => (await call('/estimate', session, { image: picture() })).id;
+const album = async (session, count) => (await call('/estimate', session, { images: Array.from({ length: count }, picture) })).id;
 
 const ann = await login(101, 'Аня'), bob = await login(202, 'Боб'), eve = await login(303, 'Ева');
 await login(404, 'Дима');
 await login(505, 'Гоша');
 await login(606, 'Лиза');
 const day = 24 * 3600_000;
-if (plates.length >= 6) {
+if (plates.length >= 9) {
   clock.shift = -day;
   const yesterday = [await post(ann), await post(bob)];
   await call('/like', eve, { id: yesterday[0], kind: 'fire' });
@@ -87,8 +85,11 @@ if (plates.length >= 6) {
   await call('/like', eve, { id: a1, kind: 'heart' });
   await call('/like', bob, { id: a1, kind: 'lol' });
   await call('/like', ann, { id: b1, kind: 'drool' });
-  await call('/comment', bob, { meal: a2, text: 'Опять пельмени? Мэр не одобряет.' });
+  const root = (await call('/comment', bob, { meal: a2, text: 'Опять пельмени? Мэр не одобряет.' })).comments.at(-1);
   await call('/comment', eve, { meal: a2, text: 'Выглядит вкусно', reply_to: null });
-  console.log(JSON.stringify({ ann: [a1, a2], bob: [b1, b2], yesterday }));
+  await call('/comment', eve, { meal: a2, text: '@Боб а мне нравится', parent: root.id, mentions: [202] });
+  await call('/comment', bob, { meal: b1, text: '@Аня попробуй, это лучше пельменей', mentions: [101] });
+  const b3 = await album(bob, 3);
+  console.log(JSON.stringify({ ann: [a1, a2], bob: [b1, b2, b3], yesterday }));
 }
 console.log(`e2e food server on ${base}, review code ${REVIEW_CODE}, data in ${dir}`);

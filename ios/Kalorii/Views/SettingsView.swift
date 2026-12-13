@@ -17,8 +17,10 @@ struct SettingsView: View {
                 switch model.pushStatus {
                 case .on:
                     if let settings = model.settings {
-                        toggle("Победы моих тарелок", "trophy", "push_won", settings.pushWon)
-                        toggle("Комментарии и ответы", "bubble.left", "push_comments", settings.pushComments)
+                        toggle("Победы и мэр недели", "trophy", "push_won", settings.pushWon)
+                        if let replies = settings.pushReplies { toggle("Ответы и упоминания", "arrowshape.turn.up.left", "push_replies", replies) }
+                        toggle(settings.pushReplies == nil ? "Комментарии и ответы" : "Комментарии к моим тарелкам", "bubble.left", "push_comments", settings.pushComments)
+                        if let reactions = settings.pushReactions { toggle("Реакции на мои тарелки", "heart", "push_reactions", reactions) }
                         toggle("Серия под угрозой", "flame", "push_streak", settings.pushStreak)
                     }
                 case .denied:
@@ -34,8 +36,9 @@ struct SettingsView: View {
             } header: {
                 Text("Уведомления")
             } footer: {
-                Text("Не больше трёх в день и ничего ночью, до девяти утра.")
+                Text("Не больше трёх в день и ничего ночью, до девяти утра. Всё это есть и в колокольчике на главной.")
             }
+            if model.healthStatus != .unsupported { health }
             Section {
                 if let settings = model.settings {
                     toggle("Не участвовать в рейтингах", "eye.slash", "hide_rank", settings.hideRank)
@@ -74,6 +77,7 @@ struct SettingsView: View {
         .background(Color.canvas)
         .navigationTitle("Настройки")
         .task {
+            model.refreshHealth()
             await model.loadSettings()
             await model.refreshPush()
         }
@@ -88,6 +92,26 @@ struct SettingsView: View {
             Button("Отмена", role: .cancel) {}
         } message: {
             Text("Тарелки, фото, комментарии и настройки сотрутся без возврата.")
+        }
+    }
+
+    private var health: some View {
+        Section {
+            Toggle(isOn: Binding(get: { model.healthStatus == .on }, set: { on in
+                if on { Task { await model.enableHealth() } } else { model.disableHealth() }
+            })) {
+                Label("Записывать в Здоровье", systemImage: "heart.text.square")
+            }
+            .accessibilityIdentifier("toggle-health")
+            if model.healthStatus == .denied {
+                Label("Разреши запись: Здоровье → Профиль → Приложения → КАЛории.", systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(Color.cheese)
+            }
+        } header: {
+            Text("Apple Здоровье")
+        } footer: {
+            Text("Калории, белки, жиры и углеводы твоих тарелок попадут в «Здоровье» по времени еды. Правки граммов, пересчёт и удаление тоже доходят туда. Чужие тарелки и фото туда не попадают.")
         }
     }
 
