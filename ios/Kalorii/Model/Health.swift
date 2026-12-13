@@ -34,11 +34,12 @@ nonisolated enum HealthRecord {
 }
 
 final class Health {
-    static let enabledKey = "kalHealth"
+    static let ownerKey = "kalHealthOwner"
 
     private let store = HKHealthStore()
     private let defaults: UserDefaults
     let supported: Bool
+    var user: Int?
 
     init(defaults: UserDefaults = .standard, bundle: Bundle = .main) {
         self.defaults = defaults
@@ -47,29 +48,33 @@ final class Health {
 
     var status: HealthStatus {
         guard supported else { return .unsupported }
-        guard defaults.bool(forKey: Self.enabledKey) else { return .off }
-        return store.authorizationStatus(for: HealthRecord.energy) == .sharingAuthorized ? .on : .denied
+        guard let user, defaults.integer(forKey: Self.ownerKey) == user else { return .off }
+        return allowed.isEmpty ? .denied : .on
+    }
+
+    private var allowed: Set<HKQuantityType> {
+        HealthRecord.types.filter { store.authorizationStatus(for: $0) == .sharingAuthorized }
     }
 
     func enable() async -> HealthStatus {
-        guard supported else { return .unsupported }
+        guard supported, let user else { return status }
         do {
             try await store.requestAuthorization(toShare: HealthRecord.types, read: [])
         } catch {
             return .denied
         }
-        defaults.set(true, forKey: Self.enabledKey)
+        defaults.set(user, forKey: Self.ownerKey)
         return status
     }
 
     func disable() {
-        defaults.set(false, forKey: Self.enabledKey)
+        defaults.removeObject(forKey: Self.ownerKey)
     }
 
     func save(_ posts: [Post]) async {
         guard status == .on else { return }
-        let version = Int(Date.now.timeIntervalSince1970 * 1000)
-        let samples = posts.flatMap { HealthRecord.samples(for: $0, version: version) }
+        let version = Int(Date.now.timeIntervalSince1970 * 1000), allowed = allowed
+        let samples = posts.flatMap { HealthRecord.samples(for: $0, version: version) }.filter { allowed.contains($0.quantityType) }
         guard !samples.isEmpty else { return }
         try? await store.save(samples)
     }

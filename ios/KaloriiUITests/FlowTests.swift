@@ -283,6 +283,13 @@ final class FlowTests: XCTestCase {
             let sent = try await self.comments(target, session: eve).first { ($0["text"] as? String)?.hasSuffix("@Аня кексик") == true }
             return (sent?["mentions"] as? [[String: Any]])?.first?["id"] as? Int == 101
         }
+        field(app).tap()
+        field(app).typeText("@Боб пончик")
+        app.buttons["comment-send"].tap()
+        try await eventually {
+            let sent = try await self.comments(target, session: eve).first { ($0["text"] as? String) == "@Боб пончик" }
+            return (sent?["mentions"] as? [[String: Any]])?.first?["id"] as? Int == 202
+        }
         shot("13-thread")
     }
 

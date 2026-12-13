@@ -227,21 +227,25 @@ struct PostView: View {
 
     private func reactions(_ post: Post, proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(Reaction.allCases) { reaction in
-                        ReactionChip(reaction: reaction, count: post.count(reaction), chosen: post.reaction == reaction) {
-                            Task { await model.react(post.id, post.reaction == reaction ? nil : reaction) }
+            HStack(spacing: 8) {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(Reaction.allCases) { reaction in
+                            ReactionChip(reaction: reaction, count: post.count(reaction), chosen: post.reaction == reaction) {
+                                Task { await model.react(post.id, post.reaction == reaction ? nil : reaction) }
+                            }
+                            .disabled(post.mine)
                         }
-                        .disabled(post.mine)
-                    }
-                    CommentChip(count: post.comments) {
-                        typing = true
-                        withAnimation(.spring(duration: 0.45)) { proxy.scrollTo("comments", anchor: .top) }
                     }
                 }
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.9), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
+                CommentChip(count: post.comments) {
+                    typing = true
+                    withAnimation(.spring(duration: 0.45)) { proxy.scrollTo("comments", anchor: .top) }
+                }
             }
-            .scrollIndicators(.hidden)
             .sensoryFeedback(.selection, trigger: post.reaction)
             Text(likersLine(post))
                 .font(.caption)
@@ -384,6 +388,10 @@ struct PostView: View {
     private var canSend: Bool { !sending && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private func reply(_ comment: Comment) {
+        if let previous = replyTo {
+            if draft.hasPrefix("@\(previous.name) ") { draft.removeFirst(previous.name.count + 2) }
+            picked.removeAll { $0.id == previous.author }
+        }
         replyTo = comment
         if !comment.mine {
             picked.append(Someone(id: comment.author, name: comment.name, avatar: comment.avatar))
@@ -394,8 +402,16 @@ struct PostView: View {
     }
 
     private func cancelReply() {
-        if let replyTo, draft.hasPrefix("@\(replyTo.name) ") { draft.removeFirst(replyTo.name.count + 2) }
+        if let replyTo {
+            if draft.hasPrefix("@\(replyTo.name) ") { draft.removeFirst(replyTo.name.count + 2) }
+            picked.removeAll { $0.id == replyTo.author }
+        }
         replyTo = nil
+        selection = nil
+    }
+
+    private var mentionable: [Someone] {
+        picked + people.filter { person in !picked.contains { $0.name == person.name } }
     }
 
     private func send(_ post: Post, proxy: ScrollViewProxy) async {
@@ -403,10 +419,11 @@ struct PostView: View {
         guard !text.isEmpty else { return }
         sending = true
         defer { sending = false }
-        if let list = await model.say(post.id, text: text, parent: replyTo, mentions: Mentioning.mentioned(picked, in: text)) {
+        if let list = await model.say(post.id, text: text, parent: replyTo, mentions: Mentioning.mentioned(mentionable, in: text)) {
             let mine = list.last { $0.mine }?.id
             withAnimation(.spring(duration: 0.3)) { comments = list }
             draft = ""
+            selection = nil
             replyTo = nil
             picked = []
             sent += 1
@@ -468,11 +485,13 @@ struct CommentRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 14) {
                     Text(Format.ago(comment.at))
-                    Button("Ответить", action: reply)
-                        .fontWeight(.semibold)
-                        .frame(minHeight: 28)
-                        .contentShape(Rectangle())
-                        .accessibilityIdentifier("reply-\(comment.id)")
+                    if !comment.mine {
+                        Button("Ответить", action: reply)
+                            .fontWeight(.semibold)
+                            .frame(minHeight: 28)
+                            .contentShape(Rectangle())
+                            .accessibilityIdentifier("reply-\(comment.id)")
+                    }
                 }
                 .font(.caption)
                 .foregroundStyle(Color.muted)

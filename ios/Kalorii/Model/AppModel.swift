@@ -10,6 +10,13 @@ enum Route: Hashable {
     case settings
     case blocked
     case inbox
+
+    var meal: Int? {
+        switch self {
+        case .post(let id), .thread(let id, _): id
+        default: nil
+        }
+    }
 }
 
 struct Pending: Equatable {
@@ -98,6 +105,7 @@ final class AppModel {
     private var pushToken: String?
     private var waitingLink: DeepLink?
     private var homeTurn = 0
+    private var unreadTurn = 0
     private var reactTurns: [Int: Int] = [:]
 
     var api: API { API(origin: origin, session: session) }
@@ -151,6 +159,8 @@ final class AppModel {
 
     private func admit(_ me: Me) {
         self.me = me
+        health.user = me.id
+        healthStatus = health.status
         switch me.eligible {
         case .ok:
             let first = phase != .app
@@ -234,6 +244,7 @@ final class AppModel {
     }
 
     func signOut() async {
+        disableHealth()
         if let pushToken {
             let _: Done? = try? await api.post("/unapns", ["token": .string(pushToken)])
         }
@@ -243,7 +254,8 @@ final class AppModel {
     private func forgetSession() {
         session = nil
         Keychain.write("session", nil)
-        disableHealth()
+        health.user = nil
+        healthStatus = health.status
         me = nil
         posts = [:]
         feed = []
@@ -253,6 +265,7 @@ final class AppModel {
         mayor = nil
         incoming = []
         unread = 0
+        UNUserNotificationCenter.current().setBadgeCount(0)
         loaded = false
         settings = nil
         path = []
@@ -286,17 +299,17 @@ final class AppModel {
 
     func refresh(live: Bool = false) async {
         homeTurn += 1
-        let turn = homeTurn
+        let turn = homeTurn, counted = unreadTurn
         do {
             let page: Feed = try await api.get("/feed")
             guard turn == homeTurn else { return }
-            absorb(page, live: live)
+            absorb(page, live: live, unreadFresh: counted == unreadTurn)
         } catch {
             if !live { fail(error) }
         }
     }
 
-    private func absorb(_ page: Feed, live: Bool) {
+    private func absorb(_ page: Feed, live: Bool, unreadFresh: Bool) {
         remember(page.meals)
         for person in page.fresh ?? [] { remember(person.meals) }
         if let pins = page.pins { remember(Period.allCases.compactMap { pins[$0].meal }) }
@@ -313,23 +326,24 @@ final class AppModel {
         fresh = page.fresh ?? []
         pins = page.pins
         mayor = page.mayor
-        if let count = page.unread { show(unread: count) }
+        if unreadFresh, let count = page.unread { show(unread: count) }
         loaded = true
     }
 
     private func show(unread count: Int) {
-        guard count != unread else { return }
         unread = count
         if pushStatus == .on { UNUserNotificationCenter.current().setBadgeCount(count) }
     }
 
     func inbox() async throws -> Inbox {
+        unreadTurn += 1
         let inbox: Inbox = try await api.get("/inbox")
         show(unread: inbox.unread)
         return inbox
     }
 
     func read(through at: Millis) async {
+        unreadTurn += 1
         guard let result: Unread = try? await api.post("/inbox/seen", ["at": .int(at)]) else { return }
         show(unread: result.unread)
     }
@@ -432,7 +446,7 @@ final class AppModel {
     func delete(_ id: Int, undo: Bool = false) async {
         let index = feed.firstIndex(of: id)
         withAnimation(.spring(duration: 0.35)) { feed.removeAll { $0 == id } }
-        if path.last == .post(id) { path.removeLast() }
+        if path.last?.meal == id { path.removeLast() }
         do {
             let _: Done = try await api.post("/delete", ["id": .int(id)])
             posts[id] = nil
@@ -534,7 +548,7 @@ final class AppModel {
     func block(_ person: Int, name: String) async {
         do {
             let _: Blocked = try await api.post("/block", ["id": .int(person)])
-            path.removeAll { if case .post(let id) = $0 { return posts[id]?.author == person } else { return false } }
+            path.removeAll { route in route.meal.map { posts[$0]?.author == person } ?? false }
             story = nil
             show("\(name) заблокирован. Его тарелок и комментариев ты больше не увидишь.")
             await refresh()
@@ -571,6 +585,7 @@ final class AppModel {
     func forget() async {
         do {
             let _: Done = try await api.post("/forget")
+            disableHealth()
             if let pushToken { let _: Done? = try? await api.post("/unapns", ["token": .string(pushToken)]) }
             forgetSession()
         } catch {
