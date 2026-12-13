@@ -1,4 +1,6 @@
 import * as THREE from './three.min.js';
+import { loadCharacter } from './gta-character.mjs?v=1';
+import { HANDLING, advanceHandling, resetHandling } from './gta-driving.mjs?v=1';
 
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev', asset = path => `${path}?v=${BUILD}`;
 const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(.5, .5, 1, 10), SPH = new THREE.SphereGeometry(.5, 8, 6);
@@ -482,6 +484,14 @@ function playerEyes(hero, mat) {
     return arm;
   }), items = firstPersonItems(mat), cabin = driverCabin(mat);
   const [right, left] = arms, rightElbow = right.children[1], leftElbow = left.children[1];
+  const skinView = hero.character?.viewModel(arms);
+  if (skinView) {
+    scene.add(skinView.root);
+    for (const arm of arms) {
+      arm.children[0].visible = false;
+      arm.children[1].children[0].visible = false;
+    }
+  }
   const restDown = V(0, -1, 0), reach = V(0, 0, 0), bend = V(0, 0, 0), joint = V(0, 0, 0);
   const target = V(0, 0, 0), upper = V(0, 0, 0), lower = V(0, 0, 0);
   const shoulderAim = new THREE.Quaternion(), wristAim = new THREE.Quaternion(), inverseShoulder = new THREE.Quaternion();
@@ -561,6 +571,10 @@ function playerEyes(hero, mat) {
         cabin.update(player.speed, tuner);
       }
       for (const arm of arms) arm.visible = foot;
+      if (skinView) {
+        skinView.root.visible = foot;
+        if (foot) skinView.pose([rightElbow, leftElbow]);
+      }
       const autoClear = renderer.autoClear;
       renderer.autoClear = false;
       try { renderer.clearDepth(); renderer.render(scene, cam); }
@@ -1176,6 +1190,7 @@ function outline(img) {
   ox.putImageData(o, 0, 0);
   return out;
 }
+let characterAsset;
 export async function open(site) {
   if (!styled) {
     styled = document.createElement('style');
@@ -1185,10 +1200,11 @@ export async function open(site) {
   }
   mapData ||= await fetch(asset('js/dobryanka.json')).then(r => r.json());
   atlas ||= await new Promise(done => { const im = new Image(); im.onload = () => done(outline(im)); im.onerror = () => done(null); im.src = asset('img/gta-icons.png'); });
-  (game ||= create(mapData)).show(site);
+  characterAsset ||= loadCharacter(asset('img/fatah-modular.glb')).catch(error => { console.warn('Character unavailable', error); return null; });
+  (game ||= create(mapData, await characterAsset)).show(site);
 }
 
-function create(data) {
+function create(data, character) {
   const renderer = new THREE.WebGLRenderer({ antialias: devicePixelRatio < 2, powerPreference: 'high-performance' });
   const vp = document.querySelector('meta[name="viewport"]'), vpBase = vp ? vp.content : '';
   const prefs = Object.assign({ vol: .8, sfx: 1, weather: .45, car: .7, fm: false, music: .6, questOpen: true, fov: 62, speedFov: true, quality: 'mid', sens: .0022, post: true }, (() => { try { return JSON.parse(localStorage.getItem('gtaPrefs')) || {}; } catch (e) { return {}; } })());
@@ -1276,6 +1292,11 @@ function create(data) {
   world.aziz.forEach(([x, z, h], k) => park(k ? specs.granta : specs.polo, x, z, h));
   if (world.blockade) for (const [x, z, h] of world.blockade.cars) park(specs.uaz, x, z, h);
   const hero = Object.assign(person(mat, { top: '#ff4fb8', stripe: '#ffffff', skin: '#e8b894', hat: '#151515', legs: '#22222e' }, true), { spec: { name: 'ты', armor: 1 }, foot: true, r: .6, m: .15, t: 0, pos: V(0, 0, 0), vel: V(0, 0, 0), heading: 0, speed: 0, y: 0 });
+  if (character) {
+    hero.character = character;
+    hero.mesh.children.forEach(o => { o.visible = false; });
+    hero.mesh.add(character.root);
+  }
   const doors = world.doors, crews = world.crews, ringGeo = new THREE.CylinderGeometry(1.7, 1.7, 1, 28, 1, true);
   const iconSprite = key => {
     const c = canvas(72, 72), t = texture(c);
@@ -1395,7 +1416,7 @@ function create(data) {
     }
   }
   const heroGun = new THREE.Mesh(new Batch().add(BOX, '#1a1a1a', M(0, -.75, .18, 0, 0, 0, .12, .2, .5)).geometry(), mat);
-  heroGun.visible = false; hero.arms[0].add(heroGun);
+  heroGun.visible = false; (character?.arms[0] || hero.arms[0]).add(heroGun);
   const tracers = [];
   for (let i = 0; i < 12; i++) {
     const line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)), new THREE.LineBasicMaterial({ color: '#ffe9a0', fog: false }));
@@ -1647,7 +1668,7 @@ function create(data) {
     for (const c of race.cars) if (c !== rc) scene.remove(c.mesh);
     zone = 'city';
     const [ox, oz] = roadside(raceGate, 8);
-    rc.pos.set(ox, 0, oz); rc.heading = raceGate.ang + Math.PI / 2; rc.speed = 0; rc.vel.set(0, 0, 0); rc.lap = 0;
+    rc.pos.set(ox, 0, oz); rc.heading = raceGate.ang + Math.PI / 2; rc.speed = 0; rc.vel.set(0, 0, 0); rc.lap = 0; resetHandling(rc);
     if (rank === 1) { cars.push(rc); player = rc; place(rc, 1); run.gold += 2000; ann('ПОБЕДА', 'gold'); hint(`Время ${took}. +2000 и спорткар «Бруда GT» твой`, 4); }
     else {
       scene.remove(rc.mesh);
@@ -1979,7 +2000,7 @@ function create(data) {
       hero.pos.set(c.pos.x + Math.cos(c.heading) * 2.5, 0, c.pos.z - Math.sin(c.heading) * 2.5);
       hero.heading = c.heading; hero.y = c.y; hero.vel.set(0, 0, 0); hero.speed = 0;
       collide(hero, hero.r);
-      c.speed *= .3; c.mesh.visible = true; c.lean = 0;
+      c.speed *= .3; c.mesh.visible = true; resetHandling(c);
       hero.mesh.visible = true; player = hero; place(hero, 1);
       return;
     }
@@ -1990,7 +2011,7 @@ function create(data) {
     if (!cars.includes(c)) cars.push(c);
     if (c.spec.cop && !c.stolen) { heat = Math.min(5, heat + 1); lastKill = now; ann('УГНАЛ ТАЧКУ МВД'); }
     else if (c !== myCar && !c.stolen) hint('Угнал ' + c.spec.name + '. Хозяин в ахуе', 2);
-    c.stolen = c !== myCar; c.speed = 0; c.vel.set(0, 0, 0); c.mesh.visible = true;
+    c.stolen = c !== myCar; c.speed = 0; c.vel.set(0, 0, 0); c.mesh.visible = true; resetHandling(c);
     hero.mesh.visible = false; player = c;
   }
   function drive(c, gas, steer, hand, dt, top) {
@@ -2014,14 +2035,29 @@ function create(data) {
     if (c.touch) c.speed = clamp(c.vel.x * fwd.x + c.vel.z * fwd.z, -top * .35, top);
     return imp;
   }
+  function drivePlayer(c, gas, wheel, hand, dt, top) {
+    if (c.turnRate === undefined) resetHandling(c);
+    const count = Math.ceil(dt / HANDLING.step), step = dt / Math.max(1, count);
+    let impact = 0;
+    for (let i = 0; i < count; i++) {
+      const sn = Math.sin(c.heading) * 1.6, cs = Math.cos(c.heading) * 1.6;
+      const slope = (groundY(c.pos.x + sn, c.pos.z + cs) - groundY(c.pos.x - sn, c.pos.z - cs)) / 3.2;
+      advanceHandling(c, gas, wheel, hand, step, top, grip, slope);
+      c.pos.addScaledVector(c.vel, step);
+      impact = Math.max(impact, collide(c, 1.8));
+      if (c.touch) c.speed = clamp(c.vel.x * Math.sin(c.heading) + c.vel.z * Math.cos(c.heading), -top * .35, top);
+    }
+    fwd.set(Math.sin(c.heading), 0, Math.cos(c.heading));
+    return impact;
+  }
   function place(c) {
     const x = c.pos.x, z = c.pos.z;
     c.y = groundY(x, z);
     c.mesh.position.set(x, c.y + (c.jy || 0), z);
-    if (c.foot) { c.mesh.rotation.y = c.heading; return; }
+    if (c.foot) { c.mesh.rotation.y = c.heading; c.character?.pose(c.arms, c.legs); return; }
     const sn = Math.sin(c.heading), cs = Math.cos(c.heading);
     const pitch = Math.atan2(groundY(x + sn * 1.6, z + cs * 1.6) - groundY(x - sn * 1.6, z - cs * 1.6), 3.2), roll = Math.atan2(groundY(x + cs * .9, z - sn * .9) - groundY(x - cs * .9, z + sn * .9), 1.8);
-    c.mesh.rotation.set(-pitch, c.heading, roll + c.lean);
+    c.mesh.rotation.set(-pitch + (c.suspensionPitch || 0), c.heading, roll + c.lean);
   }
   const clear = (a, b) => world.hitT(a, b, groundY(a.x, a.z) + 1.2, groundY(b.x, b.z) + 1.2) >= 1;
   let copField = null, copSrc = -1, copAt = 0;
@@ -2103,7 +2139,7 @@ function create(data) {
     while (cops.length) dropCop(0);
     beat.active = false; beat.mesh.visible = false; beat.cd = 8; reviveTriada();
     const [rx, rz] = roadside(m, player.foot ? 3 : 9);
-    player.pos.set(rx, 0, rz); player.heading = player.foot ? m.ang : m.ang + Math.PI / 2; player.speed = 0; player.vel.set(0, 0, 0); player.mesh.visible = true; place(player, 1);
+    player.pos.set(rx, 0, rz); player.heading = player.foot ? m.ang : m.ang + Math.PI / 2; player.speed = 0; player.vel.set(0, 0, 0); player.mesh.visible = true; if (!player.foot) resetHandling(player); place(player, 1);
     chase(0, true);
     hint(lost ? `−${lost} золота. Осталось ${run.gold}` : 'Золота и так не было', 3);
   }
@@ -2111,7 +2147,7 @@ function create(data) {
     state = 'play'; dlg.classList.remove('dying'); hp = 100; stamina = 1; invuln = 2.5; bust = 0; flashFx = 1; hurtFx = 0;
     floatText('+100', player.pos);
     if (cause === 'kama') { const n = nav.nearest(player.pos.x, player.pos.z), e = nav.adj[n][0]; player.pos.set(nav.NX[n], 0, nav.NZ[n]); player.heading = Math.atan2(nav.NX[e.to] - nav.NX[n], nav.NZ[e.to] - nav.NZ[n]); }
-    player.speed = 0; player.vel.set(0, 0, 0);
+    player.speed = 0; player.vel.set(0, 0, 0); if (!player.foot) resetHandling(player);
     for (let k = cops.length - 1; k >= 0; k--) if (cops[k].pos.distanceTo(player.pos) < 30) dropCop(k);
     spray(player.pos, ['#ffd24a', '#fff3a0', '#ff4fb8'], 30, 10);
     hint('Аегис потрачен: здоровье полное, менты разбежались', 2.5);
@@ -2193,7 +2229,7 @@ function create(data) {
     for (const c of cars.splice(0)) if (!homes.includes(c)) scene.remove(c.mesh);
     for (const c of homes) {
       const [x, z, h] = c.home;
-      c.pos.set(x, 0, z); c.heading = h; c.speed = 0; c.vel.set(0, 0, 0); c.stolen = false; c.mesh.visible = true; c.lean = 0;
+      c.pos.set(x, 0, z); c.heading = h; c.speed = 0; c.vel.set(0, 0, 0); c.stolen = false; c.mesh.visible = true; resetHandling(c);
       cars.push(c); place(c, 1);
     }
     if (race) { for (const c of race.cars) scene.remove(c.mesh); race = null; }
@@ -2239,7 +2275,7 @@ function create(data) {
     } else {
       const jy = joy.id !== null ? joy.y : 0, jx = joy.id !== null ? joy.x : 0;
       const gas = clamp((on('up') ? 1 : 0) - (on('down') ? 1 : 0) + (jy > .2 ? (jy - .2) / .8 : jy < -.3 ? (jy + .3) / .7 : 0), -1, 1), wheel = clamp(steer - Math.sign(jx) * Math.abs(jx) ** 1.4, -1, 1);
-      const before = Math.abs(player.speed), imp = drive(player, gas, wheel, on('hand') || on('sprint'), dt, player.spec.top + run.engine * 4);
+      const before = Math.abs(player.speed), imp = drivePlayer(player, gas, wheel, on('hand') || on('sprint'), dt, player.spec.top + run.engine * 4);
       if (imp > 6) { play('crash', Math.min(1, imp / 18)) || noise(.35, 500, Math.min(.8, imp / 20), 'lowpass'); spray(tmp.copy(player.pos).addScaledVector(fwd, 2), ['#ffb347', '#fff3a0'], 6, 5); }
       const atBlock = imp > 6 && block && !run.blockOpen && Math.hypot(player.pos.x - block.bx, player.pos.z - block.bz) < 10;
       if (atBlock && before > 27.5 && run.armor) { breakBlock(); hurt(40, 'wall'); player.speed = before * .75; player.vel.set(Math.sin(player.heading) * player.speed, 0, Math.cos(player.heading) * player.speed); }
@@ -2247,8 +2283,6 @@ function create(data) {
         if (atBlock && before > 12) hint(run.armor ? 'Мало! Разгонись больше 100 км/ч' : `Шлагбаум МВД крепче тачки. Нужна броня — шиномонтаж ${ico('tire')}`, 2.5);
         if (imp > 14 && before > 14) hurt((imp - 14) * 1.2, atBlock ? 'block' : 'wall');
       }
-      player.steer = wheel;
-      player.lean = -wheel * Math.min(1, Math.abs(player.speed) / 20) * .06;
     }
     player.mesh.visible = invuln <= 0 || now * 10 % 2 < 1.4;
     if (state !== 'play') return;
