@@ -274,6 +274,8 @@ export function createApp({
   effort = 'low',
   dailyLimit = 300,
   userLimit = 10,
+  limitedUsers = [],
+  limitedLimit = 3,
   inflightLimit = 4,
   fetcher = fetch,
   pusher = fetch,
@@ -532,7 +534,9 @@ export function createApp({
     if (verdict !== 'ok') throw new Fail(403, 'Калории только для подписчиков канала. Подпишись и нажми «Проверить ещё раз».');
     return user;
   };
-  const left = (user) => Math.max(0, userLimit - q.userAttempts.get(user, dayStart(now())).n);
+  const limited = new Set(limitedUsers);
+  const limitOf = (user) => (limited.has(user) ? limitedLimit : userLimit);
+  const left = (user) => Math.max(0, limitOf(user) - q.userAttempts.get(user, dayStart(now())).n);
 
   const winsById = () => {
     const byId = new Map();
@@ -632,7 +636,7 @@ export function createApp({
 
   let inflight = 0;
   const spend = async (user, work) => {
-    if (left(user) <= 0) throw new Fail(429, `На сегодня хватит: не больше ${userLimit} оценок в день, поправки тоже считаются. Завтра посчитаем ещё.`);
+    if (left(user) <= 0) throw new Fail(429, `На сегодня хватит: не больше ${limitOf(user)} ${plural(limitOf(user), 'оценки', 'оценок', 'оценок')} в день, поправки тоже считаются. Завтра посчитаем ещё.`);
     if (q.allAttempts.get(dayStart(now())).n >= dailyLimit) throw new Fail(429, 'Нейросеть на сегодня объелась. Приходи завтра.');
     if (inflight >= inflightLimit) throw new Fail(429, 'Нейросеть жуёт чужие тарелки. Попробуй через минуту.');
     inflight += 1;
@@ -1385,6 +1389,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   await import('../fileenv.mjs');
   const env = process.env;
   const port = Number(env.PORT) || 8080;
+  const limitedUsers = (env.FOOD_LIMITED_USERS || '').split(',').map((id) => Number(id.trim())).filter((id) => Number.isSafeInteger(id) && id > 0);
   const app = createApp({
     key: env.OPENCODE_API_KEY || '',
     botToken: env.BOT_TOKEN || '',
@@ -1396,6 +1401,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     effort: env.FOOD_EFFORT || undefined,
     dailyLimit: Number(env.FOOD_DAILY_LIMIT) || undefined,
     userLimit: Number(env.FOOD_USER_LIMIT) || undefined,
+    limitedUsers,
+    limitedLimit: Number(env.FOOD_LIMITED_LIMIT) || undefined,
     adminChat: (env.FOOD_ADMIN_CHAT || '').trim(),
     reviewCode: (env.FOOD_REVIEW_CODE || '').trim(),
     apns: env.APNS_KEY && env.APNS_KEY_ID && env.APNS_TEAM_ID && env.APNS_TOPIC
@@ -1406,5 +1413,5 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   setInterval(() => app.notify().catch((err) => console.error(`food notify failed: ${err.stack || err}`)), 60_000).unref();
   process.on('uncaughtException', (err) => console.error(`food uncaught: ${err.stack || err}`));
   process.on('unhandledRejection', (err) => console.error(`food unhandled: ${err?.stack || err}`));
-  createServer(app.handle).listen(port, () => console.log(`food on :${port}, channel ${env.CHANNEL_ID || 'not set'}`));
+  createServer(app.handle).listen(port, () => console.log(`food on :${port}, channel ${env.CHANNEL_ID || 'not set'}, ${limitedUsers.length} on the short limit`));
 }

@@ -309,6 +309,23 @@ test('bad input is refused before any paid call', async (t) => {
   assert.equal(paid, 0);
 });
 
+test('people on the short list get three estimates a day, fixes included, everyone else keeps ten', async (t) => {
+  const app = await serve(t, { limitedUsers: [202] });
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  assert.equal((await (await app.call('/api/food/me', { session: bob })).json()).left, 3);
+  assert.equal((await (await app.call('/api/food/me', { session: ann })).json()).left, 10);
+  const first = await app.post(bob, jpeg(1));
+  assert.equal((await app.fix(bob, first)).status, 200);
+  const third = await (await app.upload(bob, jpeg(2))).json();
+  assert.equal(third.left, 0);
+  const fourth = await app.upload(bob, jpeg(3));
+  assert.equal(fourth.status, 429);
+  assert.match((await fourth.json()).error, /не больше 3 оценок в день/);
+  assert.equal((await app.upload(ann, jpeg(4))).status, 200);
+  app.clock.now += 24 * 3600_000;
+  assert.equal((await (await app.call('/api/food/me', { session: bob })).json()).left, 3);
+});
+
 test('only four photos are judged at once, and a finished one frees its slot', async (t) => {
   let release;
   const gate = new Promise((done) => { release = done; });
