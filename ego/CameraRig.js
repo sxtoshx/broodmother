@@ -2,6 +2,7 @@ const rigClamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export class CameraRig {
   constructor(T,camera,field){
     this.T=T;this.camera=camera;this.field=field;this.anchor=new T.Vector3();this.look=new T.Vector3();this.eye=new T.Vector3();this.smoothedLook=new T.Vector3();
+    this.reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
     this.ready=false;this.prevYaw=0;this.prevPitch=0;this.prevMode='';this.blurX=0;this.blurY=0;this.impulse=0;this.phase=0;
   }
   snap(){this.ready=false;this.blurX=this.blurY=this.impulse=0;}
@@ -14,9 +15,9 @@ export class CameraRig {
     if(Math.abs(nf-cam.fov)>.025){cam.fov=nf;cam.updateProjectionMatrix();}
     this.phase+=dt*41;this.impulse*=Math.exp(-dt*18);
     if(mode==='menu'){
-      const a=1.12+Math.sin(performance.now()*.00012)*.15;
-      this.eye.set(Math.sin(a)*42,31,Math.cos(a)*26+8);
-      this.look.set(0,1.0,-4);
+      const drift=this.reducedMotion.matches?0:Math.sin(performance.now()*.0003)*.65;
+      this.eye.set(p.x+2.65+drift,2.4,p.z-5.8);
+      this.look.set(p.x+(cam.aspect<1?.18:1.04),1.18,p.z-.14);
       cam.position.lerp(this.eye,k);this.smoothedLook.lerp(this.look,k);cam.lookAt(this.smoothedLook);
     }else{
       const fx=Math.sin(yaw),fz=-Math.cos(yaw),near=Math.min(1,cam.aspect)*.9;

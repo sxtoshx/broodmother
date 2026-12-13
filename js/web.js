@@ -44,7 +44,7 @@
     return lead.concat(list.filter(function (n) { return lead.indexOf(n) < 0; }));
   }
   function chrome() {
-    return ['.ticker', '#fxToggle', '#odinBtn', '.bm-player', '#adhdBtn', 'footer'].map(function (s) { return document.querySelector(s); }).filter(shown);
+    return ['.ticker', '#fxToggle', '#odinBtn', '.bm-player', '.home-controls', 'footer'].map(function (s) { return document.querySelector(s); }).filter(shown);
   }
 
   function edge(c, deg, b) {

@@ -13,7 +13,7 @@ const namesFor=i=>[0x60baff,0x467be7,0xf5c951,0xf0486f,0xe64267,0xd95173][i]??0x
 /** GLTF model wrapper: decoded template in, independent scene/mixer instance out. */
 export class AnimatedPlayer {
   constructor(T,template,cloneSkeleton,world,{i=0,spider=false}={}){
-    this.T=T;this.i=i;this.spider=spider;this.root=new T.Group();this.heading=0;this.forced=null;
+    this.teamPaint=[];this.T=T;this.i=i;this.spider=spider;this.root=new T.Group();this.heading=0;this.forced=null;
     this.pose=new T.Group();this.root.add(this.pose);world.add(this.root);
     if(!template?.scene)throw new Error('Animated player GLB missing');
     this.model=cloneSkeleton(template.scene);this.pose.add(this.model);
@@ -23,7 +23,7 @@ export class AnimatedPlayer {
       if(spider)return;
       const paint=m=>{
         const c=m.clone();
-        if(/jersey|shirt|sockstripe|trimteam/i.test(m.name||'')){c.color?.setHex(namesFor(i));}
+        if(c.color && /jersey|shirt|sockstripe|trimteam/i.test(m.name||'')){c.color.setHex(namesFor(i));this.teamPaint.push(c);}
         return c;
       };
       o.material=Array.isArray(o.material)?o.material.map(paint):paint(o.material);
@@ -38,6 +38,7 @@ export class AnimatedPlayer {
     const idle=list[0];if(!this.clips.has('idle')&&idle)this.clips.set('idle',idle);
     this.active=null;this.activeClip=null;this.play('idle');
   }
+  setTeamTint(color){for(const material of this.teamPaint)material.color.setHex(color);return this.teamPaint.length;}
   play(name){
     const T=this.T,isAction=['kick','tackle','feint','fall'].includes(name);
     const clip=this.clips.get(name)??((name==='sprint')?this.clips.get('run'):null)??this.clips.get('idle');

@@ -2,16 +2,34 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#070a18"><meta name="description" content="Подпольная футбольная арена Broodmother. Управляй своим нападающим и забери матч 3×3.">
+<meta name="theme-color" content="#0B0C0E"><meta name="description" content="Подпольная футбольная арена Broodmother. Управляй своим нападающим и забери матч 3×3.">
 <title>EGO ARENA — Broodmother</title>
 <link rel="icon" href="../favicon.png"><link rel="stylesheet" href="style.css?v=2026121307">
+<link rel="stylesheet" href="loading.css?v=2">
+<link rel="stylesheet" href="industrial-ui.css?v=1">
 </head>
 <body>
-<main id="arena" aria-label="EGO ARENA">
+<section id="arena-loading" class="arena-loading" aria-label="Загрузка EGO Arena">
+  <img class="arena-loading__poster" src="assets/loading-poster.webp?v=1" width="1280" height="853" fetchpriority="high" alt="EGO Arena: нападающий закручивает мяч в ворота Broodmother">
+  <div class="arena-loading__rail">
+    <a class="arena-loading__back" href="../index.html#games"><span aria-hidden="true">←</span> К ИГРАМ</a>
+    <span class="arena-loading__edition">EGO LEAGUE <b>//</b> 01</span>
+  </div>
+  <div class="arena-loading__bottom">
+    <div class="arena-loading__readout">
+      <span id="arena-loading-label">ЗАГРУЗКА АРЕНЫ</span>
+      <span id="arena-loading-percent" aria-hidden="true">0%</span>
+    </div>
+    <progress id="arena-loading-progress" max="100" value="0" aria-labelledby="arena-loading-label"></progress>
+    <p class="arena-loading__note">ФИНТЫ <b>//</b> КРУЧЁНЫЕ УДАРЫ <b>//</b> 3×3</p>
+    <noscript><p>Чтобы запустить EGO Arena, включи JavaScript.</p></noscript>
+  </div>
+</section>
+<main id="arena" aria-label="EGO ARENA" inert>
 <div id="pitch"></div>
 <div class="vignette" aria-hidden="true"></div>
 <header class="top">
-  <a class="brand" href="../index.html#games" aria-label="Назад к играм Broodmother"><span class="mark">◩</span><span>EGO <em>ARENA</em><small>BROODMOTHER / ИГРЫ</small></span></a>
+  <a class="brand" href="../index.html#games" aria-label="Назад к играм Broodmother"><span class="mark" aria-hidden="true">←</span><span>EGO <em>ARENA</em><small>BROODMOTHER / ИГРЫ</small></span></a>
   <div class="score" aria-label="Счёт и время"><span class="tn blue">СИНИЕ</span><b id="home">0</b><time id="clock">2:30</time><b id="away">0</b><span class="tn red">КРАСНЫЕ</span></div>
   <div class="tools"><button id="quality" class="icon" type="button" aria-label="Графика" title="Переключить качество графики">FX</button><button id="mute" class="icon" type="button" aria-label="Выключить звук" aria-pressed="true">ЗВУК: ВКЛ</button><button id="pause" class="icon" type="button" hidden aria-label="Пауза"></button></div>
 </header>
@@ -43,15 +61,99 @@
   <div class="touch-actions"><button data-act="roulette">РУЛЕТКА</button><button data-act="rainbow">РАДУГА</button><button data-act="fake">ЗАМАХ</button><button data-act="slide">ПОДКАТ</button><button data-act="ego">ЭГО</button><button data-act="stance">СТОЙКА</button><button data-act="sprint">РЫВОК</button><button data-act="tackle">ОТБОР</button><button data-act="pass">ПАС</button><button data-act="shoot">УДАР</button></div>
 </div>
 <section id="overlay" class="overlay">
+<div class="ops-grid" aria-hidden="true"></div>
+<div class="ops-shell" id="ops-shell">
+  <header class="ops-top" data-enter style="--step:0">
+    <a class="ops-return" href="../index.html#games"><span aria-hidden="true">↖</span> BROODMOTHER<span class="ops-return__slash" aria-hidden="true"> / </span><span class="ops-return__label">ИГРЫ</span></a>
+    <div class="ops-id"><span aria-hidden="true" class="ops-insignia">◩</span> EGO / FIELD SYSTEMS</div>
+    <div class="ops-network"><i aria-hidden="true"></i> LOCAL <b>//</b> 120 HZ</div>
+  </header>
+
+  <figure class="ops-scan" aria-hidden="true">
+    <svg viewBox="0 0 640 520" fill="none" preserveAspectRatio="xMidYMid meet">
+      <path d="M66 144V79h65m378 0h65v65m0 236v65h-65m-378 0H66v-65" stroke="currentColor" opacity=".8"/>
+      <circle cx="320" cy="260" r="189" stroke="currentColor" opacity=".42"/>
+      <circle cx="320" cy="260" r="165" stroke="currentColor" stroke-dasharray="1 9" opacity=".52"/>
+      <circle cx="320" cy="260" r="112" stroke="currentColor" opacity=".22"/>
+      <path d="M119 260h76m250 0h76M320 58v77m0 250v76M307 260h26m-13-13v26M147 121h12m-6-6v12m341 275h12m-6-6v12" stroke="currentColor" opacity=".74"/>
+      <path d="m457 101 30 30m-334 258 30 30M182 101l-31 31m305 258 31 31" stroke="#C8FF00" stroke-width="2"/>
+      <path d="M69 281h7m-7 12h7m-7 12h7m488-50h7m-7 12h7m-7 12h7" stroke="#C8FF00"/>
+    </svg>
+    <figcaption><b>+</b> LIVE FEED <span>//</span> PITCH 01</figcaption>
+  </figure>
+
+  <div class="ops-left">
+    <p class="ops-kicker" data-enter style="--step:1"><span class="ops-tinybars" aria-hidden="true"></span> ДОБРЯНКА ROLEPLAY <b>001—07</b></p>
+    <h1 class="ops-title" aria-label="EGO Arena" data-enter style="--step:2"><span data-scramble aria-hidden="true">EGO</span><span data-scramble aria-hidden="true">ARENA</span></h1>
+    <p class="ops-lede" data-enter style="--step:3">Аркадный футбол 3×3. Бей с подкруткой, ломай защиту финтами.</p>
+    <nav class="ops-nav" aria-label="Меню EGO Arena">
+      <button type="button" class="ops-button ops-button--hot" data-open="mode" data-enter style="--step:4"><span class="ops-no">01</span><span class="ops-action">PLAY <small data-hover-scramble>ВЫБОР МАТЧА</small></span><span class="ops-arrow" aria-hidden="true">↗</span></button>
+      <button type="button" class="ops-button" data-open="kit" data-enter style="--step:5"><span class="ops-no">02</span><span class="ops-action">LOADOUT <small data-hover-scramble>ФОРМА ИГРОКА</small></span><span class="ops-arrow" aria-hidden="true">↗</span></button>
+      <button type="button" class="ops-button" data-open="training" data-enter style="--step:6"><span class="ops-no">03</span><span class="ops-action">TRAINING ARENA <small data-hover-scramble>СВОБОДНАЯ ТРЕНИРОВКА</small></span><span class="ops-arrow" aria-hidden="true">↗</span></button>
+      <button type="button" class="ops-button" data-open="settings" data-enter style="--step:7"><span class="ops-no">04</span><span class="ops-action">SETTINGS <small data-hover-scramble>ГРАФИКА / ЗВУК / КЛАВИШИ</small></span><span class="ops-arrow" aria-hidden="true">↗</span></button>
+    </nav>
+    <p id="ops-engine" class="ops-engine" role="status" data-enter style="--step:8">ПОДКЛЮЧАЕМ ДВИЖОК…</p>
+  </div>
+
+  <aside class="ops-right" aria-label="Телеметрия лобби">
+    <div class="ops-card ops-profile" data-enter style="--step:4">
+      <div class="ops-card-top">STRIKER PROFILE <b>◇</b></div>
+      <strong class="ops-number">07<span>.</span></strong>
+      <div class="ops-profile-row"><span>ФОРМА</span><strong id="ops-kit-readout">SIGNAL</strong></div>
+      <div class="ops-profile-row"><span>ЛИНИЯ</span><strong>НАПАДЕНИЕ</strong></div>
+    </div>
+    <div class="ops-card ops-coordinates" data-enter style="--step:6">
+      <div class="ops-card-top">FIELD GRID <b>+</b></div>
+      <svg class="ops-map" viewBox="0 0 148 72" aria-hidden="true">
+        <path d="M5 8h138v56H5zm69 0v56M5 25h20v22H5m138-22h-20v22h20" fill="none" stroke="currentColor"/>
+        <circle cx="74" cy="36" r="10" fill="none" stroke="currentColor"/><circle cx="88" cy="42" r="3" fill="#C8FF00"/>
+        <path d="M41 8v56m66-56v56M5 36h138" stroke="currentColor" stroke-dasharray="1 5"/>
+      </svg>
+      <div class="ops-profile-row"><span>X <b id="ops-pos-x">0.0</b></span><span>Z <b id="ops-pos-z">0.0</b></span></div>
+    </div>
+    <div class="ops-card ops-server" data-enter style="--step:8"><div class="ops-card-top">NET STATUS <b>╱</b></div><strong>OFFLINE MODE</strong><small>МАТЧИ НА ЭТОМ УСТРОЙСТВЕ</small></div>
+  </aside>
+
+  <footer class="ops-foot" data-enter style="--step:9">
+    <span><b>+</b> BUILD 26.12.13 <span class="ops-foot-detail">// STADIUM 01</span></span>
+    <span class="ops-foot-detail">FIELD SYSTEMS <b>/</b> LOCAL ARCADE</span>
+    <span class="ops-barcode" aria-label="Код арены EGO 007"><span aria-hidden="true"></span> EGO-007</span>
+  </footer>
+</div>
+
+<dialog id="ops-dialog" class="ops-dialog" aria-labelledby="ops-dialog-title">
+  <div class="ops-dialog-head"><span class="ops-tinybars" aria-hidden="true"></span><span>FIELD TERMINAL</span><button type="button" class="ops-close" aria-label="Закрыть">×</button></div>
+  <h2 id="ops-dialog-title">PLAY</h2>
+  <section data-panel="mode" hidden>
+    <p>Выбери формат. Матч сейчас запускается локально.</p>
+    <button class="ops-choice" type="button" data-launch="match"><strong>МАТЧ 3×3</strong><span>СОЛО ПРОТИВ БОТОВ →</span></button>
+    <button class="ops-choice" type="button" data-launch="practice"><strong>ТРЕНИРОВКА</strong><span>БЕЗ ТАЙМЕРА →</span></button>
+    <div class="ops-unavailable"><b>MATCHMAKING</b><span>СЕТЕВОЙ РЕЖИМ НЕ ПОДКЛЮЧЁН</span></div>
+  </section>
+  <section data-panel="kit" hidden>
+    <p>Цвет майки и отделки твоего игрока. На управление не влияет.</p>
+    <div class="ops-kit-grid" role="group" aria-label="Цвет формы">
+      <button class="ops-choice ops-kit" type="button" data-kit="signal" aria-pressed="false"><i style="--swatch:#C8FF00"></i><strong>SIGNAL</strong></button>
+      <button class="ops-choice ops-kit" type="button" data-kit="chalk" aria-pressed="false"><i style="--swatch:#EEF1EB"></i><strong>CHALK</strong></button>
+      <button class="ops-choice ops-kit" type="button" data-kit="oxide" aria-pressed="false"><i style="--swatch:#FF2A4B"></i><strong>OXIDE</strong></button>
+    </div>
+  </section>
+  <section data-panel="settings" hidden>
+    <p>Настройки сохраняются в этом браузере.</p>
+    <button class="ops-choice" type="button" data-setting="quality"><strong>ГРАФИКА</strong><span>FX</span></button>
+    <button class="ops-choice" type="button" data-setting="mute"><strong>ЗВУК МАТЧА</strong><span>ВКЛ</span></button>
+    <details class="ops-controls"><summary>УПРАВЛЕНИЕ</summary><div id="ops-controls-copy"></div></details>
+  </section>
+</dialog>
 <div class="panel">
-<p class="serial" id="serial"><span></span> ПОДПОЛЬНАЯ ЛИГА <i>// MATCH ENGINE</i></p>
+<p class="serial" id="serial"><span></span> ДОБРЯНКА ROLEPLAY <i>// 01</i></p>
 <h1 id="title">EGO<span>ARENA</span></h1>
-<p id="intro">Выставь прицел, зажми удар и подкрути мяч отдельным движением мыши. Пасы идут по движению. Попади мимо Broodmother с лёта, низом или с навесом.</p>
-<div id="menuBtns"><button id="start" type="button" class="primary">ИГРАТЬ 3×3 <span>01</span></button><button id="practice" type="button" class="secondary">ТРЕНИРОВКА <span>02</span></button></div>
-<details id="manual"><summary>УПРАВЛЕНИЕ</summary><p><b>WASD</b> движение · <b>Мышь / ← →</b> камера · <b>Shift</b> рывок · <b>ЛКМ / Z</b> зажми и отпусти для удара · При зарядке центр прицела фиксируется: мышь / стрелки двигают точку вращения. Вверх — навес, вниз — нырок. <b>ПКМ / X</b> пас по движению · <b>G</b> стойка дриблинга · <b>F</b> отбор · <b>Shift + F</b> подкат · <b>C</b> рулетка (A/D задаёт сторону) · <b>R</b> радуга · <b>V</b> ложный замах · <b>E</b> режим ЭГО · <b>Q</b> камера на мяч · <b>Esc / P</b> пауза.</p><p><b>Геймпад:</b> левый стик — бег, правый — камера или вращение при зажатом RT/R2. A/✕ — пас, RB/R1 — рывок, LB/L1 — стойка, X/□ — отбор, B/○ — рулетка, Y/△ — радуга.</p><p><b>M / 2</b> — Добрянка FM · <b>1 / 3</b> — сменить трек · <b>Esc / P</b> — пауза и доступ к громкости. Для радио нужен интернет.</p><p>На телефоне веди игрока джойстиком, поворачивай камеру свайпом по полю.</p></details>
+<p id="intro">Аркадный футбол 3×3. Обойди защиту финтом, подкрути мяч и проверь, возьмёт ли его Брудмама.</p>
+<div id="menuBtns"><button id="start" type="button" disabled class="primary">ИГРАТЬ 3×3 <span>01</span></button><button id="practice" type="button" disabled class="secondary">ТРЕНИРОВКА <span>02</span></button></div>
+<details id="manual"><summary>УПРАВЛЕНИЕ</summary><div class="manual-body"><p><b>WASD</b> движение · <b>Мышь / ← →</b> камера · <b>Shift</b> рывок · <b>ЛКМ / Z</b> зажми и отпусти для удара · При зарядке центр прицела фиксируется: мышь / стрелки двигают точку вращения. Вверх — навес, вниз — нырок. <b>ПКМ / X</b> пас по движению · <b>G</b> стойка дриблинга · <b>F</b> отбор · <b>Shift + F</b> подкат · <b>C</b> рулетка (A/D задаёт сторону) · <b>R</b> радуга · <b>V</b> ложный замах · <b>E</b> режим ЭГО · <b>Q</b> камера на мяч · <b>Esc / P</b> пауза.</p><p><b>Геймпад:</b> левый стик — бег, правый — камера или вращение при зажатом RT/R2. A/✕ — пас, RB/R1 — рывок, LB/L1 — стойка, X/□ — отбор, B/○ — рулетка, Y/△ — радуга.</p><p><b>M / 2</b> — Добрянка FM · <b>1 / 3</b> — сменить трек · <b>Esc / P</b> — пауза и доступ к громкости. Для радио нужен интернет.</p><p>На телефоне веди игрока джойстиком, поворачивай камеру свайпом по полю.</p></div></details>
 <p id="foot">СОЛО ПРОТИВ БОТОВ <i>•</i> БЕЗ РЕГИСТРАЦИИ</p>
 </div>
 </section>
 </main>
-<script type="module" src="game.mjs?v=2026121307"></script>
+<script type="module" src="loading.mjs?v=3"></script>
 </body></html>

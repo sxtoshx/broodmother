@@ -189,7 +189,7 @@
       panel.classList.add('bm-portal-panel');
       run.button.classList.add('is-unfolding');
       if (run.zoom) {
-        document.querySelectorAll('.bm-player,.adhd-btn,.odin').forEach(function (control) {
+        document.querySelectorAll('.bm-player,.home-controls,.odin').forEach(function (control) {
           fade(run, control, .72, .98, 1);
         });
       }

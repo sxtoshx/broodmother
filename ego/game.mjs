@@ -1,6 +1,7 @@
+import {mountArenaConsole} from './ArenaConsole.js?v=1';
 import {ArenaRadio} from './ArenaRadio.js?v=2026121307';
 import {createMatch,disposeMatch,step,beginShot,endShot,cancelShot,pass,tackle,activate,drain,dist,clamp,FIELD,canKick,isVolley,feint} from './core.mjs?v=2026121306';
-import {createView} from './SceneSetup.js?v=2026121306';
+import {createView} from './SceneSetup.js?v=2026121309';
 import {initializeBallPhysics} from './BallPhysics.js?v=2026121306';
 import * as RAPIER from './vendor/rapier.mjs';
 const $=id=>document.getElementById(id);
@@ -13,6 +14,11 @@ document.body.classList.toggle('touch',touchMode);
 let game,view,mode='menu',yaw=0,pitch=0,ballCam=false,last=performance.now(),acc=0,headlineUntil=0,armed=false,lastMouse=null,lastTouch=null, nextRadar=0;
 let muted=false,audio=null,chantAudio=null,chantUntil=0,chantAt=0,nextChant=0;
 let chargeAim=null,chargeSpin={x:0,y:0},lastMove={x:0,z:-1},pad=null,padFormer=[],padShot=false;
+const ops=mountArenaConsole({
+  ready:()=>Boolean(view&&game),
+  launch:practice=>start(practice),
+  setKit:color=>{if(view)ui.pitch.dataset.kitMeshes=String(view.setKit(color));}
+});
 const CHANT_URL=new URL('./crowd.mp3?v=2026121306',import.meta.url).href; // embedded in the offline edition
 try{muted=localStorage.getItem('ego-arena-muted')==='1';}catch{}
 const radio=new ArenaRadio({changed(state){
@@ -61,7 +67,7 @@ ui.start.disabled=ui.practice.disabled=true;
 ui.intro.textContent='Загружаем модели арены и физику мяча…';
 try{
   const [,v]=await Promise.all([initializeBallPhysics(RAPIER,FIELD),createView(ui.pitch)]);
-  view=v;freshMatch();
+  view=v;freshMatch();ops?.applyKit();
   ui.start.disabled=ui.practice.disabled=false;
 }catch(error){
   console.error(error);
@@ -83,6 +89,9 @@ if(view){
   };
 }
 qualityLabel();
+ops?.onReady(!view);
+document.addEventListener('ego:lobby-visible',()=>ops?.unblock(),{once:true});
+if(!ui.arena.inert)ops?.unblock();
 function beep(type){
   if(muted||!audio||audio.state!=='running')return;
   const patterns={volley:[[120,.095],[330,.16]],effortShot:[[100,.11],[220,.17]],deflect:[[185,.065]],roulette:[[225,.09],[455,.11]],fake:[[260,.07],[143,.075]],rainbow:[[280,.07],[440,.08],[680,.19]],knockdown:[[106,.17]],slide:[[87,.12]],botPass:[[285,.055]],shot:[[150,.11]],curl:[[170,.12],[275,.1]],save:[[127,.08]],spiderSave:[[120,.13],[85,.1]],woodwork:[[805,.12],[320,.09]],ground:[[82,.034]],pass:[[335,.075]],control:[[430,.045]],board:[[100,.045]],steal:[[188,.06],[310,.085]],flow:[[240,.12],[390,.14],[640,.2]],goal:[[300,.11],[450,.12],[640,.18]],special:[[115,.14],[460,.2]],end:[[480,.1],[320,.18]]};
@@ -151,9 +160,9 @@ function setMode(m){
   if(m!=='playing'){armed=false;clearInputs();cancelShot(game);escapePointer();stopChant();ui.flash.textContent='';}
 }
 function menu(){
-  setMode('menu');ui.serial.innerHTML='<span></span> ПОДПОЛЬНАЯ ЛИГА <i>// MATCH ENGINE</i>';
+  setMode('menu');ui.serial.innerHTML='<span></span> ДОБРЯНКА ROLEPLAY <i>// 01</i>';
   ui.title.className='';ui.title.innerHTML='EGO<span>ARENA</span>';
-  ui.intro.textContent='Выставь прицел, зажми удар и подкрути мяч отдельным движением мыши. Пасы идут по движению. Попади мимо Broodmother с лёта, низом или с навесом.';
+  ui.intro.textContent='Аркадный футбол 3×3. Обойди защиту финтом, подкрути мяч и проверь, возьмёт ли его Брудмама.';
   ui.start.innerHTML='ИГРАТЬ 3×3 <span>01</span>';ui.practice.innerHTML='ТРЕНИРОВКА <span>02</span>';ui.manual.hidden=false;ui.foot.hidden=false;
 }
 function start(practice){
@@ -273,6 +282,7 @@ window.addEventListener('blur',()=>{if(mode==='playing')pause();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='playing')pause();});
 
 function hud(){
+  ops?.sample(game.players[0].x,game.players[0].z);
   label(ui.home,game.score[0]);label(ui.away,game.score[1]);
   const secs=Math.ceil(game.time);label(ui.clock,game.practice?'ТРЕН':`${Math.floor(secs/60)}:${String(secs%60).padStart(2,'0')}`);
   ui.stamina.style.transform=`scaleX(${game.stamina})`;ui.stamText.textContent=`${Math.round(game.stamina*100)}%`;
