@@ -200,6 +200,20 @@
         var r = place(s < rings.length ? rings[s] : others[s - rings.length], sizes, mid, obstacles, bounds);
         if (!best || r.score > best.score + 0.5) best = r;
       }
+      if (best.score < MIN_SCORE && W >= 600 && H <= 400) {
+        // On short landscape screens the side lanes have room for more rows
+        // than radial placement can fit above and below the portrait.
+        var columns = sizes.map(function (size, i) {
+          var left = i % 2 === 0;
+          var x = left ? bounds.x0 + GAP : bounds.x1 - size[0] - GAP;
+          var space = band(bars, H, x, x + size[0]);
+          var rows = left ? Math.ceil(sizes.length / 2) : Math.floor(sizes.length / 2);
+          var y0 = Math.max(bounds.y0, space.top) + GAP;
+          var y1 = Math.min(bounds.y1, space.bottom) - GAP;
+          return { x:x, y:y0 + (y1 - y0) * (Math.floor(i / 2) + .5) / rows - size[1] / 2, w:size[0], h:size[1] };
+        });
+        best = { boxes:columns, score:minGap(columns, obstacles, bounds) };
+      }
       if (best.score < MIN_SCORE) continue;
       best.boxes.forEach(function (b, i) {
         list[i].style.left = Math.round(b.x) + 'px';

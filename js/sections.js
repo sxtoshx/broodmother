@@ -32,12 +32,12 @@
     root.classList.remove('bm-portal-stage', 'bm-portal-zoom');
     run.inert.forEach(function (entry) { entry[0].inert = entry[1]; });
     if (run.external && finish && !run.closing) {
-      leaveForFood(run);
+      leaveMenu(run);
       return;
     }
     if (run.external) {
       run.panel.remove();
-      root.classList.remove('food-departure');
+      root.classList.remove('menu-link-departure');
       placeBar();
     }
     if (finish && run.closing) {
@@ -214,54 +214,60 @@
     if (portal && (portal.width !== innerWidth || portal.height !== innerHeight)) stopPortal(true);
   });
 
-  // Calories is a real navigation. Keep the final frame until the browser swaps
-  // documents and mark only this history entry for the trip back.
+  // Keep the final frame until navigation and remember which card to return to.
   var food = document.querySelector('#menu .menu-food');
-  var foodOrigin;
-  function foodPortal(closing) {
+  var donate = document.getElementById('donateBtn');
+  var linkOrigins = new WeakMap();
+  function linkPortal(button, closing) {
     var panel = document.createElement('div');
-    panel.className = 'food-transition';
+    panel.className = 'menu-link-transition';
     panel.setAttribute('aria-hidden', 'true');
     document.body.appendChild(panel);
-    if (!closing || !foodOrigin || foodOrigin.width !== innerWidth || foodOrigin.height !== innerHeight) {
-      foodOrigin = measureButton(food);
+    var origin = linkOrigins.get(button);
+    if (!closing || !origin || origin.width !== innerWidth || origin.height !== innerHeight) {
+      origin = measureButton(button);
+      linkOrigins.set(button, origin);
     }
-    prepareBackdrop(foodOrigin);
-    root.classList.add('food-departure', 'sheet-open', 'section-open');
-    startPortal({button:food, panel:panel, external:true}, foodOrigin, closing);
+    prepareBackdrop(origin);
+    root.classList.add('menu-link-departure', 'sheet-open', 'section-open');
+    startPortal({button:button, panel:panel, external:true}, origin, closing);
   }
-  function leaveForFood(run) {
-    history.replaceState(Object.assign({}, history.state, {bmFoodReturn:true}), '');
+  function leaveMenu(run) {
+    history.replaceState(Object.assign({}, history.state, {bmMenuReturn:run.button === donate ? 'donate' : 'food'}), '');
     location.assign(run.button.href);
   }
   addEventListener('pageswap', function (event) {
     // The full-screen cover already completed the transition to the next page.
-    if (event.viewTransition && root.classList.contains('food-departure')) {
+    if (event.viewTransition && root.classList.contains('menu-link-departure')) {
       event.viewTransition.ready.catch(function () {});
       event.viewTransition.skipTransition();
     }
   });
-  food.addEventListener('click', function (event) {
+  function openMenuLink(event) {
     if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey ||
         event.altKey || !web() || !effects() || portal || active) return;
     event.preventDefault();
     event.bmSectionMotion = true;
-    foodPortal(false);
-  });
+    linkPortal(event.currentTarget, false);
+  }
+  food.addEventListener('click', openMenuLink);
+  donate.addEventListener('click', openMenuLink);
   addEventListener('pageshow', function (event) {
-    if (!history.state || !history.state.bmFoodReturn) return;
+    if (!history.state || !(history.state.bmMenuReturn || history.state.bmFoodReturn)) return;
     var state = Object.assign({}, history.state);
+    var button = state.bmMenuReturn === 'donate' ? donate : food;
+    delete state.bmMenuReturn;
     delete state.bmFoodReturn;
     history.replaceState(state, '');
     var navigation = performance.getEntriesByType('navigation')[0];
     var returning = event.persisted || (navigation && navigation.type === 'back_forward');
-    var cover = document.querySelector('.food-transition');
+    var cover = document.querySelector('.menu-link-transition');
     if (cover) cover.remove();
-    root.classList.remove('food-departure');
+    root.classList.remove('menu-link-departure');
     placeBar();
     if (returning && web() && effects() && !active) {
       root.classList.remove('web-in');
-      foodPortal(true);
+      linkPortal(button, true);
     }
   });
 
