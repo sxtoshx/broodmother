@@ -198,3 +198,44 @@ html.web:not(.serious).sheet-open .sheet-bar{padding-left:max(16px,env(safe-area
   .subscribe-arrow.from-left { right:76%; top:92%; rotate:-40deg }
   .subscribe-arrow.from-right { right:12%; rotate:120deg }
 }
+.home-controls { gap:5px }
+.home-controls button {
+  box-sizing:border-box; width:124px; min-height:44px; padding:5px 9px;
+  font:650 13px/1.12 var(--bm-ui); letter-spacing:.01em;
+  border-color:#547086; color:#f0f7ff; background:#0d2032;
+  box-shadow:inset 0 1px #ffffff12,0 3px 12px #02091666;
+}
+.home-controls .dobryanka-btn { justify-content:center; text-align:left }
+.home-controls .dobryanka-btn small { display:block; font-size:11px; color:#c0d3e2; margin-bottom:2px }
+.home-controls .dobryanka-btn svg { color:#e7bc8b }
+.home-controls .adhd-btn::before { content:""; display:inline-block; width:7px; height:7px; margin-right:6px; border:1px solid #a2b9c9; border-radius:50% }
+.home-controls .adhd-btn[aria-pressed="true"]::before { background:#ffd285; border-color:#ffe8b9 }
+.home-controls button[aria-pressed="true"] { border-color:#d1ad80 }
+@media (max-width:599px) {
+  .home-controls { grid-auto-flow:column; gap:4px; right:max(8px,env(safe-area-inset-right,0px)) }
+  .home-controls .dobryanka-btn { width:82px; gap:3px; padding:3px; font-size:12px }
+  .home-controls .dobryanka-btn svg { width:13px }
+  .home-controls .adhd-btn { width:64px; padding:3px; font-size:12px }
+  .home-controls .adhd-btn::before { display:none }
+  .home-controls .adhd-btn[aria-pressed="true"] { background:#533145; color:#ffe5af }
+}
+@media (min-width:600px) and (max-height:400px) {
+  .home-controls button { width:114px; min-height:34px; padding:3px 6px }
+  html.web:not(.serious) #menu #donateBtn b { font-size:11px }
+  html.web:not(.serious) #menu #donateBtn small { font-size:8.5px; letter-spacing:0 }
+}
+html.web.home-visible:not(.web-in,.section-open,.serious,.fx-muted) .web-layer {
+  animation:home-web-breathe 12s ease-in-out infinite alternate;
+}
+@keyframes home-web-breathe { from { opacity:1 } to { opacity:.68; transform:scale(1.007) } }
+html.web.home-visible:not(.section-open,.serious,.fx-muted) .hero::after {
+  content:""; position:absolute; z-index:-1; pointer-events:none; left:var(--brood-x); top:var(--brood-y);
+  width:var(--brood-width); aspect-ratio:656/424;
+  background:url("../img/brood-shadow.webp") center/contain no-repeat;
+  opacity:0; animation:brood-in-shadow 72s 9s ease-in-out infinite;
+}
+@keyframes brood-in-shadow {
+  0% { opacity:0; transform:translate(9px,-5px) }
+  5%,8% { opacity:.55; transform:translate(0,0) }
+  15%,100% { opacity:0; transform:translate(-5px,3px) }
+}

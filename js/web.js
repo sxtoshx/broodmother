@@ -10,6 +10,11 @@
   }
 
   var NS = 'http://www.w3.org/2000/svg';
+  function syncHomeVisibility() {
+    root.classList.toggle('home-visible', !document.hidden);
+  }
+  syncHomeVisibility();
+  document.addEventListener('visibilitychange', syncHomeVisibility);
   var GAP = 6, MIN_SCORE = 4, MIN_PORTRAIT = 72;
   var portrait = stack.querySelector('.portrait');
   var greeting = stack.querySelector('.winter-greeting');
@@ -261,10 +266,29 @@
         list[i].style.top = Math.round(b.y) + 'px';
         list[i].classList.toggle('flip', b.x + b.w / 2 < c.x - 4);
       });
+      placeBrood(best.boxes.concat(obstacles), bounds, W, H);
       draw(c, best.boxes, W, H);
       return true;
     }
     return teardown(list);
+  }
+
+  function placeBrood(occupied, bounds, W, H) {
+    var width = Math.min(380, Math.max(130, W * .24)), best, score = -Infinity;
+    for (var scale = 1; scale >= .55; scale -= .15) {
+      var w = width * scale, h = w * 424 / 656;
+      for (var row = 1; row < 14; row++) {
+        for (var col = 1; col < 16; col++) {
+          var box = {x:W * col / 16 - w / 2, y:H * row / 14 - h / 2, w:w, h:h};
+          var space = minGap([box], occupied, bounds);
+          if (space > score) { best = box; score = space; }
+        }
+      }
+      if (score >= 0) break;
+    }
+    root.style.setProperty('--brood-x', Math.round(best.x) + 'px');
+    root.style.setProperty('--brood-y', Math.round(best.y) + 'px');
+    root.style.setProperty('--brood-width', Math.round(best.w) + 'px');
   }
 
   var frame = 0, failedAt = '', first = true, stale = false;
