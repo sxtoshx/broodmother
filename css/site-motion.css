@@ -61,13 +61,14 @@ html:not(.serious) #donateBtn .menu-ico {
 }
 html:not(.serious) #menu #donateBtn small { display:block; color:#ffe2e6; font-weight:650; letter-spacing:.045em }
 @media (max-width:899px), (max-height:559px) {
-  html.web:not(.serious) #menu #donateBtn small { font-size:9px; line-height:1.05; margin-top:2px }
+  html.web:not(.serious) #menu #donateBtn small { display:none }
   html.web:not(.serious) #menu #donateBtn .menu-ico { width:32px; height:32px; font-size:1.1rem }
 }
 html.web:not(.serious) #menu #donateBtn { min-width:90px }
 @media (max-width:599px) {
-  html.web:not(.serious) #menu #donateBtn { min-width:0; width:80px; height:58px; gap:1px; padding:2px }
-  html.web:not(.serious) #menu #donateBtn .menu-ico { width:18px; height:18px; font-size:12px }
+  html.web:not(.serious) #menu #donateBtn { min-width:0; width:80px; height:58px; justify-content:center; gap:4px; padding:2px }
+  html.web:not(.serious) #menu #donateBtn b { font-size:14px; letter-spacing:-.045em; line-height:1 }
+  html.web:not(.serious) #menu #donateBtn .menu-ico { width:23px; height:23px; font-size:14px }
 }
 @media (min-width:600px) and (max-height:400px) {
   html.web:not(.serious) #menu #donateBtn { width:104px; height:40px; gap:3px; padding:2px 4px }
@@ -75,14 +76,14 @@ html.web:not(.serious) #menu #donateBtn { min-width:90px }
 }
 @media (min-width:900px) and (min-height:560px) {
   html.web:not(.serious) #menu #donateBtn { width:clamp(280px,21vw,330px); height:98px; flex-direction:row-reverse; text-align:right; justify-content:center; border-radius:20px; container-type:inline-size }
-  html.web:not(.serious) #menu #donateBtn b { font-size:clamp(24px,8.5cqw,40px); letter-spacing:-.035em }
-  html.web:not(.serious) #menu #donateBtn small { font-size:clamp(10px,2.9cqw,14px); margin-top:6px }
+  html.web:not(.serious) #menu #donateBtn b { font-size:clamp(22px,12.3cqw,58px); letter-spacing:-.045em; line-height:1.04 }
+  html.web:not(.serious) #menu #donateBtn small { font-size:clamp(10px,3.55cqw,16px); margin-top:.4em }
   html.web:not(.serious) #menu #donateBtn .menu-ico { width:clamp(52px,20cqw,86px); height:auto; aspect-ratio:1; font-size:clamp(24px,8cqw,38px) }
 }
 #menu :is(.menu-vote,#renameVoteButton) { --silk-color:#ffcd49 }
 @media (min-width:900px) and (max-width:1100px) and (min-height:560px) {
   html.web:not(.serious) #menu #donateBtn { width:164px; height:62px; gap:5px; padding:5px }
-  html.web:not(.serious) #menu #donateBtn b { font-size:17px }
+  html.web:not(.serious) #menu #donateBtn b { font-size:clamp(19px,12.3cqw,32px) }
   html.web:not(.serious) #menu #donateBtn .menu-ico { width:32px; font-size:18px }
 }
 .menu-silk {
@@ -221,8 +222,7 @@ html.web:not(.serious).sheet-open .sheet-bar{padding-left:max(16px,env(safe-area
 }
 @media (min-width:600px) and (max-height:400px) {
   .home-controls button { width:114px; min-height:34px; padding:3px 6px }
-  html.web:not(.serious) #menu #donateBtn b { font-size:11px }
-  html.web:not(.serious) #menu #donateBtn small { font-size:8.5px; letter-spacing:0 }
+  html.web:not(.serious) #menu #donateBtn b { font-size:12.5px; letter-spacing:-.04em }
 }
 html.web.home-visible:not(.web-in,.section-open,.serious,.fx-muted) .web-layer {
   animation:home-web-breathe 12s ease-in-out infinite alternate;

@@ -2,7 +2,7 @@
 <html lang="ru" class="winter bm-site" data-fx-control="adhd">
 <head>
 <meta charset="utf-8">
-<meta name="bm-release" content="2026121401">
+<meta name="bm-release" content="2026121402">
 <script defer src="js/site-release.js?v=1"></script>
 <style>@view-transition{navigation:auto}</style>
 <script>try{if(localStorage.getItem('bmSerious')==='1')document.documentElement.classList.add('serious')}catch(e){}if(!document.documentElement.classList.contains('serious'))document.documentElement.classList.add('web-pending');if(/^#food/.test(location.hash))location.replace('kal/')</script>
@@ -231,8 +231,8 @@ html:not(.fx-muted) .adhd h1,html:not(.fx-muted) .adhd .name{animation:boing .6s
 .game-gta:disabled{opacity:.6;cursor:progress}
 .gta-update{display:flex;align-items:center;gap:7px;margin:0 0 3px;color:#ffb4c0;font:800 .69rem/1.3 "Trebuchet MS",sans-serif;letter-spacing:.08em;text-transform:uppercase}
 .gta-update::before,html:not(.serious) #menu .menu-games b::after{content:"";width:8px;height:8px;flex:none;border-radius:50%;background:#ff435f;box-shadow:0 0 8px #ff435f70;pointer-events:none}
-html:not(.serious) #menu .menu-games b{position:relative;width:max-content}
-html:not(.serious) #menu .menu-games b::after{position:absolute;bottom:calc(100% + 1px);left:50%;translate:-50% 0}
+html:not(.serious) #menu .menu-games b{white-space:nowrap}
+html:not(.serious) #menu .menu-games b::after{display:inline-block;margin-inline-start:.35em;vertical-align:.12em;width:.47em;height:.47em}
 html.serious .gta-update{display:none}
 .game-roshan small+small{color:var(--ember2);font-weight:700;font-variant-numeric:tabular-nums}
 .game-roshan.alive{animation:roshanAlive .7s ease-in-out infinite alternate}
@@ -532,7 +532,7 @@ html.serious .sheet-back{border-color:#777}
 }
 </style>
 <link rel="stylesheet" href="css/motion.css?v=5">
-<link rel="stylesheet" href="css/site-motion.css?v=15">
+<link rel="stylesheet" href="css/site-motion.css?v=16">
 </head>
 <body>
 <div class="odin"><span class="odin-title"><b>1С</b>:Добрянка, редакция 8.3</span><button type="button" class="odin-btn odin-print" id="odinPrint">Печать</button><button type="button" class="odin-btn" id="odinBtn" aria-pressed="false">1С</button></div>
