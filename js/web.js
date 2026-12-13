@@ -171,12 +171,17 @@
   }
 
   // Place the larger donation card into free space after laying out the ring.
-  function donationBox(slot, obstacles, bounds, W, H) {
+  function donationBox(button, obstacles, bounds, W, H) {
     var cx = W * .175, cy = H * .445;
-    for (var scale = 1; scale >= .55; scale -= .1) {
-      var w = Math.round(Math.min(480, W * .26) * scale), h = Math.round(w * .36);
-      if (w < slot.w || h < slot.h) break;
-      var xs = [cx - w / 2, bounds.x0 + GAP];
+    var widths = [button.offsetWidth];
+    if (W >= 900 && H >= 560) {
+      widths = [];
+      for (var width = Math.round(Math.min(480, W * .26)); width > button.offsetWidth; width -= 40) widths.push(width);
+      widths.push(button.offsetWidth);
+    }
+    for (var i = 0; i < widths.length; i++) {
+      var w = widths[i], h = w === button.offsetWidth ? button.offsetHeight : Math.round(w * .36);
+      var xs = [cx - w / 2, bounds.x0 + GAP, bounds.x1 - w - GAP];
       var ys = [cy - h / 2, bounds.y0 + GAP, bounds.y1 - GAP - h];
       obstacles.forEach(function (b) {
         xs.push(b.x - GAP - w, b.x + b.w + GAP);
@@ -186,14 +191,14 @@
       xs.forEach(function (x) { ys.forEach(function (y) {
         var box = {x:x, y:y, w:w, h:h};
         var d = Math.hypot(x + w / 2 - cx, y + h / 2 - cy);
-        if (x + w <= W / 2 && d < distance && minGap([box], obstacles, bounds) >= MIN_SCORE) {
+        if ((w === button.offsetWidth || x + w <= W / 2) && d < distance && minGap([box], obstacles, bounds) >= MIN_SCORE) {
           best = box;
           distance = d;
         }
       }); });
       if (best) return best;
     }
-    return slot;
+    return null;
   }
 
   function layout() {
@@ -201,6 +206,7 @@
     var W = innerWidth, H = innerHeight;
     var list = nodes();
     var donate = document.getElementById('donateBtn');
+    list = list.filter(function (node) { return node !== donate; });
     donate.style.width = donate.style.height = '';
     if (!list.length) return teardown(list);
     list.forEach(function (n, i) { n.style.setProperty('--i', i); n.classList.remove('flip'); });
@@ -243,16 +249,13 @@
         best = { boxes:columns, score:minGap(columns, obstacles, bounds) };
       }
       if (best.score < MIN_SCORE) continue;
-      if (W >= 900 && H >= 560) {
-        var index = list.indexOf(donate);
-        if (index >= 0) {
-          var occupied = obstacles.concat(best.boxes.filter(function (_, i) { return i !== index; }));
-          var card = donationBox(best.boxes[index], occupied, bounds, W, H);
-          best.boxes[index] = card;
-          donate.style.width = card.w + 'px';
-          donate.style.height = card.h + 'px';
-        }
-      }
+      var card = donationBox(donate, obstacles.concat(best.boxes), bounds, W, H);
+      if (!card) continue;
+      donate.style.width = card.w + 'px';
+      donate.style.height = card.h + 'px';
+      donate.style.setProperty('--i', list.length);
+      list.push(donate);
+      best.boxes.push(card);
       best.boxes.forEach(function (b, i) {
         list[i].style.left = Math.round(b.x) + 'px';
         list[i].style.top = Math.round(b.y) + 'px';
