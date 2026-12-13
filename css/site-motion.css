@@ -179,3 +179,14 @@ html.web.bm-portal-stage .bm-portal-panel {
   background-attachment:scroll;
 }
 html.web:not(.serious).sheet-open .sheet-bar{padding-left:max(16px,env(safe-area-inset-left))}
+.subscribe-link { position:relative; display:inline-flex }
+.subscribe-cue { position:absolute; inset:0; z-index:1; pointer-events:none; animation:subscribe-cue 2.5s both }
+.subscribe-cue[hidden], html:is(.serious,.fx-muted,.section-open) .subscribe-cue { display:none }
+.subscribe-ring { position:absolute; left:-7%; top:-26%; width:114%; height:152% }
+.subscribe-arrow { position:absolute; width:clamp(34px,6vw,104px); height:auto; transform-origin:94% 50%; animation:subscribe-point .8s ease-in-out 2 alternate }
+.subscribe-arrow.from-left { right:100%; top:40%; rotate:-18deg }
+.subscribe-arrow.from-above { right:78%; bottom:103%; rotate:55deg }
+.subscribe-arrow.from-right { right:0; bottom:103%; rotate:131deg }
+@keyframes subscribe-cue { 0%,100% { opacity:0 } 12%,83% { opacity:1 } }
+@keyframes subscribe-point { from { transform:translateX(-6%) } to { transform:translateX(4%) } }
+@media (max-width:480px) { .subscribe-arrow.from-left { right:96% } }

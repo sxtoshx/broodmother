@@ -2,7 +2,7 @@
 <html lang="ru" class="winter bm-site" data-fx-control="adhd">
 <head>
 <meta charset="utf-8">
-<meta name="bm-release" content="2026121308">
+<meta name="bm-release" content="2026121309">
 <script defer src="js/site-release.js?v=1"></script>
 <style>@view-transition{navigation:auto}</style>
 <script>try{if(localStorage.getItem('bmSerious')==='1')document.documentElement.classList.add('serious')}catch(e){}if(!document.documentElement.classList.contains('serious'))document.documentElement.classList.add('web-pending');if(/^#food/.test(location.hash))location.replace('kal/')</script>
@@ -521,7 +521,7 @@ html.serious .sheet-back{border-color:#777}
 }
 </style>
 <link rel="stylesheet" href="css/motion.css?v=5">
-<link rel="stylesheet" href="css/site-motion.css?v=12">
+<link rel="stylesheet" href="css/site-motion.css?v=13">
 </head>
 <body>
 <div class="odin"><span class="odin-title"><b>1С</b>:Добрянка, редакция 8.3</span><button type="button" class="odin-btn odin-print" id="odinPrint">Печать</button><button type="button" class="odin-btn" id="odinBtn" aria-pressed="false">1С</button></div>
@@ -586,10 +586,18 @@ html.serious .sheet-back{border-color:#777}
       </svg>
     </div></div>
     <h1 class="winter-headline"><span class="winter-headline-name">Азалинаприст</span> <span class="winter-headline-sub">Подписаться</span></h1>
+    <div class="subscribe-link">
     <a class="btn" href="https://t.me/azalinapriest">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.8 15.6l-.4 4.2c.6 0 .9-.3 1.2-.6l2.9-2.7 6 4.4c1.1.6 1.9.3 2.2-1l3.9-18.3c.4-1.6-.6-2.3-1.7-1.9L1.3 9.5c-1.6.6-1.6 1.5-.3 1.9l5.9 1.8L20.6 4.6c.6-.4 1.2-.2.7.2z"/></svg>
       брудской Telegram-анал
     </a>
+    <div class="subscribe-cue" aria-hidden="true" hidden>
+      <img class="subscribe-ring" src="img/subscribe-ring.png" alt="">
+      <img class="subscribe-arrow from-left" src="img/subscribe-arrow.png" alt="">
+      <img class="subscribe-arrow from-above" src="img/subscribe-arrow.png" alt="">
+      <img class="subscribe-arrow from-right" src="img/subscribe-arrow.png" alt="">
+    </div>
+    </div>
   </main>
   <a class="down" href="#menu" aria-label="Вниз"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></a>
 </section>
@@ -2988,6 +2996,7 @@ html.serious .sheet-back{border-color:#777}
 })();
 </script>
 <script src="js/site-motion.js?v=6" defer></script>
+<script src="js/subscribe-cue.js?v=1" defer></script>
 <script src="js/photos.js?v=6" defer></script>
 <script src="js/vote.js?v=12" defer></script>
 <script src="js/music.js?v=9" defer></script>
