@@ -622,6 +622,9 @@ test('two to four photos make one plate judged in one call, each photo has its o
   }
   assert.equal((await fetch(`${app.url}${seen[1].replace(`/photo/${post.id}-1?`, `/photo/${post.id}-3?`)}`)).status, 404);
   assert.equal((await fetch(`${app.url}${seen[2].replace(`/photo/${post.id}-2?`, `/photo/${post.id}-1?`)}`)).status, 404);
+  const exp = new URL(seen[0], app.url).searchParams.get('exp');
+  const forged = createHmac('sha256', '9137358066:test-secret').update(`food:photo:${post.id}-3.${exp}`).digest('base64url');
+  assert.equal((await fetch(`${app.url}/api/food/photo/${post.id}-3?exp=${exp}&sig=${forged}`)).status, 404, 'a validly signed fourth photo of a three-photo plate does not exist');
   assert.equal((await many(ann, [jpeg(12)])).status, 409);
   assert.equal((await many(ann, [jpeg(21), jpeg(21)])).status, 409);
   assert.equal((await many(ann, [jpeg(31), jpeg(32), jpeg(33), jpeg(34), jpeg(35)])).status, 400);

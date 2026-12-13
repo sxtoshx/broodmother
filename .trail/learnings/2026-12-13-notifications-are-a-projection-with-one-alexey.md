@@ -28,5 +28,6 @@ touches:
 - XCUITest: after the app changes a TextField's text itself (inserting a mention), typing lands at the old cursor unless the app moves the selection (`TextSelection(insertionPoint:)`, iOS 18).
 - Swift Testing exports `Comment`, so tests must write `Kalorii.Comment`.
 - On the HealthKit permission sheet in the iOS 27 simulator, «Разрешить» is the upper half of the button cell and «Запретить» the lower. Uninstall the app to reset the answer.
+- The Health permission sheet has one switch per type, and a save of several samples fails entirely if any type isn't allowed. Write only the allowed types (`Health.allowed`).
 - To check what the app wrote to Health, query the simulator's `data/Library/Health/healthdb_secure.sqlite`. `external_sync_ids` holds the sid, version and deleted flag; `quantity_samples` holds the values.
 In the code: `tools/food-server/server.mjs` (`responses`, `winsOf`, `inboxOf`, `SUMMARIES`, `mentionsIn`, `picturesIn`, `photoPath`), `ios/Kalorii/Model/Health.swift`, `ios/Kalorii/Model/Model.swift` (`Branch`, `Mentioning`), `kal/app.js`.
