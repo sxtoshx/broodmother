@@ -7,7 +7,8 @@ const CHANNEL = '«Добрянка RolePlay»';
 const SIDE = 1024, SHAWARMA_KCAL = 650, RUN_KCAL_PER_MIN = 10;
 const DOUBLE_TAP_MS = 320, TAP_MS = 280, SWIPE_PX = 60, DAY_MS = 864e5, ZONE = 'Asia/Yekaterinburg', ZONE_MS = 5 * 36e5;
 const UNDO_POST_MS = 10000, UNDO_DELETE_MS = 5000, EDIT_DEBOUNCE_MS = 350, FEED_POLL_MS = 20000, COMMENT_POLL_MS = 5000, MAX_COMMENT = 300, TOP_PX = 40;
-const GHOST_TILES = 6, GHOST_PERSON = 3, GHOST_PEOPLE = 4, GHOST_ROWS = 4, EXIT_MS = 200, BLANK = '\u00a0';
+const GHOST_TILES = 6, GHOST_PERSON = 3, GHOST_PEOPLE = 4, GHOST_ROWS = 4, GHOST_INBOX = 4, GHOST_COMMENTS = 4, EXIT_MS = 200, BLANK = '\u00a0';
+const MAX_SHOTS = 4, LIT_MS = 1800, MENTION_ROWS = 5, MENTION_QUERY = 24, DRAG_START_PX = 8, EDGE_PULL = 0.35;
 const PORTIONS = [[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']];
 const UNREADABLE = 'Не получилось открыть фото. Попробуй другое.';
 const RUBRICS = [
@@ -27,18 +28,19 @@ const BADGE_ICONS = { mayor: 'crown', day: 'trophy', week: 'trophy', month: 'tro
 const STORY_FLAME = 3;
 const DIALOGS = ['post', 'edit', 'ask', 'say', 'forget', 'story'];
 const BOT_CODE = /^\d{6}$/;
-const SCREENS = ['person', 'board', 'settings'];
+const SCREENS = ['person', 'board', 'settings', 'inbox'];
+const WIN_WORDS = { day: 'блюдо дня', week: 'блюдо недели', month: 'блюдо месяца' };
 const NOTE = 'Тарелка попадает в ленту сразу после оценки. Отменить можно 10 секунд, удалить — когда угодно. Порцию и граммы правь бесплатно в течение суток, но не позже конца недели. «Пересчитать» спрашивает нейросеть ещё раз и стоит одну оценку, а оценок 10 в день. Реагировать можно только на чужие тарелки, одна реакция от человека — один голос. Блюдо дня, недели и месяца — пост с самым большим числом реакций за прошлый день, неделю и месяц. Мэр Добрянки — тот, кто съел больше всех за прошлую неделю. Фото удаляются через 30 дней, калории остаются, фото победителей остаются навсегда. Всё это видят только подписчики канала.';
 
 let session = localStorage.getItem(SESSION_KEY) || '', clientId = null, vapidKey = null, scriptReady = null;
 let scriptFailed = false, botSecret = '';
-let pendingLink = /^#(p\d+|board)$/.test(location.hash) ? location.hash : '';
+let pendingLink = /^#(p\d+|board|inbox)$/.test(location.hash) ? location.hash : '';
 let state = {
   phase: session ? 'app' : 'boot',
   gate: { text: '', recheck: false, note: '' },
   me: null, home: null, known: {}, who: {}, hidden: {}, pending: null,
   layers: [], viewing: { ids: [], at: 0 }, editing: null, people: {}, board: null, period: 'week',
-  story: null, toast: null, loadingMore: false, picking: null, threads: {}, saying: null, incoming: [],
+  story: null, toast: null, loadingMore: false, picking: null, threads: {}, saying: null, incoming: [], unread: null, inbox: null, highlight: null,
   settings: null, push: 'checking', forgetting: false, forgetNote: '',
   bot: '', botLink: '', botBusy: false,
 };
@@ -97,7 +99,6 @@ const middle = (meal) => Math.round((meal.kcal_min + meal.kcal_max) / 2);
 const kcalHidden = (meal) => meal.kcal_min === null || !!meal.kcal_hidden;
 const kcalText = (meal) => (kcalHidden(meal) ? 'калории скрыты' : number(meal.kcal_min) + '⁠–⁠' + number(meal.kcal_max) + ' ккал');
 const isMayor = (id) => !!(state.home && state.home.mayor && state.home.mayor.id === id);
-const nameOf = (id, name) => (state.me && state.me.id === id ? 'Ты' : name);
 const isMyName = (name) => !!state.me && name === state.me.name;
 const visibleIds = (ids) => ids.filter((id) => !state.hidden[id] && state.known[id]);
 
@@ -229,6 +230,7 @@ function dropLayers(removed) {
   if (kinds.includes('edit')) { flushEdit(); set({ editing: null }); }
   if (kinds.includes('story')) set({ story: null });
   if (kinds.includes('say')) set({ saying: null });
+  if (kinds.includes('post')) set({ highlight: null });
 }
 function popTo(depth) {
   if (state.layers.length <= depth) return;
@@ -272,10 +274,20 @@ function showIncoming() {
   if (!state.incoming.length || !state.home) return;
   set((s) => ({ incoming: [], home: Object.assign({}, s.home, { meals: s.incoming.concat(s.home.meals.filter((id) => !s.incoming.includes(id))).sort(newestFirst) }) }));
 }
+const appBadge = (n) => {
+  if (!('setAppBadge' in navigator)) return;
+  (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+};
+function noteUnread(n) {
+  if (typeof n !== 'number') return;
+  if (n !== state.unread) set({ unread: n });
+  appBadge(n);
+}
 function refreshHome(live) {
   const turn = ++homeTurn;
   return api('/feed').then((data) => {
     if (turn !== homeTurn) return;
+    noteUnread(data.unread);
     const known = Object.assign({}, state.known), who = Object.assign({}, state.who);
     const keep = (m) => merge(known, who, m);
     let meals = data.meals.map(keep), days = data.days, more = data.more;
@@ -388,6 +400,32 @@ function openLink(hash) {
   const post = /#p(\d+)$/.exec(hash || '');
   if (post) return showPostById(Number(post[1]));
   if (/#board$/.test(hash || '')) openBoard();
+  if (/#inbox$/.test(hash || '')) openInbox();
+}
+function loadInbox(live) {
+  return api('/inbox').then((r) => {
+    const who = Object.assign({}, state.who);
+    r.items.forEach((i) => { if (i.author) who[i.author] = { name: i.name, avatar: i.avatar }; });
+    const kept = live && state.inbox ? state.inbox.fresh : [];
+    const fresh = kept.concat(r.items.filter((i) => i.unread && !kept.includes(i.id)).map((i) => i.id));
+    set({ who, inbox: { items: r.items, fresh } });
+    noteUnread(r.unread);
+    if (r.items.length && r.unread) api('/inbox/seen', { at: r.items[0].at }).then((seen) => noteUnread(seen.unread), () => {});
+  }, (err) => {
+    set((s) => ({ inbox: Object.assign({ items: [], fresh: [] }, s.inbox, { error: err.message }) }));
+    lostAccess(err);
+  });
+}
+function openInbox() {
+  if (topKind() === 'inbox') return;
+  set({ inbox: null });
+  openLayer('inbox');
+  loadInbox();
+}
+function openInboxItem(item) {
+  if (item.kind === 'mayor') return openBoard();
+  set({ highlight: item.comment || null });
+  showPostById(item.meal);
 }
 function openPost(id, ids) {
   const list = ids && ids.includes(id) ? ids : [id];
@@ -435,11 +473,10 @@ function loadThread(id) {
   threadTurns[id] = turn;
   api('/comments?meal=' + id).then((r) => { if (threadTurns[id] === turn) keepThread(id, r.comments); }, () => {});
 }
-function expandThread(id) {
-  set((s) => ({ threads: Object.assign({}, s.threads, { [id]: Object.assign({}, s.threads[id], { all: true }) }) }));
-}
 function openSay(meal, replyTo) {
-  set({ saying: { meal, replyTo: replyTo || null, busy: false, note: '' } });
+  const start = replyTo ? '@' + replyTo.name + ' ' : '';
+  const picked = replyTo ? [{ id: replyTo.author, name: replyTo.name }] : [];
+  set({ saying: { meal, replyTo: replyTo || null, busy: false, note: '', start, text: start, caret: start.length, picked } });
   openLayer('say');
 }
 function sendComment(text) {
@@ -447,7 +484,8 @@ function sendComment(text) {
   if (!say || say.busy) return;
   if (!text) return set({ saying: Object.assign({}, say, { note: 'Напиши хоть что-нибудь.' }) });
   set({ saying: Object.assign({}, say, { busy: true, note: '' }) });
-  api('/comment', { meal: say.meal, text, reply_to: say.replyTo ? say.replyTo.id : null }).then((r) => {
+  const mentions = say.picked.filter((p) => text.includes('@' + p.name)).map((p) => p.id);
+  api('/comment', { meal: say.meal, text, parent: say.replyTo ? say.replyTo.id : null, mentions }).then((r) => {
     keepThread(say.meal, r.comments);
     closeLayer('say');
   }, (err) => {
@@ -612,16 +650,16 @@ function withMyPost(home, meal) {
     .concat(home.fresh.filter((p) => p.id !== meal.author));
   return Object.assign({}, home, { meals: [meal.id].concat(home.meals.filter((x) => x !== meal.id)), days: [today].concat(start ? home.days.slice(1) : home.days), fresh });
 }
-function addMeal(chosen) {
+function addMeal(files) {
   finishToast();
   let preview = '';
-  shrink(chosen)
-    .then((dataUrl) => {
-      preview = dataUrl;
+  Promise.all(files.map(shrink))
+    .then((images) => {
+      preview = images[0];
       closeMany(state.layers.length);
-      set({ pending: { preview } });
+      set({ pending: { preview, count: images.length } });
       scrollTo({ top: 0, behavior: 'smooth' });
-      return api('/estimate', { image: dataUrl });
+      return api('/estimate', images.length > 1 ? { images } : { image: images[0] });
     })
     .then((r) => {
       if (!r.post) {
@@ -774,7 +812,8 @@ function Avatar({ name, src, crowned }) {
 
 function Tile({ id, list, withAuthor, label }) {
   const meal = state.known[id];
-  const aria = meal.name + ', ' + kcalText(meal) + ', ' + meal.items.join(', ') + (meal.likes ? ', реакций: ' + meal.likes : '');
+  const shots = (meal.photos || []).length;
+  const aria = meal.name + ', ' + kcalText(meal) + ', ' + meal.items.join(', ') + (shots > 1 ? ', фото: ' + shots : '') + (meal.likes ? ', реакций: ' + meal.likes : '') + (meal.comments ? ', комментариев: ' + meal.comments : '');
   const pin = label ? html`<span class="tile-label"><${Icon} name="pin" /><span>${label}</span></span>`
     : (meal.wins || []).length ? html`<span class="tile-pin"><${Icon} name="pin" /></span>` : null;
   return html`<button type="button" class=${'tile' + (meal.mine ? ' mine' : '')} aria-label=${label ? label + ': ' + aria : aria} onClick=${() => openPost(id, list())}>
@@ -782,7 +821,8 @@ function Tile({ id, list, withAuthor, label }) {
     <${Photo} src=${ORIGIN + meal.photo} lazy=${true} />
     ${withAuthor ? html`<${Avatar} name=${meal.name} src=${meal.avatar} crowned=${isMayor(meal.author)} />` : null}
     ${pin}
-    ${meal.likes ? html`<span class="tile-likes"><${Icon} name="heart" /><span>${number(meal.likes)}</span></span>` : null}
+    ${shots > 1 ? html`<span class="tile-many"><${Icon} name="layers" /></span>` : null}
+    ${meal.likes || meal.comments ? html`<span class="tile-social">${meal.likes ? html`<span><${Icon} name="heart" />${number(meal.likes)}</span>` : null}${meal.comments ? html`<span><${Icon} name="message-circle" />${number(meal.comments)}</span>` : null}</span>` : null}
     ${kcalHidden(meal) ? null : html`<span class="tile-kcal">${number(middle(meal))}</span>`}
   </button>`;
 }
@@ -793,13 +833,14 @@ function Ghosts({ count }) {
 function Bar() {
   const sub = state.phase === 'app' ? subScreen() : null, signedIn = state.phase === 'app' && !!state.me;
   let title = '';
-  if (sub) title = sub.kind === 'board' ? 'Обжоры' : sub.kind === 'settings' ? 'Настройки' : ((state.people[sub.id] && state.people[sub.id].name) || (state.who[sub.id] && state.who[sub.id].name) || '');
+  if (sub) title = sub.kind === 'board' ? 'Обжоры' : sub.kind === 'settings' ? 'Настройки' : sub.kind === 'inbox' ? 'Уведомления' : ((state.people[sub.id] && state.people[sub.id].name) || (state.who[sub.id] && state.who[sub.id].name) || '');
   const ownPage = !!sub && sub.kind === 'person' && signedIn && sub.id === state.me.id;
   return html`<header class="bar"><div class="bar-in">
     ${sub ? html`<button type="button" id="backBtn" class="icon-btn back" aria-label="Назад" onClick=${() => closeLayer(sub.kind)}><${Icon} name="chevron-left" /></button><h1 id="barTitle" class="bar-title">${title}</h1>`
       : html`<button type="button" id="logo" class="logo" aria-label="КАЛории, наверх" onClick=${() => scrollTo({ top: 0, behavior: 'smooth' })}><b>КАЛ</b>ории</button>`}
     ${ownPage ? html`<div class="bar-acts"><button type="button" id="settingsBtn" class="icon-btn" aria-label="Настройки" onClick=${openSettings}><${Icon} name="settings" /></button></div>` : null}
     ${signedIn && !sub ? html`<div class="bar-acts">
+      <button type="button" id="inboxBtn" class="icon-btn" aria-label=${'Уведомления' + (state.unread ? ', новых: ' + state.unread : '')} onClick=${openInbox}><${Icon} name="bell" />${state.unread ? html`<span class="count">${state.unread > 9 ? '9+' : state.unread}</span>` : null}</button>
       <button type="button" id="boardBtn" class="icon-btn" aria-label="Обжоры" onClick=${openBoard}><${Icon} name="crown" /></button>
       <button type="button" id="meBtn" class="me-btn" aria-label="Моё досье" onClick=${() => openPerson(state.me.id)}><${Avatar} name=${state.me.name} src=${state.me.avatar} /></button>
     </div>` : null}
@@ -861,18 +902,22 @@ function Gate() {
   </section>`;
 }
 
-function Stories({ pick }) {
+function Stories({ pick, pickMany }) {
   const home = state.home, pending = !!state.pending;
   const add = html`<button type="button" key="add" class=${'story-btn add' + (pending ? ' busy' : '')} disabled=${pending}
     aria-label=${pending ? 'Нейросеть считает твою тарелку' : 'Я поел: добавить фото еды'} onClick=${pick}>
     <span class="ring"><span><${Icon} name="plus" /></span></span><b>${pending ? 'Считаю…' : 'Я поел'}</b><small>${BLANK}</small>
   </button>`;
+  const many = html`<button type="button" key="many" id="manyBtn" class="story-btn add many" disabled=${pending}
+    aria-label=${'Несколько блюд: до ' + MAX_SHOTS + ' фото в одну тарелку'} onClick=${pickMany}>
+    <span class="ring"><span><${Icon} name="images" /></span></span><b>Несколько</b><small>до ${MAX_SHOTS} фото</small>
+  </button>`;
   if (!home) {
-    return html`<div id="stories" class="stories" aria-label="Кто ел за сутки">${add}${Array.from({ length: GHOST_PEOPLE }, (_, i) => html`<span key=${'g' + i} class="story-btn ghost"><span class="ring"></span><b>${BLANK}</b><small>${BLANK}</small></span>`)}</div>`;
+    return html`<div id="stories" class="stories" aria-label="Кто ел за сутки">${add}${many}${Array.from({ length: GHOST_PEOPLE }, (_, i) => html`<span key=${'g' + i} class="story-btn ghost"><span class="ring"></span><b>${BLANK}</b><small>${BLANK}</small></span>`)}</div>`;
   }
   const marks = seenMarks();
-  return html`<div id="stories" class="stories" aria-label="Кто ел за сутки">${add}${freshPeople().map((p, index) => {
-    const unseen = p.at > (marks[p.id] || 0), name = nameOf(p.id, p.name);
+  return html`<div id="stories" class="stories" aria-label="Кто ел за сутки">${add}${many}${freshPeople().map((p, index) => {
+    const unseen = p.at > (marks[p.id] || 0), name = p.name;
     return html`<button type="button" key=${p.id} class="story-btn" onClick=${() => openStory(index)}
       aria-label=${name + ', ' + p.meals.length + ' ' + plural(p.meals.length, 'тарелка', 'тарелки', 'тарелок') + ' за сутки' + (unseen ? ', есть новое' : '')}>
       <span class=${'ring' + (unseen ? ' fresh' : '')}><${Avatar} name=${p.name} src=${p.avatar} crowned=${isMayor(p.id)} /></span>
@@ -916,18 +961,18 @@ function Feed() {
     return html`<section key=${g.key} class="day">
       <div class="sec"><h2>${dayName(g.t)}</h2>${stats ? html`<${DayMeta} stats=${stats} />` : null}</div>
       <div class="grid">
-        ${state.pending && g.key === today ? html`<div key="pending" class="tile mine"><img class="preview" src=${state.pending.preview} alt="Твоя еда" /><span class="tile-wait">Нейросеть считает…</span></div>` : null}
+        ${state.pending && g.key === today ? html`<div key="pending" class="tile mine"><img class="preview" src=${state.pending.preview} alt="Твоя еда" /><span class="tile-wait">Нейросеть считает…</span>${state.pending.count > 1 ? html`<span class="tile-count">×${state.pending.count}</span>` : null}</div>` : null}
         ${g.ids.map((id) => html`<${Tile} key=${id} id=${id} list=${list} withAuthor=${true} />`)}
       </div>
     </section>`;
   })}</div>`;
 }
-function Home({ hidden, pick }) {
+function Home({ hidden, pick, pickMany }) {
   const home = state.home, waiting = state.incoming.length;
   return html`<section id="home" hidden=${hidden}>
     ${waiting && !hidden ? html`<button type="button" id="incoming" class="fresh-pill" onClick=${() => { showIncoming(); scrollTo({ top: 0, behavior: 'smooth' }); }}>
       <${Icon} name="arrow-up" />${number(waiting)} ${plural(waiting, 'новая', 'новые', 'новых')}</button>` : null}
-    <${Stories} pick=${pick} />
+    <${Stories} pick=${pick} pickMany=${pickMany} />
     <${Pins} />
     <${Feed} />
     ${home && home.more ? html`<button type="button" class="more" disabled=${state.loadingMore} onClick=${loadMore}>${state.loadingMore ? 'Загружаю…' : 'Показать ещё'}</button>` : null}
@@ -1000,7 +1045,7 @@ function Board() {
     rows = list.length ? list.map((row, i) => html`<li key=${row.id} class=${row.me ? 'me' : ''}>
       <button type="button" class="row" onClick=${() => openPerson(row.id)}>
         <span class="place">${i + 1}</span><${Avatar} name=${row.name} src=${row.avatar} crowned=${!!(m && m.id === row.id)} />
-        <span class="name">${nameOf(row.id, row.name)}<small>${row.photos} ${plural(row.photos, 'тарелка', 'тарелки', 'тарелок')}</small></span>
+        <span class="name">${row.name}<small>${row.photos} ${plural(row.photos, 'тарелка', 'тарелки', 'тарелок')}</small></span>
         <span class="sum">${row.kcal === null ? '—' : number(row.kcal)}</span>
       </button></li>`)
       : html`<li class="empty">${period === 'week' ? 'На этой неделе ещё никто ничего не съел.' : 'Пока никто ничего не съел.'}</li>`;
@@ -1045,7 +1090,7 @@ function Modal({ kind, cls, label, style, children }) {
 }
 
 function likersText(meal) {
-  const names = (meal.likers || []).map((n) => (isMyName(n) ? 'Ты' : n)), rest = meal.likes - names.length;
+  const names = meal.likers || [], rest = meal.likes - names.length;
   if (!meal.likes || !names.length) return '';
   if (rest > 0) return 'Отреагировали: ' + names.join(', ') + ' и ещё ' + number(rest);
   return 'Отреагировали: ' + names.join(' и ');
@@ -1071,29 +1116,75 @@ function StoryReact({ meal }) {
   return html`<button type="button" class="like" aria-pressed=${String(!!mine)} aria-label=${label} disabled=${meal.mine}
     onClick=${() => react(meal.id, mine ? null : 'heart')}>${mine ? html`<span class="e">${mine.emoji}</span>` : html`<${Icon} name="heart" />`}<span>${number(meal.likes)}</span></button>`;
 }
-function Comment({ c, meal }) {
-  const reply = c.reply_to_name && c.text.startsWith('@' + c.reply_to_name) ? '@' + c.reply_to_name : '';
-  return html`<div class="cm">
+function mentionMarks(c) {
+  const marks = (c.mentions || []).map((m) => ({ tag: '@' + m.name, id: m.id }));
+  const replyTag = c.reply_to_name ? '@' + c.reply_to_name : '';
+  if (replyTag && c.text.startsWith(replyTag) && !marks.some((m) => m.tag === replyTag)) marks.push({ tag: replyTag, id: null });
+  return marks.sort((a, b) => b.tag.length - a.tag.length);
+}
+function CommentText({ c }) {
+  const marks = mentionMarks(c), out = [];
+  let plain = '';
+  for (let i = 0; i < c.text.length;) {
+    const hit = c.text[i] === '@' && marks.find((m) => c.text.startsWith(m.tag, i));
+    if (!hit) { plain += c.text[i]; i += 1; continue; }
+    if (plain) out.push(plain);
+    plain = '';
+    out.push(hit.id ? html`<button type="button" class="to" onClick=${() => openPerson(hit.id)}>${hit.tag}</button>` : html`<span class="to">${hit.tag}</span>`);
+    i += hit.tag.length;
+  }
+  if (plain) out.push(plain);
+  return out;
+}
+function Comment({ c, meal, reply }) {
+  const ref = useRef(null), lit = state.highlight === c.id;
+  useLayoutEffect(() => {
+    if (!lit) return undefined;
+    const frame = requestAnimationFrame(() => { if (ref.current) ref.current.scrollIntoView({ block: 'center' }); });
+    const timer = setTimeout(() => { if (state.highlight === c.id) set({ highlight: null }); }, LIT_MS);
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
+  }, [lit]);
+  return html`<div ref=${ref} id=${'c' + c.id} class=${'cm' + (reply ? ' reply' : '') + (lit ? ' lit' : '')}>
     <button type="button" class="cm-ava" aria-label=${c.name} onClick=${() => openPerson(c.author)}><${Avatar} name=${c.name} src=${c.avatar} /></button>
     <div class="cm-body">
-      <p><b>${nameOf(c.author, c.name)}</b>${reply ? html`<span class="to">${reply}</span>${c.text.slice(reply.length)}` : c.text}</p>
-      <small>${ago(c.at)}${c.mine ? null : html`<button type="button" class="cm-act" onClick=${() => openSay(meal, { id: c.author, name: c.name })}>Ответить</button>`}${c.removable ? html`<button type="button" class="cm-act" onClick=${() => removeComment(c.id, meal)}>Удалить</button>` : null}</small>
+      <p><b>${c.name}</b><${CommentText} c=${c} /></p>
+      <small>${ago(c.at)}${c.mine ? null : html`<button type="button" class="cm-act" onClick=${() => openSay(meal, { id: c.id, author: c.author, name: c.name })}>Ответить</button>`}${c.removable ? html`<button type="button" class="cm-act" onClick=${() => removeComment(c.id, meal)}>Удалить</button>` : null}</small>
     </div>
   </div>`;
 }
+function branches(list) {
+  const ids = new Set(list.map((c) => c.id)), roots = [], replies = {};
+  list.forEach((c) => {
+    if (c.parent && ids.has(c.parent)) (replies[c.parent] = replies[c.parent] || []).push(c);
+    else roots.push(c);
+  });
+  return roots.map((root) => ({ root, replies: replies[root.id] || [] }));
+}
 function Comments({ meal }) {
-  const thread = state.threads[meal.id], list = (thread && thread.list) || [], count = thread ? list.length : meal.comments || 0;
-  const shown = thread && thread.all ? list : list.slice(-2);
+  const thread = state.threads[meal.id], list = (thread && thread.list) || [];
+  const ghosts = thread ? 0 : Math.min(meal.comments || 0, GHOST_COMMENTS);
   return html`<section id="comments" class="comments" aria-label="Комментарии">
-    ${count > shown.length && !(thread && thread.all) ? html`<button type="button" class="cm-all" onClick=${() => expandThread(meal.id)}>Все ${number(count)} ${plural(count, 'комментарий', 'комментария', 'комментариев')}</button>` : null}
-    ${shown.map((c) => html`<${Comment} key=${c.id} c=${c} meal=${meal.id} />`)}
+    ${Array.from({ length: ghosts }, (_, k) => html`<div key=${'g' + k} class="cm ghost"><span class="ava"></span><span class="cm-body"><i></i><i></i></span></div>`)}
+    ${branches(list).map((b) => html`<div key=${b.root.id} class="branch">
+      <${Comment} c=${b.root} meal=${meal.id} />
+      ${b.replies.map((c) => html`<${Comment} key=${c.id} c=${c} meal=${meal.id} reply=${true} />`)}
+    </div>`)}
     <button type="button" class="write" onClick=${() => openSay(meal.id)}><span>Написать комментарий…</span><${Icon} name="send" /></button>
   </section>`;
 }
 function PostCard() {
   const v = state.viewing, id = v.ids[v.at], meal = state.known[id];
-  const swipe = useRef(null), lastTap = useRef(0);
+  const swipe = useRef(null), lastTap = useRef(0), strip = useRef(null), dragged = useRef(false);
   const [burst, setBurst] = useState(0);
+  const [view, setView] = useState({ id: 0, shot: 0 });
+  const shots = meal && meal.photos && meal.photos.length > 1 ? meal.photos : meal ? [meal.photo] : [];
+  const shot = view.id === id ? Math.min(view.shot, shots.length - 1) : 0;
+  const place = (dx) => { if (strip.current) strip.current.style.transform = 'translateX(calc(' + (-shot * 100) + '% + ' + (dx || 0) + 'px))'; };
+  useLayoutEffect(() => {
+    if (!strip.current) return;
+    strip.current.classList.remove('drag');
+    place(0);
+  }, [id, shot, shots.length]);
   useEffect(() => {
     if (!id) return undefined;
     loadThread(id);
@@ -1106,6 +1197,7 @@ function PostCard() {
   if (meal.detail) sub += '. Белки ' + meal.detail.protein + ' г, жиры ' + meal.detail.fat + ' г, углеводы ' + meal.detail.carbs + ' г';
   const likers = likersText(meal);
   const onTap = () => {
+    if (dragged.current) { dragged.current = false; return; }
     if (meal.mine) return;
     const now = Date.now();
     if (now - lastTap.current < DOUBLE_TAP_MS) {
@@ -1114,23 +1206,53 @@ function PostCard() {
       if (!state.known[id].reaction) react(id, 'heart');
     } else lastTap.current = now;
   };
+  const settle = () => {
+    if (strip.current) strip.current.classList.remove('drag');
+    place(0);
+  };
+  const onMove = (e) => {
+    const start = swipe.current;
+    if (!start || shots.length < 2) return;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    if (!start.moved && (Math.abs(dx) < DRAG_START_PX || Math.abs(dx) < Math.abs(dy))) return;
+    start.moved = true;
+    strip.current.classList.add('drag');
+    place((shot === 0 && dx > 0) || (shot === shots.length - 1 && dx < 0) ? dx * EDGE_PULL : dx);
+  };
   const onUp = (e) => {
     const start = swipe.current;
     swipe.current = null;
     if (!start) return;
     const dx = e.clientX - start.x, dy = e.clientY - start.y;
-    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) stepPost(dx < 0 ? 1 : -1);
+    if (start.moved) { dragged.current = true; lastTap.current = 0; }
+    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) {
+      dragged.current = true;
+      const next = shot + (dx < 0 ? 1 : -1);
+      if (next >= 0 && next < shots.length) {
+        strip.current.classList.remove('drag');
+        setView({ id, shot: next });
+        return;
+      }
+      settle();
+      stepPost(dx < 0 ? 1 : -1);
+      return;
+    }
+    settle();
   };
   return html`<article class="card" tabindex="-1" autofocus onKeyDown=${(e) => { if (e.key === 'ArrowLeft') stepPost(-1); if (e.key === 'ArrowRight') stepPost(1); }}>
-    <div class="photo" onPointerDown=${(e) => { swipe.current = { x: e.clientX, y: e.clientY }; }} onPointerUp=${onUp} onClick=${onTap}>
-      ${meal.preview ? html`<img class="preview" src=${meal.preview} alt="" />` : null}
-      <${Photo} key=${id} src=${ORIGIN + meal.photo} alt=${meal.items.join(', ')} />
+    <div class="photo" onPointerDown=${(e) => { swipe.current = { x: e.clientX, y: e.clientY, moved: false }; if (shots.length > 1 && e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId); }}
+      onPointerMove=${onMove} onPointerUp=${onUp} onPointerCancel=${() => { swipe.current = null; settle(); }} onClick=${onTap}>
+      <div ref=${strip} class="shots">${shots.map((src, k) => html`<div key=${id + ':' + k} class="shot">
+        ${k === 0 && meal.preview ? html`<img class="preview" src=${meal.preview} alt="" />` : null}
+        <${Photo} src=${ORIGIN + src} alt=${shots.length > 1 ? meal.items.join(', ') + ', фото ' + (k + 1) + ' из ' + shots.length : meal.items.join(', ')} />
+      </div>`)}</div>
+      ${shots.length > 1 ? html`<span class="dots" role="img" aria-label=${'Фото ' + (shot + 1) + ' из ' + shots.length}>${shots.map((_, k) => html`<i key=${k} class=${k === shot ? 'on' : ''}></i>`)}</span>` : null}
       ${(meal.wins || []).length ? html`<div class="ribbons">${meal.wins.map((w) => (rubric(w.kind) ? html`<span key=${w.kind + w.start} class="ribbon"><${Icon} name="pin" /><span>${rubric(w.kind).title}, ${periodLabel(w.kind, w.start)}</span></span>` : null))}</div>` : null}
       ${v.ids.length > 1 ? html`<span class="counter">${v.at + 1} / ${v.ids.length}</span>` : null}
       ${burst ? html`<span key=${burst} class="burst"><${Icon} name="heart" /></span>` : null}
     </div>
     <div class="who-row">
-      <button type="button" class="who" onClick=${() => openPerson(meal.author)}><${Avatar} name=${meal.name} src=${meal.avatar} crowned=${isMayor(meal.author)} /><span><b>${nameOf(meal.author, meal.name)}</b><small>${when(meal.at)}</small></span></button>
+      <button type="button" class="who" onClick=${() => openPerson(meal.author)}><${Avatar} name=${meal.name} src=${meal.avatar} crowned=${isMayor(meal.author)} /><span><b>${meal.name}</b><small>${when(meal.at)}</small></span></button>
       ${meal.mine ? html`<span class="own">
         ${meal.detail && Date.now() < meal.detail.until ? html`<button type="button" class="btn main icon" aria-label="Изменить" title="Изменить" onClick=${() => openEdit(id)}><${Icon} name="pencil" /></button>` : null}
         <button type="button" class="btn danger icon" aria-label="Удалить пост" title="Удалить пост" onClick=${() => removePost(id)}><${Icon} name="trash-2" /></button>
@@ -1142,7 +1264,7 @@ function PostCard() {
     <ul class="dishes">${meal.detail ? meal.detail.items.map((i) => html`<li key=${i.base}><span>${i.name}</span><span>${number(i.grams)} г, ${number(i.kcal)} ккал</span></li>`)
       : meal.items.map((name, k) => html`<li key=${k}><span>${name}</span></li>`)}</ul>
     <${Reactions} meal=${meal}>
-      <button type="button" class="cmt-btn" aria-label=${'Комментарии: ' + (meal.comments || 0)} onClick=${() => { expandThread(id); setTimeout(() => { const box = document.getElementById('comments'); if (box) box.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 0); }}>
+      <button type="button" class="cmt-btn" aria-label=${'Комментарии: ' + (meal.comments || 0)} onClick=${() => { const box = document.getElementById('comments'); if (box) box.scrollIntoView({ block: 'start', behavior: 'smooth' }); }}>
         <${Icon} name="message-circle" /><span class="num">${number(meal.comments || 0)}</span></button>
     <//>
     ${likers ? html`<p class="likers">${likers}</p>` : null}
@@ -1213,8 +1335,10 @@ function Settings() {
     <div class="group">
       ${PUSH_HINTS[push] ? html`<div class="item hint"><${Icon} name="bell" /><span class="item-text"><b>Уведомления</b><small>${PUSH_HINTS[push]}</small></span></div>`
         : html`<${Switch} icon="bell" label="Уведомления" hint="Не больше 3 в день, ночью молчим" on=${push === 'on'} disabled=${push === 'busy' || push === 'checking'} onChange=${(on) => (on ? enablePush() : disablePush())} />`}
-      ${flag('push_won', 'trophy', 'Победы', 'Блюдо дня, недели, месяца и мэр')}
-      ${flag('push_comments', 'message-circle', 'Комментарии и ответы', 'Одной сводкой, не чаще раза в 2 часа')}
+      ${flag('push_won', 'trophy', 'Победы и мэр недели', 'Блюдо дня, недели и месяца')}
+      ${flag('push_replies', 'reply', 'Ответы и упоминания', 'Когда тебе отвечают или зовут по имени')}
+      ${flag('push_comments', 'message-circle', 'Комментарии к моим тарелкам', 'Одной сводкой, не чаще раза в 2 часа')}
+      ${flag('push_reactions', 'smile-plus', 'Реакции на мои тарелки', 'Одной сводкой, не чаще раза в 2 часа')}
       ${flag('push_streak', 'flame', 'Серия под угрозой', 'В 20:00, если сегодня ещё пусто')}
     </div>
     <h3>Приватность</h3>
@@ -1242,22 +1366,103 @@ function ForgetCard() {
   </div>`;
 }
 
+function mentionQuery(text, caret) {
+  const head = text.slice(0, caret), at = head.lastIndexOf('@');
+  if (at < 0 || (at > 0 && !/[\s(«"]/.test(head[at - 1]))) return null;
+  const query = head.slice(at + 1);
+  return query.length > MENTION_QUERY || /[\n@]/.test(query) ? null : { at, query };
+}
+function mentionPeople(mealId, query) {
+  const meal = state.known[mealId], list = (state.threads[mealId] && state.threads[mealId].list) || [];
+  const seen = new Set(state.me ? [state.me.id] : []), people = [];
+  const add = (id, name, avatar) => {
+    if (!id || !name || seen.has(id)) return;
+    seen.add(id);
+    people.push({ id, name, avatar });
+  };
+  if (meal) add(meal.author, meal.name, meal.avatar);
+  list.slice().reverse().forEach((c) => add(c.author, c.name, c.avatar));
+  Object.keys(state.who).forEach((id) => add(Number(id), state.who[id].name, state.who[id].avatar));
+  const q = query.toLowerCase();
+  const fits = (name) => {
+    const n = name.toLowerCase();
+    return n.startsWith(q) || (!q.includes(' ') && n.split(/\s+/).some((w) => w.startsWith(q)));
+  };
+  return people.filter((p) => fits(p.name)).slice(0, MENTION_ROWS);
+}
 function SayCard({ s }) {
   const input = useRef(null);
   if (!s) return null;
-  const prefill = s.replyTo ? '@' + s.replyTo.name + ' ' : '';
   const submit = () => sendComment(input.current.value.trim());
+  const query = mentionQuery(s.text, s.caret);
+  const people = query ? mentionPeople(s.meal, query.query) : [];
+  const typed = () => {
+    const el = input.current;
+    if (!el) return;
+    set((st) => (st.saying && (st.saying.text !== el.value || st.saying.caret !== el.selectionStart) ? { saying: Object.assign({}, st.saying, { text: el.value, caret: el.selectionStart }) } : {}));
+  };
+  const choose = (p) => {
+    const el = input.current;
+    const before = el.value.slice(0, query.at), after = el.value.slice(s.caret), tag = '@' + p.name + ' ';
+    el.value = before + tag + after;
+    const caret = before.length + tag.length;
+    el.focus();
+    el.setSelectionRange(caret, caret);
+    set((st) => (st.saying ? { saying: Object.assign({}, st.saying, { text: el.value, caret, picked: st.saying.picked.filter((x) => x.id !== p.id).concat({ id: p.id, name: p.name }) }) } : {}));
+  };
   return html`<form class="card" tabindex="-1" autofocus onSubmit=${(ev) => { ev.preventDefault(); submit(); }}>
-    <h3>${s.replyTo ? 'Ответ на комментарий' : 'Комментарий'}</h3>
-    <textarea ref=${input} rows="3" maxlength=${MAX_COMMENT} enterkeyhint="send" placeholder="голубец на улице поймал?" aria-label="Текст комментария" disabled=${s.busy} defaultValue=${prefill}
-      onFocus=${(e) => { const end = e.target.value.length; e.target.setSelectionRange(end, end); }}
-      onKeyDown=${(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}></textarea>
+    <h3>${s.replyTo ? 'Ответ ' + s.replyTo.name : 'Комментарий'}</h3>
+    <textarea ref=${input} rows="3" maxlength=${MAX_COMMENT} enterkeyhint="send" placeholder="голубец на улице поймал?" aria-label="Текст комментария" disabled=${s.busy} defaultValue=${s.start}
+      onFocus=${(e) => { const end = e.target.value.length; e.target.setSelectionRange(end, end); typed(); }}
+      onInput=${typed} onKeyUp=${typed} onClick=${typed}
+      onKeyDown=${(e) => {
+        if (e.key !== 'Enter' || e.shiftKey) return;
+        e.preventDefault();
+        if (people.length) choose(people[0]);
+        else submit();
+      }}></textarea>
+    ${people.length ? html`<ul class="mentions" role="listbox" aria-label="Кого упомянуть">${people.map((p) => html`<li key=${p.id}>
+      <button type="button" role="option" aria-selected="false" onPointerDown=${(e) => e.preventDefault()} onClick=${() => choose(p)}><${Avatar} name=${p.name} src=${p.avatar} /><span>${p.name}</span></button>
+    </li>`)}</ul>` : null}
     <p class="sheet-note" role="status">${s.busy ? 'Отправляю…' : s.note}</p>
     <div class="ask-actions">
       <button type="button" class="btn" onClick=${() => closeLayer('say')}>Отмена</button>
       <button type="submit" class="btn main" disabled=${s.busy}><${Icon} name="send" />Отправить</button>
     </div>
   </form>`;
+}
+
+function inboxCaption(i) {
+  if (i.kind === 'reply') return 'ответ на твой комментарий';
+  if (i.kind === 'mention') return 'упоминание';
+  if (i.kind === 'comment') return 'комментарий к «' + i.dish + '»';
+  if (i.kind === 'reaction') return 'реакция на «' + i.dish + '»';
+  if (i.kind === 'won') return 'Твоя тарелка «' + i.dish + '» — ' + (WIN_WORDS[i.period] || 'победитель');
+  return 'Ты — мэр недели';
+}
+function InboxRow({ i }) {
+  const reaction = i.kind === 'reaction' ? reactionOf(i.reaction) : null;
+  return html`<li><button type="button" id=${'n-' + i.id} class=${'inbox-row' + (i.author ? '' : ' win')} onClick=${() => openInboxItem(i)}>
+    ${i.author ? html`<${Avatar} name=${i.name} src=${i.avatar} />` : html`<span class="inbox-badge"><${Icon} name=${i.kind === 'mayor' ? 'crown' : 'trophy'} /></span>`}
+    <span class="inbox-text">
+      <span class="inbox-line">${i.author ? html`<b>${i.name}</b> ` : null}${inboxCaption(i)}</span>
+      ${i.text ? html`<span class="inbox-quote">${i.text}</span>` : reaction ? html`<span class="inbox-emoji" aria-label=${reaction.title}>${reaction.emoji}</span>` : null}
+      <small>${ago(i.at)}</small>
+    </span>
+    ${i.photo ? html`<span class="inbox-thumb"><${Photo} src=${ORIGIN + i.photo} lazy=${true} /></span>` : null}
+  </button></li>`;
+}
+function Inbox() {
+  const box = state.inbox;
+  if (!box) {
+    return html`<section id="inbox" class="inbox"><h3>${BLANK}</h3><ul class="inbox-list">${Array.from({ length: GHOST_INBOX }, (_, k) => html`<li key=${k}><span class="inbox-row wait"><span class="ava"></span><span class="inbox-text"><i></i><i></i></span></span></li>`)}</ul></section>`;
+  }
+  if (!box.items.length) return html`<section id="inbox" class="inbox"><p class="empty">${box.error || 'Пока тихо. Сюда придут ответы, упоминания, реакции и победы.'}</p></section>`;
+  const fresh = box.items.filter((i) => box.fresh.includes(i.id)), old = box.items.filter((i) => !box.fresh.includes(i.id));
+  return html`<section id="inbox" class="inbox">
+    ${fresh.length ? html`<h3>Новые</h3><ul class="inbox-list">${fresh.map((i) => html`<${InboxRow} key=${i.id} i=${i} />`)}</ul>` : null}
+    ${old.length ? html`<h3>Раньше</h3><ul class="inbox-list">${old.map((i) => html`<${InboxRow} key=${i.id} i=${i} />`)}</ul>` : null}
+  </section>`;
 }
 
 function StoryCard({ s }) {
@@ -1297,18 +1502,18 @@ function StoryCard({ s }) {
         ? html`<i key=${s.p + ':' + s.i} class=${'run' + (paused ? ' paused' : '')} onAnimationEnd=${() => showStory(s.p, s.i + 1, 1)}></i>`
         : html`<i class=${k < s.i ? 'done' : ''}></i>`}</span>`)}</div>
       <div id="storyHead" class="story-head">
-        <button type="button" class="who" onClick=${() => openPerson(eater.id)}><${Avatar} name=${eater.name} src=${eater.avatar} crowned=${isMayor(eater.id)} /><span><b>${nameOf(eater.id, eater.name)}</b><small>${ago(meal.at)}</small></span></button>
+        <button type="button" class="who" onClick=${() => openPerson(eater.id)}><${Avatar} name=${eater.name} src=${eater.avatar} crowned=${isMayor(eater.id)} /><span><b>${eater.name}</b><small>${ago(meal.at)}</small></span></button>
         <button type="button" class="close" aria-label="Закрыть" onClick=${() => closeLayer('story')}><${Icon} name="x" /></button>
       </div>
     </div>
     <div class="story-stage"><${Photo} key=${id} src=${ORIGIN + meal.photo} alt=${meal.items.join(', ')} /></div>
-    <div class="story-foot"><p><b>${kcalHidden(meal) ? 'калории скрыты' : '~' + number(middle(meal)) + ' ккал'}</b>${meal.items.join(', ')}</p><${StoryReact} meal=${meal} /></div>
+    <div class="story-foot"><p><b>${kcalHidden(meal) ? 'калории скрыты' : '~' + number(middle(meal)) + ' ккал'}</b>${meal.items.join(', ')}</p>${(meal.photos || []).length > 1 ? html`<span class="story-many" aria-label=${'Фото: ' + meal.photos.length}><${Icon} name="layers" />${meal.photos.length}</span>` : null}<${StoryReact} meal=${meal} /></div>
   </div>`;
 }
 
 function App() {
   const [, force] = useState(0);
-  const fileRef = useRef(null), first = useRef(true);
+  const fileRef = useRef(null), filesRef = useRef(null), first = useRef(true);
   rerender = () => force((n) => n + 1);
   const sub = state.phase === 'app' ? subScreen() : null, subKey = sub ? sub.kind + ':' + (sub.id || '') : '';
   useLayoutEffect(() => {
@@ -1319,14 +1524,22 @@ function App() {
   if (state.phase === 'boot') return html`<${Bar} />`;
   if (state.phase === 'gate') return html`<${Bar} /><main><${Gate} /></main>`;
   const pick = () => { if (!state.pending && fileRef.current) fileRef.current.click(); };
+  const pickMany = () => { if (!state.pending && filesRef.current) filesRef.current.click(); };
   return html`<${Bar} />
     <main>
-      <${Home} hidden=${!!sub} pick=${pick} />
+      <${Home} hidden=${!!sub} pick=${pick} pickMany=${pickMany} />
       ${sub && sub.kind === 'person' ? html`<${Person} key=${sub.id} id=${sub.id} />` : null}
       ${sub && sub.kind === 'board' ? html`<${Board} />` : null}
       ${sub && sub.kind === 'settings' ? html`<${Settings} />` : null}
+      ${sub && sub.kind === 'inbox' ? html`<${Inbox} />` : null}
     </main>
-    <input ref=${fileRef} id="file" type="file" accept="image/*" hidden onChange=${(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) addMeal(f); }} />
+    <input ref=${fileRef} id="file" type="file" accept="image/*" hidden onChange=${(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) addMeal([f]); }} />
+    <input ref=${filesRef} id="files" type="file" accept="image/*" multiple hidden onChange=${(e) => {
+      const list = Array.from(e.target.files || []);
+      e.target.value = '';
+      if (list.length > MAX_SHOTS) return toast('Не больше ' + MAX_SHOTS + ' фото в одну тарелку.');
+      if (list.length) addMeal(list);
+    }} />
     <${Modal} kind="post" cls="viewer" label="Тарелка"><${PostCard} /><//>
     <${Modal} kind="edit" cls="sheet" label="Твоя тарелка"><${EditCard} e=${state.editing} /><//>
     <${Modal} kind="ask" cls="ask" label="Пересчитать"><${AskCard} e=${state.editing} /><//>
@@ -1347,6 +1560,7 @@ function live() {
   const sub = subScreen();
   if (sub && sub.kind === 'person') loadPerson(sub.id);
   if (sub && sub.kind === 'board') loadBoard();
+  if (sub && sub.kind === 'inbox') loadInbox(true);
 }
 function wake() {
   if (!document.hidden && Date.now() - refreshedAt > FEED_POLL_MS) live();
