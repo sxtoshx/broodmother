@@ -11,13 +11,18 @@ import { apnsSender } from './apns.mjs';
 import { BASE64URL_32, HANDOFF_HEADER, challengeOf, handoffSigned } from '../bot-login.mjs';
 
 const MAX_BODY = 3_000_000;
+const MAX_SHOTS = 4;
+const ESTIMATE_BODY = 6_000_000;
+const MAX_MENTIONS = 10;
+const INBOX_DAYS = 30;
+const INBOX_ROWS = 80;
 const MAX_PHOTO = 1_000_000;
 const MAX_SIDE = 2048;
 const MAX_ITEMS = 12;
 const MAX_NOTE = 200;
 const MAX_JOKE = 140;
 const MAX_COMMENT = 300;
-const FLAGS = ['hide_stats', 'hide_kcal', 'push_won', 'push_comments', 'push_streak'];
+const FLAGS = ['hide_stats', 'hide_kcal', 'push_won', 'push_replies', 'push_comments', 'push_reactions', 'push_streak'];
 const QUIET_UNTIL = 9;
 const STREAK_FROM = 20;
 const DAILY_PUSHES = 3;
@@ -27,6 +32,8 @@ const SENT_DAYS = 40;
 const PUSH_TTL = '43200';
 const PUSH_HOSTS = [/^web\.push\.apple\.com$/, /\.push\.apple\.com$/, /^fcm\.googleapis\.com$/, /\.push\.services\.mozilla\.com$/, /\.notify\.windows\.com$/];
 const WIN_WORDS = { day: 'блюдо дня', week: 'блюдо недели', month: 'блюдо месяца' };
+const EMOJI = { heart: '❤️', fire: '🔥', drool: '🤤', lol: '😂', puke: '🤢', pig: '🐷' };
+const MANY_SHOTS = 'Это одна трапеза на нескольких фото. Оцени всю еду вместе. Если одно и то же блюдо видно на разных фото, считай его один раз.';
 const COMMENTS_PER_DAY = 50;
 const DAY_OFFSET = 5 * 3600_000;
 const MAX_REPORT = 500;
@@ -328,13 +335,21 @@ export function createApp({
     db.exec("ALTER TABLE meals ADD COLUMN base TEXT NOT NULL DEFAULT ''");
   }
   const addColumn = (table, name, type) => {
-    if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+    if (db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === name)) return false;
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+    return true;
   };
   addColumn('likes', 'kind', "TEXT NOT NULL DEFAULT 'heart'");
   for (const flag of ['hide_stats', 'hide_kcal']) addColumn('users', flag, 'INTEGER NOT NULL DEFAULT 0');
   for (const flag of ['push_won', 'push_comments', 'push_streak']) addColumn('users', flag, 'INTEGER NOT NULL DEFAULT 1');
   addColumn('users', 'active_at', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('meals', 'joke', "TEXT NOT NULL DEFAULT ''");
+  addColumn('meals', 'shots', 'INTEGER NOT NULL DEFAULT 1');
+  addColumn('comments', 'parent', 'INTEGER');
+  addColumn('comments', 'mentions', "TEXT NOT NULL DEFAULT '[]'");
+  if (addColumn('users', 'push_replies', 'INTEGER NOT NULL DEFAULT 1')) db.exec('UPDATE users SET push_replies = push_comments');
+  addColumn('users', 'push_reactions', 'INTEGER NOT NULL DEFAULT 1');
+  if (addColumn('users', 'inbox_at', 'INTEGER NOT NULL DEFAULT 0')) db.prepare('UPDATE users SET inbox_at = ?').run(now());
   if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'picture')) {
     db.exec("ALTER TABLE users ADD COLUMN picture TEXT NOT NULL DEFAULT ''");
   }
@@ -346,8 +361,8 @@ export function createApp({
     userAttempts: db.prepare('SELECT count(*) AS n FROM attempts WHERE user = ? AND at >= ?'),
     allAttempts: db.prepare('SELECT count(*) AS n FROM attempts WHERE at >= ?'),
     forgetAttempts: db.prepare('DELETE FROM attempts WHERE at < ?'),
-    seenPhoto: db.prepare('SELECT id FROM meals WHERE user = ? AND hash = ? AND at >= ? AND published = 1 AND id != ? LIMIT 1'),
-    saveMeal: db.prepare('INSERT INTO meals (user, at, kcal, kcal_min, kcal_max, protein, fat, carbs, confidence, items, hash, media, base, joke, published) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)'),
+    seenPhoto: db.prepare("SELECT id FROM meals WHERE user = ? AND instr(' ' || hash || ' ', ' ' || ? || ' ') > 0 AND at >= ? AND published = 1 AND id != ? LIMIT 1"),
+    saveMeal: db.prepare('INSERT INTO meals (user, at, kcal, kcal_min, kcal_max, protein, fat, carbs, confidence, items, hash, media, base, joke, shots, published) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)'),
     fixMeal: db.prepare('UPDATE meals SET kcal = ?, kcal_min = ?, kcal_max = ?, protein = ?, fat = ?, carbs = ?, confidence = ?, items = ?, base = ?, joke = ? WHERE id = ? AND photo = 1'),
     editMeal: db.prepare('UPDATE meals SET kcal = ?, kcal_min = ?, kcal_max = ?, protein = ?, fat = ?, carbs = ?, items = ?, base = ? WHERE id = ?'),
     publish: db.prepare('UPDATE meals SET published = 1, at = ? WHERE id = ?'),
@@ -359,17 +374,17 @@ export function createApp({
     likeCount: db.prepare('SELECT count(*) AS n FROM likes WHERE meal = ? AND until IS NULL'),
     likers: db.prepare('SELECT u.name FROM likes l JOIN users u ON u.id = l.user WHERE l.meal = ? AND l.until IS NULL ORDER BY l.at DESC, l.id DESC LIMIT 2'),
     forgetLikes: db.prepare('DELETE FROM likes WHERE meal = ?'),
-    comments: db.prepare(`SELECT c.id, c.user, c.at, c.text, u.name, r.name AS reply_to_name FROM comments c JOIN users u ON u.id = c.user
+    comments: db.prepare(`SELECT c.id, c.user, c.at, c.text, c.parent, c.mentions, u.name, r.name AS reply_to_name FROM comments c JOIN users u ON u.id = c.user
       LEFT JOIN users r ON r.id = c.reply_to WHERE c.meal = ? ORDER BY c.id`),
     commentCount: db.prepare('SELECT count(*) AS n FROM comments WHERE meal = ? AND user NOT IN (SELECT blocked FROM blocks WHERE user = ?)'),
-    comment: db.prepare('SELECT id, meal, user, text FROM comments WHERE id = ?'),
-    saveComment: db.prepare('INSERT INTO comments (meal, user, at, text, reply_to) VALUES (?, ?, ?, ?, ?)'),
+    comment: db.prepare('SELECT id, meal, user, text, parent FROM comments WHERE id = ?'),
+    saveComment: db.prepare('INSERT INTO comments (meal, user, at, text, reply_to, parent, mentions) VALUES (?, ?, ?, ?, ?, ?, ?)'),
     dropComment: db.prepare('DELETE FROM comments WHERE id = ?'),
     forgetComments: db.prepare('DELETE FROM comments WHERE meal = ?'),
     userComments: db.prepare('SELECT count(*) AS n FROM comments WHERE user = ? AND at >= ?'),
     meal: db.prepare('SELECT * FROM meals WHERE id = ?'),
     dropMeal: db.prepare('DELETE FROM meals WHERE id = ?'),
-    feed: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
+    feed: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, m.shots, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
       WHERE m.photo = 1 AND m.published = 1 AND m.id < ? AND m.user NOT IN (SELECT blocked FROM blocks WHERE user = ?) ORDER BY m.id DESC LIMIT ${FEED_PAGE}`),
     top: db.prepare(`SELECT m.user, u.name, u.picture, u.hide_kcal, sum(m.kcal) AS kcal, count(*) AS photos FROM meals m JOIN users u ON u.id = m.user
       WHERE m.published = 1 AND m.at >= ? AND m.at < ? AND NOT EXISTS (SELECT 1 FROM hidden h WHERE h.user = m.user AND h.until IS NULL) GROUP BY m.user ORDER BY kcal DESC, photos DESC, m.user LIMIT ?`),
@@ -377,7 +392,7 @@ export function createApp({
       FROM meals WHERE published = 1 AND at >= ? AND at < ? GROUP BY start ORDER BY start DESC`),
     eatenToday: db.prepare(`SELECT u.id, u.name, u.picture, max(m.at) AS last FROM meals m JOIN users u ON u.id = m.user
       WHERE m.published = 1 AND m.at >= ? GROUP BY m.user ORDER BY last DESC`),
-    eatenLately: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
+    eatenLately: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, m.shots, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
       WHERE m.photo = 1 AND m.published = 1 AND m.at >= ? ORDER BY m.at, m.id`),
     resident: db.prepare('SELECT id, name, picture FROM users WHERE id = ?'),
     avatar: db.prepare('SELECT at, data FROM avatars WHERE user = ?'),
@@ -389,7 +404,8 @@ export function createApp({
         AND h.at < period_end('week', m.at) AND (h.until IS NULL OR h.until >= period_end('week', m.at)))
       GROUP BY week, m.user`),
     touch: db.prepare('UPDATE users SET active_at = ? WHERE id = ?'),
-    settingsOf: db.prepare('SELECT hide_stats, hide_kcal, push_won, push_comments, push_streak, active_at FROM users WHERE id = ?'),
+    settingsOf: db.prepare(`SELECT ${FLAGS.join(', ')}, active_at, inbox_at FROM users WHERE id = ?`),
+    markInbox: db.prepare('UPDATE users SET inbox_at = max(inbox_at, ?) WHERE id = ?'),
     savePush: db.prepare(`INSERT INTO pushes (endpoint, user, p256dh, auth, at) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT (endpoint) DO UPDATE SET user = excluded.user, p256dh = excluded.p256dh, auth = excluded.auth, at = excluded.at`),
     dropPush: db.prepare('DELETE FROM pushes WHERE endpoint = ?'),
@@ -409,31 +425,38 @@ export function createApp({
     sentKey: db.prepare('SELECT 1 AS yes FROM sent WHERE user = ? AND key = ?'),
     markSent: db.prepare('INSERT OR IGNORE INTO sent (user, key, at) VALUES (?, ?, ?)'),
     sendsSince: db.prepare("SELECT count(*) AS n FROM (SELECT DISTINCT at, substr(key, 1, instr(key, ':') - 1) FROM sent WHERE user = ? AND at >= ?)"),
-    lastCommentsPush: db.prepare("SELECT max(at) AS at FROM sent WHERE user = ? AND key LIKE 'comments:%'"),
-    unseenComments: db.prepare(`SELECT c.meal, c.user AS author, m.items FROM comments c JOIN meals m ON m.id = c.meal
-      WHERE c.user != ? AND c.at > ? AND m.published = 1 AND (m.user = ? OR c.reply_to = ?) ORDER BY c.id`),
+    lastSent: db.prepare("SELECT max(at) AS at FROM sent WHERE user = ? AND key LIKE ? || ':%'"),
+    responseComments: db.prepare(`SELECT c.id, c.meal, c.user, c.at, c.text, c.reply_to, c.mentions, u.name, m.user AS owner, m.items, m.photo FROM comments c
+      JOIN users u ON u.id = c.user JOIN meals m ON m.id = c.meal
+      WHERE c.at > ? AND c.user != ? AND m.published = 1 AND (m.user = ? OR c.reply_to = ? OR EXISTS (SELECT 1 FROM json_each(c.mentions) WHERE value = ?))
+      ORDER BY c.at DESC, c.id DESC LIMIT ?`),
+    responseReactions: db.prepare(`SELECT l.id, l.meal, l.user, l.at, l.kind, u.name, m.items, m.photo FROM likes l
+      JOIN users u ON u.id = l.user JOIN meals m ON m.id = l.meal
+      WHERE l.at > ? AND m.user = ? AND l.user != ? AND l.until IS NULL AND m.published = 1
+      ORDER BY l.at DESC, l.id DESC LIMIT ?`),
     forgetSent: db.prepare('DELETE FROM sent WHERE at < ?'),
     hiddenNow: db.prepare('SELECT 1 AS yes FROM hidden WHERE user = ? AND until IS NULL'),
     hide: db.prepare('INSERT OR IGNORE INTO hidden (user, at) VALUES (?, ?)'),
     unhide: db.prepare('UPDATE hidden SET until = ? WHERE user = ? AND until IS NULL'),
     flags: Object.fromEntries(FLAGS.map((flag) => [flag, db.prepare(`UPDATE users SET ${flag} = ? WHERE id = ?`)])),
-    userMeals: db.prepare('SELECT id, media FROM meals WHERE user = ?'),
+    userMeals: db.prepare('SELECT id, media, shots FROM meals WHERE user = ?'),
     retireVotes: db.prepare('UPDATE likes SET user = -id, until = coalesce(until, ?) WHERE user = ?'),
     forgetUser: ['DELETE FROM meals WHERE user = ?', 'DELETE FROM comments WHERE user = ?',
       'DELETE FROM hidden WHERE user = ?', 'DELETE FROM pushes WHERE user = ?', 'DELETE FROM sent WHERE user = ?',
       'DELETE FROM apns WHERE user = ?', 'DELETE FROM blocks WHERE user = ?', 'DELETE FROM reports WHERE user = ?',
       'DELETE FROM avatars WHERE user = ?', 'DELETE FROM users WHERE id = ?'].map((sql) => db.prepare(sql)),
     residentTotals: db.prepare('SELECT count(*) AS total, max(at) AS last FROM meals WHERE user = ? AND published = 1'),
-    residentMeals: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
+    residentMeals: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, m.shots, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
       WHERE m.user = ? AND m.photo = 1 AND m.published = 1 ORDER BY m.id DESC LIMIT ${PERSON_PAGE}`),
-    stalePhotos: db.prepare('SELECT id, media, at FROM meals WHERE photo = 1 AND at < ?'),
+    stalePhotos: db.prepare('SELECT id, media, shots, at FROM meals WHERE photo = 1 AND at < ?'),
     wins: db.prepare(WINS),
-    post: db.prepare('SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user WHERE m.id = ?'),
+    post: db.prepare('SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, m.shots, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user WHERE m.id = ?'),
     retirePhoto: db.prepare('UPDATE meals SET photo = 0 WHERE id = ?'),
-    staleDrafts: db.prepare('SELECT id, media FROM meals WHERE published = 0 AND at < ?'),
+    staleDrafts: db.prepare('SELECT id, media, shots FROM meals WHERE published = 0 AND at < ?'),
   };
 
-  const photoPath = (id, media) => join(photos, `${id}.${EXTENSIONS[media]}`);
+  const photoPath = (id, media, shot = 0) => join(photos, `${id}${shot ? `-${shot}` : ''}.${EXTENSIONS[media]}`);
+  const dropShots = (meal) => { for (let shot = 0; shot < (meal.shots || 1); shot += 1) rmSync(photoPath(meal.id, meal.media, shot), { force: true }); };
   const sign = (text) => createHmac('sha256', botToken).update(`food:${text}`).digest('base64url');
   const matches = (sig, text) => {
     const want = Buffer.from(sign(text), 'base64url'), got = Buffer.from(String(sig || ''), 'base64url');
@@ -447,7 +470,7 @@ export function createApp({
     const exp = Math.ceil((now() + PHOTO_URL_TTL) / PHOTO_URL_TTL) * PHOTO_URL_TTL;
     return `/api/food/${kind}/${id}?exp=${exp}&sig=${sign(`${kind}:${id}.${exp}`)}`;
   };
-  const photoUrl = (id) => signedUrl('photo', id);
+  const photoUrl = (id, shot = 0) => signedUrl('photo', shot ? `${id}-${shot}` : id);
   const avatarUrl = (id) => signedUrl('avatar', id);
   const signedFor = (url, kind, id) => {
     const exp = Number(url.searchParams.get('exp'));
@@ -521,20 +544,20 @@ export function createApp({
 
   const prune = () => {
     const winners = winsById();
-    for (const { id, media, at } of q.stalePhotos.all(now() - PHOTO_DAYS * DAY)) {
-      if (winners.has(id) || monthEnd(at) > now()) continue;
-      rmSync(photoPath(id, media), { force: true });
-      q.retirePhoto.run(id);
+    for (const meal of q.stalePhotos.all(now() - PHOTO_DAYS * DAY)) {
+      if (winners.has(meal.id) || monthEnd(meal.at) > now()) continue;
+      dropShots(meal);
+      q.retirePhoto.run(meal.id);
     }
-    for (const { id, media } of q.staleDrafts.all(now() - DAY)) {
-      rmSync(photoPath(id, media), { force: true });
-      q.dropMeal.run(id);
+    for (const meal of q.staleDrafts.all(now() - DAY)) {
+      dropShots(meal);
+      q.dropMeal.run(meal.id);
     }
     q.forgetAttempts.run(now() - 2 * DAY);
     q.forgetSent.run(now() - SENT_DAYS * DAY);
   };
 
-  const request = (image, prompt) => JSON.stringify({
+  const request = (images, prompt) => JSON.stringify({
     model,
     max_tokens: 4000,
     system: SYSTEM,
@@ -542,25 +565,26 @@ export function createApp({
     messages: [{
       role: 'user',
       content: [
-        { type: 'image', source: { type: 'base64', media_type: image.media, data: image.data } },
+        ...images.map((image) => ({ type: 'image', source: { type: 'base64', media_type: image.media, data: image.data } })),
         { type: 'text', text: prompt },
       ],
     }],
   });
 
+  const firstAsk = (shots) => (shots > 1 ? `Оцени еду на фото. ${MANY_SHOTS}` : 'Оцени еду на фото.');
   const correction = (meal, note) => [
-    'Оцени еду на фото.',
+    firstAsk(meal.shots),
     `Прошлая оценка: ${JSON.parse(meal.items).map((item) => `${item.name}, ${item.grams} г, ${item.kcal} ккал`).join('; ')}.`,
     `Поправка от человека, который это ест: «${note}».`,
   ].join('\n');
 
-  const ask = async (image, prompt = 'Оцени еду на фото.') => {
+  const ask = async (images, prompt = firstAsk(images.length)) => {
     let response;
     try {
       response = await fetcher(`${base}/v1/messages`, {
         method: 'POST',
         headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'anthropic-version': '2023-06-01' },
-        body: request(image, prompt),
+        body: request(images, prompt),
         signal: AbortSignal.timeout(45_000),
       });
     } catch (err) {
@@ -632,31 +656,42 @@ export function createApp({
     kcal_min: m.kcal_min, kcal_max: m.kcal_max, protein: m.protein, fat: m.fat, carbs: m.carbs,
   });
 
+  const seenBefore = (user, hashes, id = 0) => hashes.some((hash) => q.seenPhoto.get(user, hash, now() - PHOTO_DAYS * DAY, id));
+  const picturesIn = (body) => {
+    const given = Array.isArray(body?.images) ? body.images : [body?.image];
+    if (!given.length || given.length > MAX_SHOTS) throw new Fail(400, `За раз можно от 1 до ${MAX_SHOTS} фото.`);
+    const images = given.map(sniffImage);
+    if (images.some((image) => !image)) throw new Fail(400, 'Это не похоже на фото. Нужен JPEG.');
+    if (images.some((image) => image.size > MAX_PHOTO || image.side > MAX_SIDE)) throw new Fail(413, 'Фото слишком большое.');
+    const hashes = images.map((image) => createHash('sha256').update(image.bytes).digest('hex'));
+    if (new Set(hashes).size < hashes.length) throw new Fail(409, 'Одно и то же фото два раза. Выбери разные.');
+    return { images, hashes };
+  };
+
   const estimate = async (req) => {
     if (!key) throw new Fail(503, 'Оценка калорий пока не подключена.');
     const user = await member(req);
-    const image = sniffImage((await readBody(req))?.image);
-    if (!image) throw new Fail(400, 'Это не похоже на фото. Нужен JPEG.');
-    if (image.size > MAX_PHOTO || image.side > MAX_SIDE) throw new Fail(413, 'Фото слишком большое.');
-    const { bytes } = image;
-    const hash = createHash('sha256').update(bytes).digest('hex');
-    if (q.seenPhoto.get(user, hash, now() - PHOTO_DAYS * DAY, 0)) throw new Fail(409, 'Это фото уже было. Сфоткай новую тарелку.');
+    const { images, hashes } = picturesIn(await readBody(req, ESTIMATE_BODY));
+    const repeated = 'Это фото уже было. Сфоткай новую тарелку.';
+    if (seenBefore(user, hashes)) throw new Fail(409, repeated);
     return spend(user, async () => {
       const started = now();
-      const { estimate: result, cost } = await ask(image);
+      const { estimate: result, cost } = await ask(images);
       let id = null;
       if (result.items.length) {
-        if (q.seenPhoto.get(user, hash, now() - PHOTO_DAYS * DAY, 0)) throw new Fail(409, 'Это фото уже было. Сфоткай новую тарелку.');
+        if (seenBefore(user, hashes)) throw new Fail(409, repeated);
+        const media = images[0].media;
         id = Number(q.saveMeal.run(user, now(), midpoint(result), result.kcal_min, result.kcal_max, result.protein, result.fat, result.carbs,
-          result.confidence, JSON.stringify(result.items), hash, image.media, baseJson(result), result.joke).lastInsertRowid);
+          result.confidence, JSON.stringify(result.items), hashes.join(' '), media, baseJson(result), result.joke, images.length).lastInsertRowid);
         try {
-          writeFileSync(photoPath(id, image.media), bytes);
+          images.forEach((image, shot) => writeFileSync(photoPath(id, media, shot), image.bytes));
         } catch (err) {
+          dropShots({ id, media, shots: images.length });
           q.dropMeal.run(id);
           throw err;
         }
       }
-      logger(`food user ${user} ${result.items.length} items ${result.kcal_min}-${result.kcal_max} kcal ${now() - started}ms cost ${cost ?? '?'}`);
+      logger(`food user ${user} ${images.length} photos ${result.items.length} items ${result.kcal_min}-${result.kcal_max} kcal ${now() - started}ms cost ${cost ?? '?'}`);
       return { ...result, id, published: !!id, left: left(user), post: id ? present(q.post.get(id), user, new Map()) : null };
     });
   };
@@ -670,10 +705,10 @@ export function createApp({
     const meal = q.meal.get(Number(body?.id) || 0);
     if (!meal || meal.user !== user || !meal.photo) throw new Fail(404, 'Нет такого фото.');
     if (now() >= editableUntil(meal.at)) throw new Fail(409, LATE);
-    const image = { media: meal.media, data: readFileSync(photoPath(meal.id, meal.media)).toString('base64') };
+    const images = Array.from({ length: meal.shots || 1 }, (_, shot) => ({ media: meal.media, data: readFileSync(photoPath(meal.id, meal.media, shot)).toString('base64') }));
     return spend(user, async () => {
       const started = now();
-      const { estimate: result, cost } = await ask(image, correction(meal, note));
+      const { estimate: result, cost } = await ask(images, correction(meal, note));
       if (!result.items.length) throw new Fail(422, 'После поправки нейросеть не нашла еды. Опиши по-другому.');
       const saved = q.fixMeal.run(midpoint(result), result.kcal_min, result.kcal_max, result.protein, result.fat, result.carbs,
         result.confidence, JSON.stringify(result.items), baseJson(result), result.joke, meal.id);
@@ -787,7 +822,7 @@ export function createApp({
   const present = (m, user, wins) => ({
     id: m.id, author: m.user, name: m.name, avatar: avatarUrl(m.user), at: m.at,
     kcal_min: kcalHidden(m, user) ? null : m.kcal_min, kcal_max: kcalHidden(m, user) ? null : m.kcal_max, ...(kcalHidden(m, user) ? { kcal_hidden: true } : {}),
-    items: JSON.parse(m.items).map((item) => item.name), photo: photoUrl(m.id), mine: m.user === user, removable: m.user === user || isAdmin(user),
+    items: JSON.parse(m.items).map((item) => item.name), photo: photoUrl(m.id), photos: Array.from({ length: m.shots || 1 }, (_, shot) => photoUrl(m.id, shot)), mine: m.user === user, removable: m.user === user || isAdmin(user),
     joke: m.joke || '', ...social(m.id, user), comments: q.commentCount.get(m.id, user).n, wins: wins.get(m.id) || [],
     ...(m.user === user ? { detail: detail(m) } : {}),
   });
@@ -847,6 +882,53 @@ export function createApp({
     }));
   };
 
+  const responses = (user, since) => {
+    const blocked = blockedOf(user);
+    const about = (row) => ({ author: row.user, name: row.name, avatar: avatarUrl(row.user), meal: row.meal, dish: dishOf(row), photo: row.photo ? photoUrl(row.meal) : null });
+    const said = q.responseComments.all(since, user, user, user, user, INBOX_ROWS).filter((c) => !blocked.has(c.user) && !blocked.has(c.owner)).map((c) => ({
+      id: `c${c.id}`, kind: c.reply_to === user ? 'reply' : JSON.parse(c.mentions).includes(user) ? 'mention' : 'comment', at: c.at, ...about(c), comment: c.id, text: c.text,
+    }));
+    const reacted = q.responseReactions.all(since, user, user, INBOX_ROWS).filter((l) => !blocked.has(l.user)).map((l) => ({
+      id: `r${l.id}`, kind: 'reaction', at: l.at, ...about(l), reaction: l.kind,
+    }));
+    return [...said, ...reacted];
+  };
+  const winsOf = (user, since, wins, mayors) => {
+    const t = now(), items = [];
+    for (const [id, list] of wins) {
+      for (const w of list) {
+        const end = PERIODS[w.kind].end(w.start);
+        if (end < since || end > t) continue;
+        const meal = q.meal.get(id);
+        if (meal?.user === user) items.push({ id: `w${w.kind}${w.start}`, kind: 'won', period: w.kind, start: w.start, at: end, meal: id, dish: dishOf(meal), photo: meal.photo ? photoUrl(id) : null });
+      }
+    }
+    for (const [week, row] of mayors) {
+      const end = week + 7 * DAY;
+      if (row.user === user && end >= since && end <= t) items.push({ id: `m${week}`, kind: 'mayor', start: week, at: end });
+    }
+    return items;
+  };
+  const inboxOf = (user, wins = winsById(), mayors = weekMayors()) => {
+    const since = now() - INBOX_DAYS * DAY, seen = q.settingsOf.get(user).inbox_at;
+    return [...responses(user, since), ...winsOf(user, since, wins, mayors)]
+      .sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1))
+      .slice(0, INBOX_ROWS)
+      .map((item) => ({ ...item, unread: item.at > seen }));
+  };
+  const unreadOf = (items) => items.filter((item) => item.unread).length;
+  const inbox = async (req) => {
+    const items = inboxOf(await member(req));
+    return { items, unread: unreadOf(items) };
+  };
+  const inboxSeen = async (req) => {
+    const user = sessionUser(req);
+    const at = (await readBody(req))?.at;
+    if (!Number.isSafeInteger(at)) throw new Fail(400, 'Кривой запрос.');
+    q.markInbox.run(Math.min(at, now()), user);
+    return { unread: unreadOf(inboxOf(user)) };
+  };
+
   const feed = async (req, url) => {
     const user = await member(req);
     const cursor = Number(url.searchParams.get('before'));
@@ -860,6 +942,7 @@ export function createApp({
       mayor: mayor(user),
       fresh: eatenLately(user, wins, blocked),
       pins: rubrics(user, wins),
+      unread: unreadOf(inboxOf(user, wins)),
     };
     return { meals, more: meals.length === FEED_PAGE, days, ...first };
   };
@@ -912,7 +995,7 @@ export function createApp({
     const meal = q.meal.get(Number((await readBody(req))?.id) || 0);
     if (!meal || meal.user !== user || !meal.photo) throw new Fail(404, 'Нет такого фото.');
     if (!meal.published) {
-      if (q.seenPhoto.get(user, meal.hash, now() - PHOTO_DAYS * DAY, meal.id)) throw new Fail(409, 'Это фото уже было в ленте.');
+      if (seenBefore(user, meal.hash.split(' '), meal.id)) throw new Fail(409, 'Это фото уже было в ленте.');
       q.publish.run(now(), meal.id);
     }
     return { ok: true, id: meal.id };
@@ -941,7 +1024,7 @@ export function createApp({
     q.dropMeal.run(meal.id);
     q.forgetLikes.run(meal.id);
     q.forgetComments.run(meal.id);
-    rmSync(photoPath(meal.id, meal.media), { force: true });
+    dropShots(meal);
     return { ok: true };
   };
 
@@ -955,10 +1038,18 @@ export function createApp({
     return {
       comments: q.comments.all(meal.id).filter((c) => !blocked.has(c.user)).map((c) => ({
         id: c.id, author: c.user, name: c.name, avatar: avatarUrl(c.user), at: c.at, text: c.text, reply_to_name: c.reply_to_name ?? null,
+        parent: c.parent ?? null, mentions: JSON.parse(c.mentions).map((id) => q.resident.get(id)).filter(Boolean).map((who) => ({ id: who.id, name: who.name })),
         mine: c.user === user, removable: c.user === user || meal.user === user || isAdmin(user),
       })),
     };
   };
+  const namedIn = (text, name) => new RegExp(`@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'u').test(text);
+  const mentionsIn = (text, ids, author) => [...new Set(Array.isArray(ids) ? ids : [])]
+    .filter((id) => Number.isSafeInteger(id) && id !== author)
+    .map((id) => q.resident.get(id))
+    .filter((who) => who && namedIn(text, who.name))
+    .slice(0, MAX_MENTIONS)
+    .map((who) => who.id);
   const comments = async (req, url) => {
     const user = await member(req);
     return thread(visibleMeal(url.searchParams.get('meal')), user);
@@ -970,8 +1061,10 @@ export function createApp({
     if (!text || [...text].length > MAX_COMMENT) throw new Fail(400, `Комментарий — от 1 до ${MAX_COMMENT} символов.`);
     const meal = visibleMeal(body.meal);
     if (q.userComments.get(user, dayStart(now())).n >= COMMENTS_PER_DAY) throw new Fail(429, `Не больше ${COMMENTS_PER_DAY} комментариев в день. Завтра продолжишь.`);
-    const replyTo = q.resident.get(Number(body.reply_to) || 0)?.id ?? null;
-    q.saveComment.run(meal.id, user, now(), text, replyTo);
+    const parent = body.parent == null ? null : q.comment.get(Number(body.parent) || 0);
+    if (body.parent != null && parent?.meal !== meal.id) throw new Fail(404, 'Нет такого комментария.');
+    const replyTo = parent ? parent.user : q.resident.get(Number(body.reply_to) || 0)?.id ?? null;
+    q.saveComment.run(meal.id, user, now(), text, replyTo, parent ? parent.parent ?? parent.id : null, JSON.stringify(mentionsIn(text, body.mentions, user)));
     return thread(meal, user);
   };
   const uncomment = async (req) => {
@@ -1016,7 +1109,7 @@ export function createApp({
       db.exec('ROLLBACK');
       throw err;
     }
-    for (const meal of meals) rmSync(photoPath(meal.id, meal.media), { force: true });
+    for (const meal of meals) dropShots(meal);
     memberships.delete(user);
     return { ok: true };
   };
@@ -1114,27 +1207,32 @@ export function createApp({
     const body = `${who} — ${listRu(plates.map((i) => WIN_WORDS[i.kind]))}${mayorToo ? ', а ты — мэр недели' : ''}.`;
     return { title: 'Победа!', body, url: `./#p${plates[0].meal.id}`, tag: 'won' };
   };
-  const commentMessage = (unseen) => {
-    const n = unseen.length, meals = [...new Set(unseen.map((c) => c.meal))];
-    const where = meals.length === 1 ? ` к «${dishOf(unseen[0])}»` : '';
-    return { title: 'Комментарии', body: `${n} ${plural(n, 'новый комментарий', 'новых комментария', 'новых комментариев')}${where}`, url: meals.length === 1 ? `./#p${meals[0]}` : './', tag: 'comments' };
-  };
+  const oneMeal = (items) => new Set(items.map((i) => i.meal)).size === 1;
+  const linkOf = (items) => (oneMeal(items) ? `./#p${items[0].meal}` : './#inbox');
+  const whereOf = (items) => (oneMeal(items) ? ` к «${items[0].dish}»` : '');
+  const quote = (text) => ([...text].length > 80 ? `${[...text].slice(0, 79).join('')}…` : text);
+  const replyMessage = (items) => (items.length === 1
+    ? { title: items[0].name, body: quote(items[0].text), url: linkOf(items), tag: 'replies' }
+    : { title: 'Тебе ответили', body: `${items.length} ${plural(items.length, 'новый ответ', 'новых ответа', 'новых ответов')}${whereOf(items)}`, url: linkOf(items), tag: 'replies' });
+  const commentMessage = (items) => ({
+    title: 'Комментарии', body: `${items.length} ${plural(items.length, 'новый комментарий', 'новых комментария', 'новых комментариев')}${whereOf(items)}`, url: linkOf(items), tag: 'comments',
+  });
+  const reactionMessage = (items) => (items.length === 1
+    ? { title: 'Реакция', body: `${items[0].name}: ${EMOJI[items[0].reaction]}${whereOf(items)}`, url: linkOf(items), tag: 'reactions' }
+    : { title: 'Реакции', body: `${items.length} ${plural(items.length, 'новая реакция', 'новые реакции', 'новых реакций')}${whereOf(items)}`, url: linkOf(items), tag: 'reactions' });
+  const SUMMARIES = [
+    { kind: 'replies', flag: 'push_replies', fits: (item) => item.kind === 'reply' || item.kind === 'mention', message: replyMessage },
+    { kind: 'comments', flag: 'push_comments', fits: (item) => item.kind === 'comment', message: commentMessage },
+    { kind: 'reactions', flag: 'push_reactions', fits: (item) => item.kind === 'reaction', message: reactionMessage },
+  ];
   const streakMessage = (run) => ({
     title: 'Серия под угрозой', body: `🔥 ${run} ${plural(run, 'день', 'дня', 'дней')} подряд сгорят в полночь. Сфоткай, что ешь.`, url: './', tag: 'streak',
   });
-  const owedWins = (user, t, wins, lastMayor) => {
-    const items = [];
-    for (const [id, list] of wins) {
-      const meal = q.meal.get(id);
-      if (meal?.user !== user) continue;
-      for (const w of list) {
-        const end = PERIODS[w.kind].end(w.start);
-        if (end <= t && t - end <= WIN_FRESH) items.push({ key: `won:${w.kind}:${w.start}`, kind: w.kind, meal, end });
-      }
-    }
-    if (lastMayor?.user === user && t - weekStart(t) <= WIN_FRESH) items.push({ key: `won:mayor:${lastMayor.week}`, kind: 'mayor', end: weekStart(t) });
-    return items.filter((i) => !q.sentKey.get(user, i.key));
-  };
+  const owedWins = (user, t, wins, mayors) => winsOf(user, t - WIN_FRESH, wins, mayors)
+    .map((i) => (i.kind === 'mayor'
+      ? { key: `won:mayor:${i.start}`, kind: 'mayor', end: i.at }
+      : { key: `won:${i.period}:${i.start}`, kind: i.period, meal: q.meal.get(i.meal), end: i.at }))
+    .filter((i) => !q.sentKey.get(user, i.key));
   const deliver = async (user, { keys, message }, t) => {
     const payload = JSON.stringify(message);
     let delivered = false;
@@ -1179,18 +1277,19 @@ export function createApp({
       const t = now(), hour = new Date(t + DAY_OFFSET).getUTCHours(), today = dayStart(t);
       const subscribers = hour < QUIET_UNTIL ? [] : q.subscribers.all();
       if (!subscribers.length) return;
-      const wins = winsById(), lastWeek = weekStart(weekStart(t) - 1), lastMayor = weekMayors().get(lastWeek);
+      const wins = winsById(), mayors = weekMayors();
       for (const { user, since } of subscribers) {
         const flags = q.settingsOf.get(user);
         if (!flags) continue;
         const groups = [];
-        const owed = flags.push_won ? owedWins(user, t, wins, lastMayor) : [];
+        const owed = flags.push_won ? owedWins(user, t, wins, mayors) : [];
         if (owed.length) groups.push({ keys: owed.map((i) => i.key), message: winMessage(owed) });
-        const lastComments = q.lastCommentsPush.get(user).at ?? 0;
-        if (flags.push_comments && t - lastComments >= COMMENT_GAP) {
-          const blocked = blockedOf(user);
-          const unseen = q.unseenComments.all(user, Math.max(lastComments, since, flags.active_at), user, user).filter((c) => !blocked.has(c.author));
-          if (unseen.length) groups.push({ keys: [`comments:${t}`], message: commentMessage(unseen) });
+        const unseen = responses(user, Math.max(since, flags.active_at, flags.inbox_at));
+        for (const { kind, flag, fits, message } of SUMMARIES) {
+          const last = q.lastSent.get(user, kind).at ?? 0;
+          if (!flags[flag] || t - last < COMMENT_GAP) continue;
+          const fresh = unseen.filter((item) => fits(item) && item.at > last).sort((a, b) => a.at - b.at);
+          if (fresh.length) groups.push({ keys: [`${kind}:${t}`], message: message(fresh) });
         }
         if (flags.push_streak && hour >= STREAK_FROM && !q.sentKey.get(user, `streak:${today}`)) {
           const days = q.days.all(user).map((r) => r.day);
@@ -1205,10 +1304,10 @@ export function createApp({
     }
   };
 
-  const photo = (url, id) => {
+  const photo = (url, id, shot) => {
     const meal = q.meal.get(id);
-    if (!signedFor(url, 'photo', id) || !meal?.photo || !meal.published) throw new Fail(404, 'Нет такого фото.');
-    return { body: readFileSync(photoPath(id, meal.media)), type: meal.media };
+    if (!signedFor(url, 'photo', shot ? `${id}-${shot}` : id) || !meal?.photo || !meal.published || shot >= (meal.shots || 1)) throw new Fail(404, 'Нет такого фото.');
+    return { body: readFileSync(photoPath(id, meal.media, shot)), type: meal.media };
   };
 
   const routes = {
@@ -1242,6 +1341,8 @@ export function createApp({
     'POST /api/food/block': blockPerson,
     'POST /api/food/unblock': unblockPerson,
     'POST /api/food/report': report,
+    'GET /api/food/inbox': inbox,
+    'POST /api/food/inbox/seen': inboxSeen,
   };
 
   const handle = (req, res) => {
@@ -1249,10 +1350,10 @@ export function createApp({
     try { url = new URL(req.url, 'http://x'); } catch { return send(res, 400, { error: 'Кривой адрес.' }); }
     if (req.method === 'OPTIONS') return send(res, 204);
     if (req.method === 'GET' && url.pathname === '/healthz') return send(res, 200, { ok: true });
-    const photoId = req.method === 'GET' && /^\/api\/food\/photo\/(\d+)$/.exec(url.pathname)?.[1];
-    if (photoId) {
+    const photoMatch = req.method === 'GET' && /^\/api\/food\/photo\/(\d+)(?:-(\d+))?$/.exec(url.pathname);
+    if (photoMatch) {
       try {
-        const { body, type } = photo(url, Number(photoId));
+        const { body, type } = photo(url, Number(photoMatch[1]), Number(photoMatch[2] || 0));
         return send(res, 200, body, type);
       } catch (err) {
         return send(res, err.status || 404, { error: 'Нет такого фото.' });

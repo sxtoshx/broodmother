@@ -303,7 +303,7 @@ test('bad input is refused before any paid call', async (t) => {
   const ann = await app.login('token-ann');
   assert.equal((await app.upload(ann, FAKE)).status, 400);
   assert.equal((await app.call('/api/food/estimate', { body: '{not json', session: ann })).status, 400);
-  assert.equal((await app.upload(ann, `data:image/jpeg;base64,${'A'.repeat(3_100_000)}`)).status, 413);
+  assert.equal((await app.upload(ann, `data:image/jpeg;base64,${'A'.repeat(6_100_000)}`)).status, 413);
   assert.equal((await app.call('/api/food/estimate')).status, 404);
   assert.equal((await app.call('/api/food/estimate', { method: 'OPTIONS' })).status, 204);
   assert.equal(paid, 0);
@@ -565,6 +565,138 @@ test('the feed counts comments and a deleted plate takes them along', async (t) 
   const db = new DatabaseSync(join(app.dir, 'food.db'));
   assert.equal(db.prepare('SELECT count(*) AS n FROM comments').get().n, 0);
   db.close();
+});
+
+test('a reply hangs under the first comment of its branch, answers the replied person and keeps old flat replies working', async (t) => {
+  const app = await serve(t, { members: new Set([101, 202, 303]) });
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob'), eve = await app.login('token-eve');
+  const id = await app.post(ann);
+  const [root] = (await (await say(app, bob, id, 'фу')).json()).comments;
+  const answer = async (session, body) => (await app.call('/api/food/comment', { body: { meal: id, ...body }, session })).json();
+  const first = (await answer(ann, { text: '@Боб сам фу', parent: root.id, mentions: [202] })).comments.at(-1);
+  const second = (await answer(eve, { text: '@Аня согласна', parent: first.id, mentions: [101] })).comments.at(-1);
+  const flat = (await answer(eve, { text: '@Боб старый ответ', reply_to: 202 })).comments.at(-1);
+  assert.deepEqual([root.parent, first.parent, second.parent, flat.parent], [null, root.id, root.id, null]);
+  assert.deepEqual([first.reply_to_name, second.reply_to_name, flat.reply_to_name], ['Боб', 'Аня', 'Боб']);
+  assert.deepEqual([first.mentions, second.mentions, flat.mentions], [[{ id: 202, name: 'Боб' }], [{ id: 101, name: 'Аня' }], []]);
+  const other = await app.post(bob, jpeg(2));
+  assert.equal((await app.call('/api/food/comment', { body: { meal: other, text: 'не туда', parent: root.id }, session: eve })).status, 404);
+  assert.equal((await app.call('/api/food/comment', { body: { meal: id, text: 'нет такого', parent: 999 }, session: eve })).status, 404);
+  assert.equal((await app.call('/api/food/uncomment', { body: { id: root.id }, session: bob })).status, 200);
+  assert.deepEqual((await thread(app, eve, id)).map((c) => [c.text, c.parent]), [['@Боб сам фу', root.id], ['@Аня согласна', root.id], ['@Боб старый ответ', null]]);
+});
+
+test('a mention counts only for a real person whose name stands in the text, never for the writer', async (t) => {
+  const app = await serve(t, { members: new Set([101, 202, 303]) });
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  await app.login('token-eve');
+  const id = await app.post(ann);
+  const list = (await (await app.call('/api/food/comment', { body: { meal: id, text: '@Аня и @Ева, гляньте', mentions: [101, 303, 303, 202, 999, 'x', 1.5] }, session: bob })).json()).comments;
+  assert.deepEqual(list[0].mentions, [{ id: 101, name: 'Аня' }, { id: 303, name: 'Ева' }]);
+  const quiet = (await (await app.call('/api/food/comment', { body: { meal: id, text: 'без имён', mentions: [303] }, session: bob })).json()).comments;
+  assert.deepEqual(quiet[1].mentions, []);
+  const longer = (await (await app.call('/api/food/comment', { body: { meal: id, text: '@Аняша привет, @Ева.', mentions: [101, 303] }, session: bob })).json()).comments;
+  assert.deepEqual(longer[2].mentions, [{ id: 303, name: 'Ева' }]);
+});
+
+test('two to four photos make one plate judged in one call, each photo has its own link and leaves with the plate', async (t) => {
+  const calls = [];
+  const app = await serve(t, { fetcher: async (url, init) => { calls.push(JSON.parse(init.body)); return reply(ESTIMATE)(); } });
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  const many = (session, images) => app.call('/api/food/estimate', { body: { images }, session });
+  const res = await many(ann, [jpeg(11), jpeg(12), jpeg(13)]);
+  assert.equal(res.status, 200);
+  const { post, left } = await res.json();
+  assert.equal(left, 9);
+  assert.equal(calls.length, 1);
+  const content = calls[0].messages[0].content;
+  assert.deepEqual(content.map((block) => block.type), ['image', 'image', 'image', 'text']);
+  assert.match(content.at(-1).text, /одна трапеза на нескольких фото/);
+  assert.equal(post.photos.length, 3);
+  assert.equal(post.photo, post.photos[0]);
+  const seen = (await (await app.call(`/api/food/post?id=${post.id}`, { session: bob })).json()).photos;
+  for (const [index, link] of seen.entries()) {
+    const picture = await fetch(`${app.url}${link}`);
+    assert.equal(picture.status, 200, link);
+    assert.deepEqual(Buffer.from(await picture.arrayBuffer()), shot(11 + index, { meta: false }));
+  }
+  assert.equal((await fetch(`${app.url}${seen[1].replace(`/photo/${post.id}-1?`, `/photo/${post.id}-3?`)}`)).status, 404);
+  assert.equal((await fetch(`${app.url}${seen[2].replace(`/photo/${post.id}-2?`, `/photo/${post.id}-1?`)}`)).status, 404);
+  assert.equal((await many(ann, [jpeg(12)])).status, 409);
+  assert.equal((await many(ann, [jpeg(21), jpeg(21)])).status, 409);
+  assert.equal((await many(ann, [jpeg(31), jpeg(32), jpeg(33), jpeg(34), jpeg(35)])).status, 400);
+  assert.equal((await many(ann, [])).status, 400);
+  assert.equal(calls.length, 1);
+  assert.equal((await app.fix(ann, post.id)).status, 200);
+  assert.deepEqual(calls[1].messages[0].content.map((block) => block.type), ['image', 'image', 'image', 'text']);
+  assert.equal((await app.call('/api/food/delete', { body: { id: post.id }, session: ann })).status, 200);
+  assert.deepEqual(readdirSync(join(app.dir, 'photos')), []);
+});
+
+const inboxOf = async (app, session) => (await app.call('/api/food/inbox', { session })).json();
+
+test('the inbox gathers replies, mentions, comments and reactions to me, newest first, without my own or blocked people', async (t) => {
+  const { app, at } = await scene(t, '2026-12-08T10:00:00');
+  const ann = await at('2026-12-08T10:00:00', 'token-ann');
+  const mine = await app.post(ann, jpeg(1));
+  const bob = await at('2026-12-08T10:05:00', 'token-bob');
+  const theirs = await app.post(bob, jpeg(2));
+  const [root] = (await (await say(app, ann, theirs, 'ням')).json()).comments;
+  await app.call('/api/food/comment', { body: { meal: theirs, text: '@Аня не дам', parent: root.id }, session: await at('2026-12-08T11:00:00', 'token-bob') });
+  await app.call('/api/food/comment', { body: { meal: theirs, text: '@Аня смотри', mentions: [101] }, session: await at('2026-12-08T11:10:00', 'token-eve') });
+  await say(app, await at('2026-12-08T11:20:00', 'token-eve'), mine, 'красиво');
+  await app.react(await at('2026-12-08T11:30:00', 'token-bob'), mine, 'fire');
+  await say(app, await at('2026-12-08T11:40:00', 'token-ann'), mine, 'сама себе');
+  const box = await inboxOf(app, await at('2026-12-08T12:00:00', 'token-ann'));
+  assert.deepEqual(box.items.map((i) => [i.kind, i.name, i.text ?? i.reaction, i.meal]), [
+    ['reaction', 'Боб', 'fire', mine], ['comment', 'Ева', 'красиво', mine], ['mention', 'Ева', '@Аня смотри', theirs], ['reply', 'Боб', '@Аня не дам', theirs],
+  ]);
+  assert.equal(box.unread, 4);
+  assert.match(box.items[0].photo, /^\/api\/food\/photo\/\d+\?exp=/);
+  assert.equal(box.items[0].dish, 'Борщ');
+  await app.call('/api/food/block', { body: { id: 303 }, session: ann });
+  assert.deepEqual((await inboxOf(app, ann)).items.map((i) => i.name), ['Боб', 'Боб']);
+  await app.react(await at('2026-12-08T12:10:00', 'token-bob'), mine, null);
+  assert.deepEqual((await inboxOf(app, await at('2026-12-08T12:11:00', 'token-ann'))).items.map((i) => i.kind), ['reply']);
+  await app.call('/api/food/block', { body: { id: 202 }, session: ann });
+  await app.call('/api/food/unblock', { body: { id: 303 }, session: ann });
+  assert.deepEqual((await inboxOf(app, ann)).items.map((i) => [i.kind, i.name]), [['comment', 'Ева']], 'nothing from a blocked person\'s plate, even by others');
+});
+
+test('marking the inbox read moves one cursor: older items go quiet, newer ones stay new, and the feed carries the count', async (t) => {
+  const { app, at } = await scene(t, '2026-12-08T10:00:00');
+  const ann = await at('2026-12-08T10:00:00', 'token-ann');
+  const mine = await app.post(ann, jpeg(1));
+  await say(app, await at('2026-12-08T10:10:00', 'token-bob'), mine, 'раз');
+  const unreadIn = async (session) => (await (await app.call('/api/food/feed', { session })).json()).unread;
+  assert.equal(await unreadIn(await at('2026-12-08T10:20:00', 'token-ann')), 1);
+  const [first] = (await inboxOf(app, ann)).items;
+  await say(app, await at('2026-12-08T10:30:00', 'token-eve'), mine, 'два');
+  const seen = await app.call('/api/food/inbox/seen', { body: { at: first.at }, session: await at('2026-12-08T10:40:00', 'token-ann') });
+  assert.deepEqual(await seen.json(), { unread: 1 });
+  assert.deepEqual((await inboxOf(app, ann)).items.map((i) => [i.text, i.unread]), [['два', true], ['раз', false]]);
+  await app.call('/api/food/inbox/seen', { body: { at: first.at - 60_000 }, session: ann });
+  assert.equal(await unreadIn(ann), 1);
+  await app.call('/api/food/inbox/seen', { body: { at: Number.MAX_SAFE_INTEGER }, session: ann });
+  assert.equal(await unreadIn(ann), 0);
+  await say(app, await at('2026-12-08T10:41:00', 'token-bob'), mine, 'три');
+  assert.equal(await unreadIn(await at('2026-12-08T10:42:00', 'token-ann')), 1);
+  assert.equal((await app.call('/api/food/inbox/seen', { body: { at: 'вчера' }, session: ann })).status, 400);
+  assert.equal((await app.call('/api/food/inbox/seen', { body: { at: 1 } })).status, 401);
+});
+
+test('the inbox shows my wins from the end of their period and my week as mayor', async (t) => {
+  const { app, at } = await scene(t, '2026-12-08T10:00:00');
+  const ann = await at('2026-12-08T10:00:00', 'token-ann');
+  const a = await app.post(ann, jpeg(1));
+  await app.react(await at('2026-12-08T12:00:00', 'token-bob'), a, 'heart');
+  assert.deepEqual((await inboxOf(app, await at('2026-12-08T23:59:00', 'token-ann'))).items.map((i) => i.kind), ['reaction']);
+  const box = await inboxOf(app, await at('2026-12-14T09:00:00', 'token-ann'));
+  assert.deepEqual(box.items.map((i) => [i.kind, i.period ?? null, i.at]), [
+    ['won', 'week', perm('2026-12-14T00:00:00')], ['mayor', null, perm('2026-12-14T00:00:00')], ['won', 'day', perm('2026-12-09T00:00:00')], ['reaction', null, perm('2026-12-08T12:00:00')],
+  ]);
+  assert.equal(box.items.find((i) => i.kind === 'won').meal, a);
+  assert.deepEqual((await inboxOf(app, await at('2026-12-14T09:00:00', 'token-bob'))).items, []);
 });
 
 const perm = (s) => Date.parse(`${s}+05:00`);
@@ -966,7 +1098,7 @@ const settle = (app, session, body) => app.call('/api/food/settings', { body, se
 test('settings start with everything shown and every push on, and take only booleans', async (t) => {
   const app = await serve(t);
   const ann = await app.login('token-ann');
-  const all = { hide_rank: false, hide_stats: false, hide_kcal: false, push_won: true, push_comments: true, push_streak: true };
+  const all = { hide_rank: false, hide_stats: false, hide_kcal: false, push_won: true, push_replies: true, push_comments: true, push_reactions: true, push_streak: true };
   assert.deepEqual(await (await app.call('/api/food/settings', { session: ann })).json(), all);
   assert.deepEqual(await (await settle(app, ann, { hide_kcal: true, push_streak: false })).json(), { ...all, hide_kcal: true, push_streak: false });
   assert.equal((await settle(app, ann, { hide_kcal: 'yes' })).status, 400);
@@ -1128,7 +1260,8 @@ test('a win waits for nine in the morning and arrives once', async (t) => {
   await app.notify();
   app.clock.now = perm('2026-12-09T09:01:00');
   await app.notify();
-  assert.equal(box.sent.length, 1);
+  assert.deepEqual(box.sent.map((p) => device.read(p.body).tag), ['won', 'reactions']);
+  assert.equal(device.read(box.sent[1].body).body, 'Ева: ❤️ к «Борщ»');
   const [push] = box.sent;
   assert.equal(push.endpoint, device.subscription.endpoint);
   assert.deepEqual([push.headers['Content-Encoding'], push.headers.TTL], ['aes128gcm', '43200']);
@@ -1138,7 +1271,7 @@ test('a win waits for nine in the morning and arrives once', async (t) => {
   assert.deepEqual([message.url, message.tag], [`./#p${a}`, 'won']);
 });
 
-test('wins due together come as one notification, and with the comments that is all', async (t) => {
+test('wins due together come as one notification, and with the comments and the reaction that is all', async (t) => {
   const box = postbox();
   const { app, at } = await scene(t, '2027-01-31T10:00:00', { pusher: box.pusher });
   const device = phone();
@@ -1152,7 +1285,7 @@ test('wins due together come as one notification, and with the comments that is 
     await app.notify();
   }
   const messages = box.sent.map((p) => device.read(p.body));
-  assert.deepEqual(messages.map((m) => m.tag), ['won', 'comments']);
+  assert.deepEqual(messages.map((m) => m.tag), ['won', 'comments', 'reactions']);
   for (const word of ['блюдо дня', 'блюдо недели', 'блюдо месяца', 'мэр']) assert.match(messages[0].body, new RegExp(word));
   assert.match(messages[1].body, /1 новый комментарий/);
 });
@@ -1177,8 +1310,9 @@ test('comments the person already saw in the app are not pushed, and replies cou
   const b = await app.post(await at('2026-12-08T13:10:00', 'token-bob'), jpeg(2));
   await say(app, await at('2026-12-08T13:20:00', 'token-eve'), b, '@Аня ты где', 101);
   await tick('2026-12-08T14:36:00');
-  assert.equal(box.sent.length, 2);
-  assert.match(device.read(box.sent[1].body).body, /2 новых комментария/);
+  assert.deepEqual(box.sent.map((p) => device.read(p.body).tag), ['comments', 'replies', 'comments']);
+  assert.deepEqual([device.read(box.sent[1].body).title, device.read(box.sent[1].body).body, device.read(box.sent[1].body).url], ['Ева', '@Аня ты где', `./#p${b}`]);
+  assert.match(device.read(box.sent[2].body).body, /1 новый комментарий к «Борщ»/);
 });
 
 test('a streak reminder comes from eight in the evening, only for two days or more and an empty today', async (t) => {
@@ -1216,11 +1350,59 @@ test('the third push of a day is the last, and a switched-off kind stays silent'
   await say(app, await at('2026-12-09T13:30:00', 'token-bob'), a, 'два');
   await tick('2026-12-09T13:31:00');
   await tick('2026-12-09T20:00:00');
-  assert.deepEqual(box.sent.map((p) => device.read(p.body).tag), ['won', 'comments', 'comments']);
+  assert.deepEqual(box.sent.map((p) => device.read(p.body).tag), ['won', 'reactions', 'comments']);
   await settle(app, await at('2026-12-10T08:00:00', 'token-ann'), { push_comments: false });
   await say(app, await at('2026-12-10T11:00:00', 'token-bob'), a, 'три');
   await tick('2026-12-10T11:01:00');
   assert.equal(box.sent.length, 3);
+});
+
+test('replies and mentions come as their own push and can be switched off apart from comments', async (t) => {
+  const box = postbox();
+  const { app, at } = await scene(t, '2026-12-08T10:00:00', { pusher: box.pusher });
+  const device = phone();
+  const ann = await at('2026-12-08T10:00:00', 'token-ann');
+  await subscribe(app, ann, device);
+  const theirs = await app.post(await at('2026-12-08T10:05:00', 'token-bob'), jpeg(1));
+  const tick = async (time) => { app.clock.now = perm(time); await app.notify(); };
+  await app.call('/api/food/comment', { body: { meal: theirs, text: '@Аня ты тут?', mentions: [101] }, session: await at('2026-12-08T11:00:00', 'token-eve') });
+  await app.call('/api/food/comment', { body: { meal: theirs, text: '@Аня и ты', mentions: [101] }, session: await at('2026-12-08T11:10:00', 'token-bob') });
+  await tick('2026-12-08T11:20:00');
+  assert.deepEqual(box.sent.map((p) => device.read(p.body)).map((m) => [m.tag, m.title, m.body, m.url]), [['replies', 'Тебе ответили', '2 новых ответа к «Борщ»', `./#p${theirs}`]]);
+  await settle(app, await at('2026-12-08T12:00:00', 'token-ann'), { push_replies: false });
+  await app.call('/api/food/comment', { body: { meal: theirs, text: '@Аня ау', mentions: [101] }, session: await at('2026-12-08T13:00:00', 'token-eve') });
+  await tick('2026-12-08T14:00:00');
+  assert.equal(box.sent.length, 1);
+});
+
+test('several reactions come as one summary that opens the inbox when they touch several plates', async (t) => {
+  const box = postbox();
+  const { app, at } = await scene(t, '2026-12-08T10:00:00', { pusher: box.pusher });
+  const device = phone();
+  const ann = await at('2026-12-08T10:00:00', 'token-ann');
+  const a = await app.post(ann, jpeg(1)), b = await app.post(ann, jpeg(2));
+  await subscribe(app, ann, device);
+  await app.react(await at('2026-12-08T11:00:00', 'token-bob'), a, 'fire');
+  await app.react(await at('2026-12-08T11:01:00', 'token-eve'), b, 'pig');
+  app.clock.now = perm('2026-12-08T11:05:00');
+  await app.notify();
+  assert.deepEqual(box.sent.map((p) => device.read(p.body)).map((m) => [m.tag, m.body, m.url]), [['reactions', '2 новые реакции', './#inbox']]);
+});
+
+test('an old database keeps everyone\'s comment choice for replies and starts the inbox read', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'food-'));
+  const { DatabaseSync } = await import('node:sqlite');
+  const old = new DatabaseSync(join(dir, 'food.db'));
+  old.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, seen INTEGER NOT NULL, push_comments INTEGER NOT NULL DEFAULT 1);
+    INSERT INTO users (id, name, seen, push_comments) VALUES (101, 'Аня', 1, 0), (202, 'Боб', 1, 1);`);
+  old.close();
+  await serve(t, { dir });
+  const db = new DatabaseSync(join(dir, 'food.db'));
+  assert.deepEqual(db.prepare('SELECT id, push_replies, push_reactions, inbox_at FROM users ORDER BY id').all().map((r) => ({ ...r })), [
+    { id: 101, push_replies: 0, push_reactions: 1, inbox_at: MONDAY },
+    { id: 202, push_replies: 1, push_reactions: 1, inbox_at: MONDAY },
+  ]);
+  db.close();
 });
 
 test('a gone subscription is dropped, and an old win never reaches a new subscriber', async (t) => {

@@ -196,10 +196,16 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
 - **PWA and push:**
   - `kal/sw.js` only shows pushes and opens the app on a notification tap (posts `{open: '#p<id>'}` to an open window). It has no fetch handler and caches nothing.
   - Browser checks of `kal/` must create contexts with `serviceWorkers:'block'`: once the worker controls the page, Playwright routes stop seeing its API requests and they go to production.
-  - Web Push is our own code in `tools/food-server/push.mjs` (RFC 8291 encryption, VAPID key derived from the bot token). The server decides pushes once a minute from current state and a `sent` log: three kinds (wins, comments, streak), at most 3 a day, nothing 00:00–09:00 UTC+5.
+  - Web Push is our own code in `tools/food-server/push.mjs` (RFC 8291 encryption, VAPID key derived from the bot token). The server decides pushes once a minute from current state and a `sent` log: five kinds (wins, replies and mentions, comments on my plates, reactions, streak), each with its own `push_*` setting, at most 3 a day, nothing 00:00–09:00 UTC+5. Replies, comments and reactions are summaries over the same `responses()` projection the notification centre reads.
   - On iPhone push works only in the app added to the Home Screen; the settings screen says so in Safari.
   - `kal/index.html` uses the `black-translucent` status bar, unlike ДВИЖ; if iOS layout looks short in the installed app, check this first.
 - **Live data:** the app polls the first `/feed` page every 20 s while visible and an open post's comments every 5 s. New plates never shift a scrolled grid; they wait behind the «N новых» pill.
+- **Comment branches and mentions:**
+  - `comments.parent` is the branch root, flattened when the reply is written, so branches are two levels deep. `reply_to` stays a user id (the person answered); the web's old flat `reply_to` still works.
+  - `comments.mentions` is a JSON list of user ids, kept only for real people whose `@Name` stands in the text. Clients send the ids picked from suggestions; never parse names out of text, they have spaces and repeat.
+  - Clients show a reply whose parent is gone (deleted, blocked, forgotten) as a root in its own place.
+- **Notification centre:** `GET /inbox` is a projection over comments, likes and `WINS` for the last 30 days (`responses()` + `winsOf()`), no stored notifications. Unread is `at > users.inbox_at`, one cursor moved by `POST /inbox/seen {at}` with the newest item the client showed. The first `/feed` page carries `unread`, so the 20 s poll drives the badge.
+- **Plates of several photos:** `meals.shots` (1–4). Files are `<id>.jpg`, `<id>-1.jpg`…, signed as `photo:<id>-<n>`; `photo` stays the first and `photos` lists all. `meals.hash` holds the space-separated hashes so no photo repeats within 30 days. One model call sees all photos and costs one estimate.
 - **Reactions are votes:** `likes.kind` holds the reaction; switching keeps the row and its time, so `WINS` never looks at the kind. The client field is `reaction` (`mine` already means "my plate").
 - **Privacy settings:** «не участвовать в рейтингах» is stored as intervals (`hidden`), like likes, so past winners never change; «удалить все мои данные» keeps the person's votes on other plates under an anonymous negative user id.
 - **Login:** both apps preload `/config` and Telegram's login script, so `Telegram.Login.auth` runs inside the tap gesture; iOS blocks the popup otherwise.
@@ -229,6 +235,7 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
   - Admin moderation: the user whose id equals `FOOD_ADMIN_CHAT` may delete any plate or comment.
   - Native push: `/apns` and `/unapns`, sent through `apns.mjs` (HTTP/2 plus an ES256 provider token). It needs `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_TOPIC`; without them the iPhone tokens are stored but not used.
   - Reviewer login: `/login {review}`, enabled only by a `FOOD_REVIEW_CODE` of 16+ characters.
+- **Apple Health** (`Model/Health.swift`): opt-in in settings, writes only the person's own plates (energy at the range midpoint, protein, fat, carbs) with sync ids `kal-<meal>-<type>` and a millisecond sync version, so edits replace and delete/undo remove. `KAL_HEALTH` in the xcconfig shows the settings row; the free-team config sets it to `NO` and has no entitlements.
 - **Debug launch arguments** (DEBUG builds only): `-KalOrigin <url>`, `-KalSession <token>`, `-KalReset YES`.
 - **Tests:** `ios/scripts/e2e.sh` runs everything:
   - it draws plates (`e2e/plates.swift`);
