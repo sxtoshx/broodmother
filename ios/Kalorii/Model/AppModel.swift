@@ -31,6 +31,10 @@ struct Story: Equatable {
     var meal: Int
 }
 
+enum PushEnvironment {
+    static var sandbox: Bool { Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") != nil }
+}
+
 enum PushStatus: Equatable { case unknown, off, on, denied }
 
 enum Gate: Equatable {
@@ -79,9 +83,11 @@ final class AppModel {
     let origin: URL
     let telegramRedirect: String
     private var session: String?
+    private var telegramReturned = false
     private var pushToken: String?
-    private var waitingLink: Link?
+    private var waitingLink: DeepLink?
     private var homeTurn = 0
+    private var reactTurns: [Int: Int] = [:]
 
     var api: API { API(origin: origin, session: session) }
 
@@ -154,12 +160,22 @@ final class AppModel {
     func signIn() async {
         guard !signingIn else { return }
         signingIn = true
-        defer { signingIn = false }
         do {
             let config: Config = try await api.get("/config")
             TelegramLogin.configure(clientId: config.clientId, redirectUri: telegramRedirect, scopes: ["openid", "profile"])
-            let token = try await telegramToken()
-            let login: Login = try await api.post("/login", ["id_token": .string(token)])
+            TelegramLogin.login { [weak self] result in
+                Task { @MainActor in await self?.finishTelegram(result.map(\.idToken)) }
+            }
+        } catch {
+            signingIn = false
+            gate = .failed((error as? APIError)?.message ?? "Telegram не подтвердил вход. Попробуй ещё раз.")
+        }
+    }
+
+    private func finishTelegram(_ result: Result<String, Error>) async {
+        defer { signingIn = false }
+        do {
+            let login: Login = try await api.post("/login", ["id_token": .string(try result.get())])
             accept(login)
         } catch TelegramLoginError.cancelled {
         } catch let error as APIError {
@@ -169,15 +185,22 @@ final class AppModel {
         }
     }
 
-    private func telegramToken() async throws -> String {
-        try await withCheckedThrowingContinuation { continuation in
-            TelegramLogin.login { result in
-                continuation.resume(with: result.map(\.idToken))
-            }
+    var hasSession: Bool { session != nil }
+
+    func resumed() {
+        if phase == .gate, !signingIn, session != nil, case .failed = gate {
+            Task { await boot() }
+        }
+        guard signingIn, phase == .gate else { return }
+        telegramReturned = false
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            if phase == .gate, !telegramReturned { signingIn = false }
         }
     }
 
     func handle(_ url: URL) {
+        telegramReturned = true
         if url.scheme == "kalorii" || url.absoluteString.hasPrefix(telegramRedirect) {
             TelegramLogin.handle(url)
         }
@@ -316,7 +339,7 @@ final class AppModel {
         return post
     }
 
-    func open(_ link: Link) {
+    func open(_ link: DeepLink) {
         guard phase == .app else {
             waitingLink = link
             return
@@ -337,11 +360,13 @@ final class AppModel {
         kinds = kinds.filter { $0.value > 0 }
         let likes = before.likes + (reaction == nil ? -1 : 0) + (before.reaction == nil ? 1 : 0)
         posts[id] = before.with(social: Social(likes: max(0, likes), reaction: reaction, kinds: kinds, likers: before.likers))
+        reactTurns[id, default: 0] += 1
+        let turn = reactTurns[id]
         do {
             let social: Social = try await api.post("/like", ["id": .int(id), "kind": reaction.map { .string($0.rawValue) } ?? .null])
-            if let current = posts[id] { posts[id] = current.with(social: social) }
+            if turn == reactTurns[id], let current = posts[id] { posts[id] = current.with(social: social) }
         } catch {
-            posts[id] = before
+            if turn == reactTurns[id] { _ = try? await post(id) }
             fail(error)
         }
     }
@@ -510,7 +535,7 @@ final class AppModel {
     func markSeen(_ id: Int) {
         guard !seen.contains(id) else { return }
         seen.insert(id)
-        UserDefaults.standard.set(Array(seen.suffix(500)), forKey: "kalSeen")
+        UserDefaults.standard.set(Array(seen.sorted().suffix(500)), forKey: "kalSeen")
     }
 
     func refreshPush() async {
@@ -540,11 +565,7 @@ final class AppModel {
         let hex = token.map { String(format: "%02x", $0) }.joined()
         pushToken = hex
         guard phase == .app else { return }
-        #if DEBUG
-        let sandbox = true
-        #else
-        let sandbox = false
-        #endif
+        let sandbox = PushEnvironment.sandbox
         let _: Done? = try? await api.post("/apns", ["token": .string(hex), "sandbox": .bool(sandbox)])
     }
 }

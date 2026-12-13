@@ -7,6 +7,8 @@ struct SettingsView: View {
     @State private var leaving = false
     @State private var forgetting = false
 
+    static let privacy = URL(string: "https://broodmother.ru/kal/privacy.html")!
+
     static let rules = "Тарелка попадает в ленту сразу после оценки. Отменить можно 10 секунд, удалить — когда угодно. Граммы правь бесплатно в течение суток, но не позже конца недели. «Пересчитать» спрашивает нейросеть ещё раз и стоит одну оценку, а оценок 10 в день. Реагировать можно только на чужие тарелки, одна реакция от человека — один голос. Блюдо дня, недели и месяца — тарелка с самым большим числом реакций за прошлый день, неделю и месяц. Мэр недели — тот, кто съел больше всех за прошлую неделю. Фото удаляются через 30 дней, калории остаются, фото победителей остаются навсегда. Всё это видят только подписчики канала."
 
     var body: some View {
@@ -57,6 +59,7 @@ struct SettingsView: View {
                 }
                 Button { writing = true } label: { Label("Написать автору", systemImage: "envelope") }
                     .accessibilityIdentifier("contact")
+                Link(destination: SettingsView.privacy) { Label("Политика приватности", systemImage: "hand.raised.square") }
             }
             Section {
                 Button("Выйти") { leaving = true }

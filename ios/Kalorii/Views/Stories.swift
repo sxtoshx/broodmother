@@ -22,8 +22,8 @@ struct StoriesRow: View {
                 }
                 .buttonStyle(Squish())
                 .accessibilityIdentifier("ate")
-                ForEach(Array(model.fresh.enumerated()), id: \.element.id) { index, person in
-                    Button { model.story = Story(person: index, meal: firstUnseen(person)) } label: {
+                ForEach(model.fresh) { person in
+                    Button { model.story = Story(person: person.id, meal: firstUnseen(person)) } label: {
                         Ring(person: person, seen: person.meals.allSatisfy { model.seen.contains($0.id) }, me: person.id == model.me?.id)
                     }
                     .buttonStyle(Squish())
@@ -45,7 +45,7 @@ struct StoriesRow: View {
     }
 
     private func firstUnseen(_ person: Fresh) -> Int {
-        person.meals.firstIndex { !model.seen.contains($0.id) } ?? 0
+        (person.meals.first { !model.seen.contains($0.id) } ?? person.meals.first)?.id ?? 0
     }
 }
 
@@ -175,21 +175,28 @@ struct StoryView: View {
 
     static let seconds = 5.0
 
-    private var person: Fresh? {
-        guard let story = model.story, model.fresh.indices.contains(story.person) else { return nil }
-        return model.fresh[story.person]
+    private var personIndex: Int? {
+        guard let story = model.story else { return nil }
+        return model.fresh.firstIndex { $0.id == story.person }
+    }
+
+    private var person: Fresh? { personIndex.map { model.fresh[$0] } }
+
+    private var mealIndex: Int? {
+        guard let story = model.story else { return nil }
+        return person?.meals.firstIndex { $0.id == story.meal }
     }
 
     private var post: Post? {
-        guard let story = model.story, let person, person.meals.indices.contains(story.meal) else { return nil }
-        let meal = person.meals[story.meal]
+        guard let person, let mealIndex else { return nil }
+        let meal = person.meals[mealIndex]
         return model.posts[meal.id] ?? meal
     }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if let person, let post, let story = model.story {
+            if let person, let post, let current = mealIndex {
                 RemoteImage(url: model.url(post.photo), pixels: 1200, placeholder: .black)
                     .scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -202,7 +209,7 @@ struct StoryView: View {
                     }
                     .onTapGesture(count: 2) { like(post) }
                 VStack(spacing: 0) {
-                    bars(count: person.meals.count, current: story.meal)
+                    bars(count: person.meals.count, current: current)
                     header(person: person, post: post)
                     Spacer()
                     footer(post)
@@ -299,21 +306,17 @@ struct StoryView: View {
     }
 
     private func step(_ delta: Int) {
-        guard var story = model.story, let person else { return }
-        story.meal += delta
-        if story.meal < 0 {
-            if story.person > 0 {
-                story.person -= 1
-                story.meal = max(0, model.fresh[story.person].meals.count - 1)
-            } else {
-                story.meal = 0
-            }
-        } else if story.meal >= person.meals.count {
-            guard story.person + 1 < model.fresh.count else { return close() }
-            story.person += 1
-            story.meal = 0
+        guard let place = personIndex, let current = mealIndex else { return close() }
+        let meals = model.fresh[place].meals, next = current + delta
+        if meals.indices.contains(next) {
+            model.story = Story(person: model.fresh[place].id, meal: meals[next].id)
+        } else if next < 0, place > 0, let last = model.fresh[place - 1].meals.last {
+            model.story = Story(person: model.fresh[place - 1].id, meal: last.id)
+        } else if next >= meals.count, place + 1 < model.fresh.count, let first = model.fresh[place + 1].meals.first {
+            model.story = Story(person: model.fresh[place + 1].id, meal: first.id)
+        } else if next >= meals.count {
+            close()
         }
-        model.story = story
     }
 
     private func like(_ post: Post) {

@@ -44,7 +44,7 @@ struct GateView: View {
             Spacer()
             VStack(spacing: 12) {
                 switch model.gate {
-                case .notSubscribed, .down:
+                case .failed where model.hasSession, .notSubscribed, .down:
                     Button { Task { await model.boot() } } label: {
                         Label("Проверить ещё раз", systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
                     }

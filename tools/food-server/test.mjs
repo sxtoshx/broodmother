@@ -1450,7 +1450,7 @@ test('forgetting also removes the person\'s phones, blocks and reports', async (
   assert.equal((await app.call('/api/food/forget', { body: {}, session: ann })).status, 200);
   const { DatabaseSync } = await import('node:sqlite');
   const db = new DatabaseSync(join(app.dir, 'food.db'));
-  for (const [table, column] of [['apns', 'user'], ['blocks', 'user'], ['blocks', 'blocked'], ['reports', 'user']]) {
+  for (const [table, column] of [['apns', 'user'], ['blocks', 'user'], ['reports', 'user']]) {
     assert.equal(db.prepare(`SELECT count(*) AS n FROM ${table} WHERE ${column} = 101`).get().n, 0, `${table}.${column}`);
   }
   db.close();
@@ -1495,4 +1495,68 @@ test('the admin may delete anyone\'s plate and comment from the app, others may 
   assert.equal((await app.call('/api/food/uncomment', { body: { id: c.id }, session: eve })).status, 200);
   assert.equal((await app.call('/api/food/delete', { body: { id }, session: eve })).status, 200);
   assert.deepEqual(await app.feed(ann), []);
+});
+
+test('the website keeps its town in the mayor push, the iPhone gets the neutral word', async (t) => {
+  const box = postbox(), phones = apnsBox();
+  const { app, at } = await scene(t, '2026-12-07T10:00:00', { pusher: box.pusher, apns: phones.apns });
+  const device = phone();
+  const ann = await at('2026-12-07T10:00:00', 'token-ann');
+  await app.post(ann, jpeg(1));
+  await subscribe(app, ann, device);
+  await app.call('/api/food/apns', { body: { token: TOKEN, sandbox: false }, session: ann });
+  app.clock.now = perm('2026-12-14T10:00:00');
+  await app.notify();
+  assert.match(device.read(box.sent[0].body).body, /мэр Добрянки/);
+  assert.match(phones.sent[0].message.body, /мэр недели/);
+});
+
+test('a report Telegram refuses to deliver is logged, not lost silently', async (t) => {
+  const logs = [];
+  const telegram = async (method, body) => (method === 'sendMessage'
+    ? { ok: false, description: 'Forbidden: bot can\'t initiate conversation with a user' }
+    : { ok: true, result: { status: [101, 202].includes(body.user_id) ? 'member' : 'left' } });
+  const app = await serve(t, { telegram, adminChat: '42', logger: (line) => logs.push(line) });
+  const ann = await app.login('token-ann');
+  assert.equal((await app.call('/api/food/report', { body: { text: 'привет' }, session: ann })).status, 200);
+  await new Promise((done) => setImmediate(done));
+  assert.ok(logs.some((line) => /admin message refused: Forbidden/.test(line)), logs.join('\n'));
+});
+
+test('a blocked person who deletes their data and comes back stays blocked', async (t) => {
+  const app = await serve(t);
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  await block(app, ann, 202);
+  assert.equal((await app.call('/api/food/forget', { body: {}, session: bob })).status, 200);
+  const again = await app.login('token-bob');
+  await app.post(again);
+  assert.deepEqual(await app.feed(ann), []);
+  assert.deepEqual((await (await app.call('/api/food/blocked', { session: ann })).json()).people.map((p) => p.id), [202]);
+});
+
+test('an iPhone push Apple rejects is retried on the next tick, not marked as sent', async (t) => {
+  const answers = [{ status: 403, reason: 'InvalidProviderToken' }, { status: 0 }, { status: 200 }];
+  const sent = [];
+  const apns = async (device, message) => { sent.push(message); return answers.shift(); };
+  const { app, at } = await scene(t, '2026-12-08T10:00:00', { apns });
+  const ann = await at('2026-12-08T10:00:00', 'token-ann');
+  const a = await app.post(ann, jpeg(1));
+  await app.call('/api/food/apns', { body: { token: TOKEN, sandbox: false }, session: ann });
+  await say(app, await at('2026-12-08T12:00:00', 'token-bob'), a, 'ого');
+  for (const time of ['2026-12-08T12:05:00', '2026-12-08T12:06:00', '2026-12-08T12:07:00', '2026-12-08T12:08:00']) {
+    app.clock.now = perm(time);
+    await app.notify();
+  }
+  assert.equal(sent.length, 3);
+});
+
+test('the reviewer is turned away without asking Telegram once the code is gone', async (t) => {
+  const code = 'apple-review-0123456789';
+  const asked = [];
+  const telegram = async (method, body) => { asked.push(body.user_id); return { ok: true, result: { status: 'member' } }; };
+  const open = await serve(t, { reviewCode: code, telegram });
+  const session = (await (await open.call('/api/food/login', { body: { review: code } })).json()).session;
+  const closed = await serve(t, { dir: open.dir, clock: open.clock, telegram });
+  assert.equal((await closed.call('/api/food/feed', { session })).status, 403);
+  assert.deepEqual(asked, []);
 });

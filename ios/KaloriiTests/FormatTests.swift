@@ -41,12 +41,12 @@ private func perm(_ text: String) -> Millis {
 
 @Suite struct Links {
     @Test func `push links open a plate or the board, anything else is ignored`() {
-        #expect(Link("./#p42") == .post(42))
-        #expect(Link("#board") == .board)
-        #expect(Link("./") == nil)
-        #expect(Link("./#p") == nil)
-        #expect(Link("./#p-3") == nil)
-        #expect(Link("./#settings") == nil)
+        #expect(DeepLink("./#p42") == .post(42))
+        #expect(DeepLink("#board") == .board)
+        #expect(DeepLink("./") == nil)
+        #expect(DeepLink("./#p") == nil)
+        #expect(DeepLink("./#p-3") == nil)
+        #expect(DeepLink("./#settings") == nil)
     }
 }
 

@@ -3,8 +3,10 @@ CURRENT_PROJECT_VERSION = 1
 KAL_TEAM =
 KAL_BUNDLE_ID = ru.broodmother.kalorii
 KAL_TG_REDIRECT = kalorii:/$()/tglogin
+KAL_ENTITLEMENTS = Config/Kalorii.entitlements
 
 #include? "Local.xcconfig"
 
 DEVELOPMENT_TEAM = $(KAL_TEAM)
 PRODUCT_BUNDLE_IDENTIFIER = $(KAL_BUNDLE_ID)
+CODE_SIGN_ENTITLEMENTS = $(KAL_ENTITLEMENTS)

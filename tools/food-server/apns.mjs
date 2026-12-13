@@ -19,11 +19,11 @@ export const apnsPayload = ({ title, body, url, tag }) => JSON.stringify({
   url,
 });
 
-const post = (origin, headers, body) => new Promise((resolve, reject) => {
+const post = (origin, headers, body, timeout) => new Promise((resolve, reject) => {
   const session = connect(origin);
-  const done = (fn, value) => { session.close(); fn(value); };
+  const done = (fn, value) => { session.destroy(); fn(value); };
   session.on('error', (err) => done(reject, err));
-  session.setTimeout(TIMEOUT_MS, () => done(reject, new Error('apns timeout')));
+  session.setTimeout(timeout, () => done(reject, new Error('apns timeout')));
   const stream = session.request({ ':method': 'POST', ...headers });
   let status = 0;
   const chunks = [];
@@ -38,12 +38,13 @@ const post = (origin, headers, body) => new Promise((resolve, reject) => {
   stream.end(body);
 });
 
-export const apnsSender = ({ key, keyId, teamId, topic, origins = APPLE, now = Date.now }) => {
+export const apnsSender = ({ key, keyId, teamId, topic, origins = APPLE, now = Date.now, timeout = TIMEOUT_MS }) => {
   let token = '', issued = -Infinity;
   const bearer = () => {
     if (now() - issued >= TOKEN_MS) {
-      issued = now();
-      token = apnsJwt({ key, keyId, teamId }, issued);
+      const at = now();
+      token = apnsJwt({ key, keyId, teamId }, at);
+      issued = at;
     }
     return token;
   };
@@ -55,5 +56,5 @@ export const apnsSender = ({ key, keyId, teamId, topic, origins = APPLE, now = D
     'apns-priority': '10',
     'apns-expiration': String(Math.floor(now() / 1000) + EXPIRY_SECONDS),
     'apns-collapse-id': message.tag,
-  }, apnsPayload(message));
+  }, apnsPayload(message), timeout);
 };

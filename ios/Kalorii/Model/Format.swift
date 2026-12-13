@@ -110,7 +110,7 @@ nonisolated enum Format {
     }
 }
 
-nonisolated enum Link: Equatable, Sendable {
+nonisolated enum DeepLink: Equatable, Sendable {
     case post(Int)
     case board
 

@@ -26,6 +26,7 @@ const SENT_DAYS = 40;
 const PUSH_TTL = '43200';
 const PUSH_HOSTS = [/^web\.push\.apple\.com$/, /\.push\.apple\.com$/, /^fcm\.googleapis\.com$/, /\.push\.services\.mozilla\.com$/, /\.notify\.windows\.com$/];
 const WIN_WORDS = { day: 'блюдо дня', week: 'блюдо недели', month: 'блюдо месяца' };
+const MAYOR_WORDS = { web: 'мэр Добрянки', phone: 'мэр недели' };
 const COMMENTS_PER_DAY = 50;
 const DAY_OFFSET = 5 * 3600_000;
 const MAX_REPORT = 500;
@@ -410,7 +411,7 @@ export function createApp({
     retireVotes: db.prepare('UPDATE likes SET user = -id, until = coalesce(until, ?) WHERE user = ?'),
     forgetUser: ['DELETE FROM meals WHERE user = ?', 'DELETE FROM comments WHERE user = ?',
       'DELETE FROM hidden WHERE user = ?', 'DELETE FROM pushes WHERE user = ?', 'DELETE FROM sent WHERE user = ?',
-      'DELETE FROM apns WHERE user = ?', 'DELETE FROM blocks WHERE ? IN (user, blocked)', 'DELETE FROM reports WHERE user = ?',
+      'DELETE FROM apns WHERE user = ?', 'DELETE FROM blocks WHERE user = ?', 'DELETE FROM reports WHERE user = ?',
       'DELETE FROM avatars WHERE user = ?', 'DELETE FROM users WHERE id = ?'].map((sql) => db.prepare(sql)),
     residentTotals: db.prepare('SELECT count(*) AS total, max(at) AS last FROM meals WHERE user = ? AND published = 1'),
     residentMeals: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
@@ -473,7 +474,7 @@ export function createApp({
 
   const memberships = new Map();
   const eligibility = async (userId) => {
-    if (userId === REVIEWER && reviewOpen) return 'ok';
+    if (userId === REVIEWER) return reviewOpen ? 'ok' : 'not_subscribed';
     if (!channelId) return 'not_ready';
     const cached = memberships.get(userId);
     if (cached && cached.until > now()) return cached.verdict;
@@ -1001,7 +1002,10 @@ export function createApp({
   };
 
   const tellAdmin = (text) => {
-    if (adminChat) Promise.resolve(callTelegram('sendMessage', { chat_id: adminChat, text })).catch((err) => logger(`admin message failed: ${err.message}`));
+    if (!adminChat) return;
+    Promise.resolve(callTelegram('sendMessage', { chat_id: adminChat, text }))
+      .then((answer) => { if (!answer?.ok) logger(`admin message refused: ${answer?.description || 'no answer'}`); })
+      .catch((err) => logger(`admin message failed: ${err.message}`));
   };
   const nameOf = (id) => q.userName.get(id)?.name || 'кто-то';
   const report = async (req) => {
@@ -1030,13 +1034,13 @@ export function createApp({
   };
 
   const dishOf = (meal) => JSON.parse(meal.items)[0]?.name || 'тарелка';
-  const winMessage = (items) => {
+  const winMessage = (items, mayorWord) => {
     const plates = items.filter((i) => i.meal).sort((a, b) => b.end - a.end);
     const mayorToo = items.some((i) => i.kind === 'mayor');
-    if (!plates.length) return { title: 'Победа!', body: 'Ты — мэр недели: съел больше всех за неделю.', url: './#board', tag: 'won' };
+    if (!plates.length) return { title: 'Победа!', body: `Ты — ${mayorWord}: съел больше всех за неделю.`, url: './#board', tag: 'won' };
     const one = new Set(plates.map((i) => i.meal.id)).size === 1;
     const who = one ? `Твоя тарелка «${dishOf(plates[0].meal)}»` : 'Твои тарелки';
-    const body = `${who} — ${listRu(plates.map((i) => WIN_WORDS[i.kind]))}${mayorToo ? ', а ты — мэр недели' : ''}.`;
+    const body = `${who} — ${listRu(plates.map((i) => WIN_WORDS[i.kind]))}${mayorToo ? `, а ты — ${mayorWord}` : ''}.`;
     return { title: 'Победа!', body, url: `./#p${plates[0].meal.id}`, tag: 'won' };
   };
   const commentMessage = (unseen) => {
@@ -1060,7 +1064,7 @@ export function createApp({
     if (lastMayor?.user === user && t - weekStart(t) <= WIN_FRESH) items.push({ key: `won:mayor:${lastMayor.week}`, kind: 'mayor', end: weekStart(t) });
     return items.filter((i) => !q.sentKey.get(user, i.key));
   };
-  const deliver = async (user, { keys, message }, t) => {
+  const deliver = async (user, { keys, message, phoneMessage = message }, t) => {
     const payload = JSON.stringify(message);
     let delivered = false;
     for (const device of q.devices.all(user)) {
@@ -1085,14 +1089,14 @@ export function createApp({
     for (const phone of apns ? q.phones.all(user) : []) {
       let answer;
       try {
-        answer = await apns({ token: phone.token, sandbox: !!phone.sandbox }, message);
+        answer = await apns({ token: phone.token, sandbox: !!phone.sandbox }, phoneMessage);
       } catch (err) {
         logger(`apns to user ${user} failed: ${err.message}`);
         continue;
       }
       if (answer.status === 410 || APNS_GONE.includes(answer.reason)) q.dropApns.run(phone.token);
-      else if (answer.status < 500 && answer.status !== 429) delivered = true;
-      if (answer.status >= 300) logger(`apns to user ${user} answered ${answer.status} ${answer.reason || ''}`);
+      else if (answer.status >= 200 && answer.status < 300) delivered = true;
+      if (answer.status >= 300 || answer.status < 200) logger(`apns to user ${user} answered ${answer.status} ${answer.reason || ''}`);
     }
     if (delivered) for (const key of keys) q.markSent.run(user, key, t);
   };
@@ -1110,7 +1114,7 @@ export function createApp({
         if (!flags) continue;
         const groups = [];
         const owed = flags.push_won ? owedWins(user, t, wins, lastMayor) : [];
-        if (owed.length) groups.push({ keys: owed.map((i) => i.key), message: winMessage(owed) });
+        if (owed.length) groups.push({ keys: owed.map((i) => i.key), message: winMessage(owed, MAYOR_WORDS.web), phoneMessage: winMessage(owed, MAYOR_WORDS.phone) });
         const lastComments = q.lastCommentsPush.get(user).at ?? 0;
         if (flags.push_comments && t - lastComments >= COMMENT_GAP) {
           const blocked = blockedOf(user);

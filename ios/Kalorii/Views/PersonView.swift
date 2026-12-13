@@ -59,7 +59,7 @@ struct PersonView: View {
         .alert(badge?.title ?? "", isPresented: Binding(get: { badge != nil }, set: { if !$0 { badge = nil } }), presenting: badge) { _ in
             Button("Понятно") {}
         } message: { badge in
-            Text(badge.why + (badge.count.map { " Уже \($0) раза." } ?? ""))
+            Text(badge.why + (badge.count.map { " Уже \($0) \(Format.plural($0, "раз", "раза", "раз"))." } ?? ""))
         }
         .confirmationDialog("Заблокировать \(person?.name ?? "")?", isPresented: $blocking, titleVisibility: .visible) {
             Button("Заблокировать", role: .destructive) {

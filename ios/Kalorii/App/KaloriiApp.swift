@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let text = response.notification.request.content.userInfo["url"] as? String, let link = Link(text) else { return }
+        guard let text = response.notification.request.content.userInfo["url"] as? String, let link = DeepLink(text) else { return }
         await MainActor.run { model.open(link) }
     }
 }
@@ -26,12 +26,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 @main
 struct KaloriiApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(delegate.model)
                 .onOpenURL { delegate.model.handle($0) }
+                .onChange(of: scenePhase) { if scenePhase == .active { delegate.model.resumed() } }
                 .fontDesign(.rounded)
                 .tint(Color.accentColor)
         }

@@ -227,7 +227,11 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
   - adds two photos to the simulator library;
   - runs the Swift Testing unit suite and the XCUITest flows.
   The simulator keyboard is Russian, so codes typed in tests must avoid Latin letters.
-- **Release:** `ios/scripts/testflight.sh` archives Release, sets the build number from the commit count and uploads. TestFlight builds expire after 90 days.
+- **Release and devices:**
+  - `ios/scripts/testflight.sh` archives Release, sets the build number from the UTC time and uploads. TestFlight builds expire after 90 days.
+  - `ios/scripts/device.sh` installs a Debug build on a connected iPhone.
+  - A free Personal Team needs `Config/Free.example.xcconfig`: a `.dev` bundle id and no push entitlement, so it never claims the real bundle id.
+  - Xcode must be signed in to an Apple ID; `xcodebuild` reports «No Accounts» otherwise.
 - **SwiftUI pitfalls hit here:**
   - `.fontDesign(.rounded)` higher up replaces a custom font unless the view sets `.fontDesign(nil)`.
   - Two `fullScreenCover`s on one view present only one.

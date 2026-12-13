@@ -7,7 +7,7 @@ import { createApp } from '../../tools/food-server/server.mjs';
 const PORT = Number(process.env.PORT) || 8790;
 const PLATES = process.argv[2];
 const REVIEW_CODE = '7351-2026-0412-8890';
-const MEMBERS = new Set([101, 202, 303, 505, 606]);
+const MEMBERS = new Set([101, 202, 303, 505, 606, 707]);
 const DISHES = [
   { items: [{ name: 'Пельмени со сметаной', grams: 300, kcal: 690 }], kcal_min: 600, kcal_max: 780, protein: 28, fat: 34, carbs: 62, confidence: 'высокая', joke: 'Пельмени в одиночку — это уже не ужин, это заявление.' },
   { items: [{ name: 'Шаурма', grams: 350, kcal: 720 }, { name: 'Кола', grams: 330, kcal: 140 }], kcal_min: 760, kcal_max: 960, protein: 30, fat: 36, carbs: 90, confidence: 'средняя', joke: 'Шаурма с колой: диетолог закрыл вкладку.' },

@@ -7,7 +7,7 @@ if ! grep -qE '^KAL_TEAM *= *[A-Z0-9]{10}' Config/Local.xcconfig 2>/dev/null; th
   exit 1
 fi
 
-build=$(git rev-list --count HEAD)
+build=$(date -u +%Y%m%d%H%M)
 auth=()
 if [[ -n "${ASC_KEY_PATH:-}" ]]; then
   auth=(-authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")

@@ -115,12 +115,27 @@ final class FlowTests: XCTestCase {
         shot("04-post")
     }
 
-    func testStoriesOpenAndClose() async throws {
-        let app = launch(try await session(303, "Ева"))
+    func testStoriesOpenLikeOnDoubleTapAndClose() async throws {
+        let liza = try await session(606, "Лиза")
+        let annPosts = try await posts(by: 101, session: liza)
+        for id in annPosts { _ = try await call("/api/food/like", session: liza, body: ["id": id, "kind": NSNull()]) }
+        let app = launch(liza)
         let ring = app.buttons["story-101"]
         XCTAssertTrue(ring.waitForExistence(timeout: Self.wait))
         ring.tap()
         XCTAssertTrue(app.buttons["story-close"].waitForExistence(timeout: Self.wait))
+        let first = text(app, containing: "Гречка")
+        XCTAssertTrue(first.exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).doubleTap()
+        XCTAssertTrue(first.exists, "a double tap must like the plate, not skip past it")
+        try await eventually {
+            var hearts = 0
+            for id in annPosts {
+                let post = try await self.call("/api/food/post?id=\(id)", session: liza) as? [String: Any]
+                if post?["reaction"] as? String == "heart" { hearts += 1 }
+            }
+            return hearts == 1
+        }
         shot("05-story")
         app.buttons["story-close"].tap()
         XCTAssertTrue(app.buttons["camera"].waitForExistence(timeout: Self.wait))
@@ -144,6 +159,18 @@ final class FlowTests: XCTestCase {
         app.buttons["toast-action"].tap()
         XCTAssertTrue(text(app, containing: "Отменено").waitForExistence(timeout: Self.wait))
         try await eventually { try await self.posts(by: 606, session: liza).isEmpty }
+    }
+
+    func testMainButtonOpensTheCameraAndCancelReturnsToTheFeed() async throws {
+        let app = launch(try await session(707, "Кира"))
+        let camera = app.buttons["camera"]
+        XCTAssertTrue(camera.waitForExistence(timeout: Self.wait))
+        camera.tap()
+        XCTAssertTrue(app.buttons["PhotoCapture"].waitForExistence(timeout: Self.wait))
+        shot("06b-camera")
+        app.buttons["DismissButton"].tap()
+        XCTAssertTrue(camera.waitForExistence(timeout: Self.wait))
+        XCTAssertFalse(app.buttons["PhotoCapture"].exists)
     }
 
     func testReportReachesTheAuthorAndBlockingHidesThePerson() async throws {

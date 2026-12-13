@@ -20,9 +20,18 @@ SHOTS=/tmp/kal-shots ios/scripts/e2e.sh  # и сложить скриншоты 
 
 Платных запросов к нейросети проверки не делают: сервер в `e2e/` отвечает готовыми оценками.
 
+## Поставить на свой iPhone без платного аккаунта
+
+1. Войди в Xcode своим Apple ID: Settings → Accounts → «+». Появится Personal Team.
+2. Скопируй `Config/Free.example.xcconfig` в `Config/Local.xcconfig` и впиши Team ID этой Personal Team. В этом файле стоит отдельный Bundle ID `…kalorii.dev`, чтобы бесплатная команда не заняла настоящий, и нет пушей: бесплатной команде они недоступны.
+3. Подключи iPhone (кабелем или в той же сети), включи на нём «Режим разработчика» (Настройки → Конфиденциальность и безопасность) и запусти `ios/scripts/device.sh`.
+4. На iPhone: Настройки → Основные → VPN и управление устройством → доверять своему профилю.
+
+Такая сборка живёт 7 дней, потом её нужно поставить заново. Чтобы войти через Telegram, добавь в @BotFather iOS-приложение с Bundle ID `ru.broodmother.kalorii.dev` и Team ID этой Personal Team. Подробности — в пункте 4 ниже.
+
 ## Выложить в TestFlight: один раз
 
-1. **Аккаунт разработчика Apple** ($99 в год). Скопируй `Config/Local.example.xcconfig` в `Config/Local.xcconfig` и впиши свой Team ID (10 знаков, виден на developer.apple.com → Membership). Этот файл в git не попадает.
+1. **Аккаунт разработчика Apple** ($99 в год). Скопируй `Config/Local.example.xcconfig` в `Config/Local.xcconfig` (поверх бесплатного, если он был) и впиши свой Team ID: 10 знаков, виден на developer.apple.com → Membership. Этот файл в git не попадает.
 2. **Идентификатор приложения.** На developer.apple.com → Identifiers создай App ID `ru.broodmother.kalorii` с галочкой Push Notifications. Если имя занято, поменяй `KAL_BUNDLE_ID` в `Local.xcconfig`.
 3. **Ключ для пушей.** Там же → Keys → новый ключ с Apple Push Notifications service. Скачай `.p8` (дают один раз) и запомни Key ID. Серверу нужны переменные:
    - `APNS_KEY_FILE` — секрет с содержимым `.p8`;
@@ -30,7 +39,9 @@ SHOTS=/tmp/kal-shots ios/scripts/e2e.sh  # и сложить скриншоты 
    - `APNS_TOPIC=ru.broodmother.kalorii`.
    Без них приложение работает, просто без пушей.
 4. **Вход через Telegram.** В @BotFather → бот → Bot Settings → Login Widget добавь iOS-приложение: Bundle ID, Team ID и адрес возврата `kalorii://tglogin`.
-5. **Жалобы и сообщения автору.** Серверу нужна `FOOD_ADMIN_CHAT` — твой числовой id в Telegram. Туда бот будет присылать жалобы и сообщения из «Написать автору». Админ с этим id может удалить чужую тарелку или комментарий прямо из приложения.
+5. **Жалобы и сообщения автору.** Серверу нужна `FOOD_ADMIN_CHAT` — твой числовой id в Telegram. Туда бот будет присылать жалобы и сообщения из «Написать автору».
+   - Обязательно открой бота и нажми «Start»: Telegram не даёт боту писать первым. Если не нажать, жалобы будут сохраняться, но в Telegram не дойдут, только в лог сервера.
+   - Админ с этим id может удалить чужую тарелку или комментарий прямо из приложения.
 6. **Вход для проверки Apple.** Задай серверу `FOOD_REVIEW_CODE` — строку от 16 символов, лучше из цифр и латиницы. Проверяющий зажимает логотип на экране входа и вводит код. Он видит ленту как обычный подписчик. Пока переменной нет, вход по коду выключен.
 7. **App Store Connect** → Apps → «+»: имя «КАЛории», язык русский, Bundle ID из пункта 2, SKU любой.
 
@@ -40,7 +51,7 @@ SHOTS=/tmp/kal-shots ios/scripts/e2e.sh  # и сложить скриншоты 
 ios/scripts/testflight.sh
 ```
 
-- Скрипт собирает Release, ставит номер сборки по числу коммитов и отправляет в App Store Connect. Нужен Xcode, где ты вошёл в свой Apple ID.
+- Скрипт собирает Release, ставит номер сборки по текущему времени и отправляет в App Store Connect. Нужен Xcode, где ты вошёл в свой Apple ID.
 - Можно и ключом App Store Connect API: `ASC_KEY_PATH`, `ASC_KEY_ID`, `ASC_ISSUER_ID`.
 - Через 10–30 минут сборка появится в TestFlight.
 - **Сборка живёт 90 дней.** Выкладывай новую хотя бы раз в три месяца, иначе приложение у всех перестанет открываться.
@@ -53,6 +64,7 @@ ios/scripts/testflight.sh
    - **Sign-in required:** да. Username — `review`, Password — значение `FOOD_REVIEW_CODE`.
    - **Notes:** «Long-press the КАЛории logo on the sign-in screen and enter the password as the code. Regular users sign in with Telegram and must follow our Telegram channel».
    - **Контакт:** твои имя, почта и телефон. Они видны только Apple.
+   - **Privacy Policy URL:** `https://broodmother.ru/kal/privacy.html`. Эта же ссылка есть в настройках приложения.
 3. **App Privacy** (анкета приватности) — отметь:
    - Name, User ID, Photos, Other User Content;
    - все «Linked to user», «App Functionality», не для слежки.

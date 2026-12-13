@@ -77,3 +77,15 @@ test('the provider token is renewed after forty minutes, never on every push', a
   assert.equal(tokens[0], tokens[1]);
   assert.notEqual(tokens[1], tokens[2]);
 });
+
+test('a silent Apple server fails the push in time and the connection is torn down', async (t) => {
+  const server = createServer();
+  const closed = new Promise((done) => server.on('session', (session) => session.on('close', done)));
+  server.on('stream', () => {});
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => new Promise((done) => server.close(done)));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const send = apnsSender({ ...pair(), keyId: 'ABC123DEFG', teamId: 'TEAM123456', topic: 'ru.broodmother.kalorii', origins: { production: origin, sandbox: origin }, timeout: 300 });
+  await assert.rejects(send({ token: 'ab'.repeat(32), sandbox: false }, { title: 'x', body: 'y', url: './', tag: 'won' }), /timeout/);
+  await Promise.race([closed, new Promise((_, fail) => setTimeout(() => fail(new Error('connection left open')), 2000))]);
+});
