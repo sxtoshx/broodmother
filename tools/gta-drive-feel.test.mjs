@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {drivingCues,tyreTracks} from '../js/gta-drive-feel.mjs';
+import {drivingCues,tyreSurface,tyreTracks} from '../js/gta-drive-feel.mjs';
 
 test('speed cue appears only above city speeds and saturates',()=>{
   assert.equal(drivingCues(20,32,1,false,0).speed,0);
@@ -37,4 +37,25 @@ test('paired tracks stick to slope, do not connect across cars, recycle and expi
   t.update(44);
   assert.equal(t.mesh.visible,false);
   t.clear(); assert.equal(t.mesh.geometry.drawRange.count,0);
+});
+
+test('winter surface uses rear wheel contact, including the edge of the road',()=>{
+  const car={heading:0,pos:{x:0,z:0}};
+  const road=(x,z,pad)=>Math.abs(x)<=4+pad;
+  assert.equal(tyreSurface(car,true,road),'asphalt');
+  car.pos.x=5;
+  assert.equal(tyreSurface(car,true,road),'asphalt');
+  car.pos.x=5.5;
+  assert.equal(tyreSurface(car,true,road),'snow');
+  assert.equal(tyreSurface(car,false,road),'asphalt');
+});
+
+test('winter ruts remain visible longer and stop at a season change',()=>{
+  const t=tyreTracks(()=>1), c={heading:0,pos:{x:0,z:0}};
+  t.setWinter(true);t.mark(c,.25,0);
+  c.pos.z=1.1;t.mark(c,.25,.1);t.update(27);
+  assert(t.mesh.visible);
+  assert.equal(t.mesh.geometry.drawRange.count,12);
+  t.update(53);assert(!t.mesh.visible);
+  t.setWinter(false);assert.equal(t.mesh.geometry.drawRange.count,0);
 });

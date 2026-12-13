@@ -4,6 +4,31 @@ const formats = { 5121:Uint8Array, 5123:Uint16Array, 5125:Uint32Array, 5126:Floa
 const sizes = { SCALAR:1, VEC2:2, VEC3:3, VEC4:4, MAT4:16 };
 const names = { POSITION:'position', NORMAL:'normal', TEXCOORD_0:'uv', COLOR_0:'color', JOINTS_0:'skinIndex', WEIGHTS_0:'skinWeight' };
 const sides = ['R', 'L'];
+const ease = T.MathUtils.smoothstep;
+
+export function characterArmPose(shoulder, stride, swimming) {
+  if (swimming || Math.abs(shoulder + stride) > .015 || Math.abs(shoulder) > .81) {
+    return { shoulder, elbow:Math.max(0,-.26 * shoulder) };
+  }
+  const front = Math.max(0,-shoulder);
+  return { shoulder:shoulder * .64 + .025, elbow:-.10 - front * .58 };
+}
+
+function relaxedHand(geo, wrist, inward) {
+  const shape = geo.clone(), position = geo.getAttribute('position');
+  const bend = new Float32Array(position.count * 3);
+  for (let i=0;i<position.count;i++) {
+    const x = (position.getX(i) - wrist.x) * inward, y = position.getY(i) - wrist.y, z = position.getZ(i) - wrist.z;
+    const tips = ease(-y,.118,.218);
+    const thumb = ease(x,.013,.043) * ease(z,.026,.067) * ease(-y,.04,.125);
+    bend[i*3] = inward * (.030 * tips + .006 * thumb);
+    bend[i*3+1] = .014 * tips;
+    bend[i*3+2] = .009 * thumb + .075 * z * ease(-y,.10,.19);
+  }
+  shape.morphTargetsRelative = true;
+  shape.morphAttributes.position = [new T.BufferAttribute(bend,3)];
+  return shape;
+}
 
 export async function loadCharacter(url) {
   const response = await fetch(url);
@@ -80,6 +105,14 @@ export async function loadCharacter(url) {
     const bone = name => root.getObjectByName('Rig.' + name);
     const upper = sides.map(side => bone('UpperArm.' + side));
     const lower = sides.map(side => bone('Forearm.' + side));
+    const hands = sides.map(side => bone('Hand.' + side)), neck = bone('Neck');
+    const relaxed = isView ? sides.map((side,i) => {
+      const part = root.getObjectByName('Body.ForearmHand.' + side)?.children[0];
+      if (!part?.isSkinnedMesh || !hands[i]) return null;
+      part.geometry = relaxedHand(part.geometry,hands[i].getWorldPosition(new T.Vector3()),i ? -1 : 1);
+      part.updateMorphTargets();
+      return part;
+    }) : [];
     const thighs = sides.map(side => bone('Thigh.' + side));
     const shins = sides.map(side => bone('Shin.' + side));
     function setOutfit() {
@@ -90,18 +123,21 @@ export async function loadCharacter(url) {
       });
     }
     setOutfit();
-    return {root,upper,lower,thighs,shins,setOutfit};
+    return {root,upper,lower,hands,neck,relaxed,thighs,shins,setOutfit};
   }
   const body = instance(false), view = instance(true);
   return {
     root:body.root,
     arms:body.upper,
     setOutfit(next) { Object.assign(outfit,next); body.setOutfit(); view.setOutfit(); },
-    pose(arms,legs) {
+    pose(arms,legs,swimPitch=0) {
+      if (body.neck) body.neck.rotation.x = swimPitch ? -swimPitch+.10 : 0;
       for (let i=0;i<2;i++) {
         const swing = legs[i].rotation.x;
+        const armPose = characterArmPose(arms[i].rotation.x,swing,swimPitch);
         body.upper[i].rotation.copy(arms[i].rotation);
-        body.lower[i].rotation.x = Math.max(0, -.26 * arms[i].rotation.x);
+        body.upper[i].rotation.x = armPose.shoulder;
+        body.lower[i].rotation.x = armPose.elbow;
         body.thighs[i].rotation.x = swing;
         body.shins[i].rotation.x = Math.max(0, swing * .72);
       }
@@ -116,7 +152,15 @@ export async function loadCharacter(url) {
       });
       return {
         root:view.root,
-        pose(elbows) { view.lower.forEach((bone,i) => bone.rotation.copy(elbows[i].rotation)); }
+        pose(elbows, grip = 0, swim = false) {
+          const open = 1 - T.MathUtils.clamp(grip,0,1);
+          view.lower.forEach((bone,i) => {
+            const inward = i ? -1 : 1;
+            bone.rotation.copy(elbows[i].rotation);
+            view.hands[i]?.rotation.set((swim ? -.06 : -.14) * open,-inward * (swim ? .58 : 1.12) * open,-inward * .11 * open,'YXZ');
+            if (view.relaxed[i]) view.relaxed[i].morphTargetInfluences[0] = open * (swim ? .36 : 1);
+          });
+        }
       };
     }
   };

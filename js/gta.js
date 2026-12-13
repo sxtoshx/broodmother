@@ -1,10 +1,14 @@
 import * as THREE from './three.min.js';
 import { sessionJobs, routeRibbon } from './gta-session.mjs?v=1';
-import { drivingCues, tyreTracks } from './gta-drive-feel.mjs?v=2';
+import { drivingCues, tyreSurface, tyreTracks } from './gta-drive-feel.mjs?v=4';
+import { CAR_DECKS, localDeckPoint, worldDeckPoint, deckHeight, landingDeck } from './gta-car-decks.mjs?v=1';
+import { findWinterSquare, winterSquare } from './gta-winter-square.mjs?v=2';
+import { SWIM_PIVOT, SWIM_SURFACE_OFFSET, swimStroke, swimAccess, basinPosition, swimmerPosition, swimExit } from './gta-fountain-swim.mjs?v=3';
+import { paintWindowGarland, snowRoofColor, streetGarlands, snowDrifts, cityTreeSites, WINTER_BULBS } from './gta-winter-city.mjs?v=3';
 import { newEngineMix, updateEngineMix } from './gta-engine-audio.mjs?v=1';
 import { DRIVER_SEAT, newVehicleCamera, mouseVehicleCamera, updateVehicleCamera, avoidVehicleWall } from './gta-vehicle-camera.mjs?v=1';
 import { newCabinMotion, advanceCabinMotion } from './gta-cabin-motion.mjs?v=1';
-import { loadCharacter } from './gta-character.mjs?v=1';
+import { loadCharacter } from './gta-character.mjs?v=3';
 import { HANDLING, advanceHandling, resetHandling } from './gta-driving.mjs?v=1';
 
 const BUILD = new URL(import.meta.url).searchParams.get('v') || 'dev', asset = path => `${path}?v=${BUILD}`;
@@ -131,26 +135,41 @@ function fitText(x, text, cx, cy, maxW, size, weight) {
   if (w > maxW) x.font = `700 ${size * maxW / w}px GCraft,monospace`;
   x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, cx, cy);
 }
+function facadeMaterial(base, glow, paintWinter) {
+  const mat = new THREE.MeshLambertMaterial({ map: texture(base,true), emissive:'#ffffff', emissiveMap:texture(glow,true), emissiveIntensity:.9 });
+  mat.userData.setWinter = on => { paintWinter(on); mat.map.needsUpdate = mat.emissiveMap.needsUpdate = true; };
+  mat.userData.setWinter(true);
+  return mat;
+}
 function windows(wall) {
-  const base = canvas(128, 128), glow = canvas(128, 128), b = base.getContext('2d'), g = glow.getContext('2d');
+  const base = canvas(128, 128), glow = canvas(128, 128), b = base.getContext('2d'), g = glow.getContext('2d'), tinted = [];
   b.fillStyle = wall; b.fillRect(0, 0, 128, 128); g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
     const lit = Math.random() < .32, x = i * 32 + 8, y = j * 32 + 7;
     b.fillStyle = lit ? '#ffd27a' : '#2b3350'; b.fillRect(x, y, 16, 18);
     b.fillStyle = 'rgba(0,0,0,.28)'; b.fillRect(x - 2, y + 18, 20, 3);
-    if (lit) { g.fillStyle = '#ffb347'; g.fillRect(x, y, 16, 18); }
+    if (lit) { g.fillStyle = '#ee9948'; g.fillRect(x, y, 16, 18); }
+    if (lit && (i*3+j)%5<3) tinted.push([x,y,i*2+j]);
   }
-  return new THREE.MeshLambertMaterial({ map: texture(base, true), emissive: '#ffffff', emissiveMap: texture(glow, true), emissiveIntensity: .9 });
+  return facadeMaterial(base,glow,on=>{
+    for(const [x,y,phase] of tinted){
+      if(on) paintWindowGarland(b,g,x,y,16,18,phase);
+      else { b.fillStyle='#ffd27a'; b.fillRect(x,y,16,18); g.fillStyle='#ee9948'; g.fillRect(x,y,16,18); }
+    }
+  });
 }
 function cottage(wall, lit) {
   const base = canvas(64, 64), glow = canvas(64, 64), b = base.getContext('2d'), g = glow.getContext('2d');
   b.fillStyle = wall; b.fillRect(0, 0, 64, 64); g.fillStyle = '#000'; g.fillRect(0, 0, 64, 64);
   b.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 3; y < 64; y += 6) b.fillRect(0, y, 64, 1);
   b.fillStyle = '#f2eee2'; b.fillRect(19, 22, 26, 26);
-  b.fillStyle = lit ? '#ffd27a' : '#2b3350'; b.fillRect(22, 25, 20, 20);
-  b.fillStyle = '#f2eee2'; b.fillRect(31, 25, 2, 20); b.fillRect(22, 33, 20, 2);
-  if (lit) { g.fillStyle = '#ffb347'; g.fillRect(22, 25, 20, 20); }
-  return new THREE.MeshLambertMaterial({ map: texture(base, true), emissive: '#ffffff', emissiveMap: texture(glow, true), emissiveIntensity: .9 });
+  return facadeMaterial(base,glow,on=>{
+    b.fillStyle = lit ? '#ffd27a' : '#2b3350'; b.fillRect(22, 25, 20, 20);
+    if(lit && on) paintWindowGarland(b,g,22,25,20,20,wall.charCodeAt(2)%5);
+    else { g.fillStyle=lit?'#e79242':'#000'; g.fillRect(22,25,20,20); }
+    b.fillStyle = '#eee8db'; b.fillRect(31, 25, 2, 20); b.fillRect(22, 34, 20, 2);
+    g.fillStyle = '#000'; g.fillRect(31, 25, 2, 20); g.fillRect(22, 34, 20, 2);
+  });
 }
 const GLOW = [];
 function glow(mat, lamp = false) { mat.userData.base = mat.color.clone(); mat.userData.lamp = lamp; GLOW.push(mat); return mat; }
@@ -546,7 +565,7 @@ function playerEyes(hero, mat) {
       cabin.root.visible = !foot;
       if (!foot) cabin.root.rotation.set(ride.bodyPitch, 0, ride.bodyRoll);
       if (foot) {
-        const speed = Math.abs(hero.speed), step = hero.t * 1.6, inAir = (hero.jy || 0) > .02;
+        const speed = Math.abs(hero.speed), step = hero.t * 1.6, inAir = (hero.jy || 0) > .02 && !hero.deck && !hero.ledge;
         elapsed += dt;
         gait = ease(gait, clamp(speed / 7, 0, 1), dt);
         run = ease(run, clamp((speed - 7) / 4, 0, 1), dt);
@@ -587,9 +606,18 @@ function playerEyes(hero, mat) {
         cabin.update(player.speed, tuner);
       }
       for (const arm of arms) arm.visible = foot;
+      if (foot && player.swimming) {
+        for(let i=0;i<arms.length;i++) {
+          const {reach,recovery} = swimStroke(player.swimCycle || 0,true,i), sign = i ? -1 : 1;
+          const arm = arms[i], elbow = arm.children[1];
+          arm.position.set(sign*(.36+.24*recovery),-.60+.19*recovery,-.26-.34*reach);
+          arm.rotation.set(1.31+.46*reach,sign*(.09+.25*recovery),sign*(-.12+.20*recovery),'YXZ');
+          elbow.rotation.set(.26+.52*recovery,0,0);
+        }
+      }
       if (skinView) {
         skinView.root.visible = foot;
-        if (foot) skinView.pose([rightElbow, leftElbow]);
+        if (foot) skinView.pose([rightElbow, leftElbow], hold, !!player.swimming);
       }
       const autoClear = renderer.autoClear;
       renderer.autoClear = false;
@@ -704,10 +732,10 @@ function city(scene, D) {
 
   const solids = [], cells = new Map(), GC = 32, hit = { d2: 0, cx: 0, cz: 0, inside: false };
   let seen = new Uint32Array(0), stamp = 0;
-  function solid(p, top) {
+  function solid(p, top, ledge = false) {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); }
-    const k = solids.push({ p, top, x0, x1, z0, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, gone: false }) - 1;
+    const k = solids.push({ p, top, ledge, x0, x1, z0, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, gone: false }) - 1;
     for (let i = Math.floor(x0 / GC); i <= Math.floor(x1 / GC); i++) for (let j = Math.floor(z0 / GC); j <= Math.floor(z1 / GC); j++) { const c = ckey(i, j); (cells.get(c) || cells.set(c, []).get(c)).push(k); }
     return solids[k];
   }
@@ -731,12 +759,12 @@ function city(scene, D) {
     }
     return hit;
   }
-  function collide(e, r) {
+  function collide(e, r, feet = -Infinity) {
     let worst = 0;
     e.touch = false;
     near(e.pos.x - r, e.pos.x + r, e.pos.z - r, e.pos.z + r, s => {
       const px = e.pos.x, pz = e.pos.z;
-      if (px < s.x0 - r || px > s.x1 + r || pz < s.z0 - r || pz > s.z1 + r) return;
+      if (s.ledge && feet>=s.top-.035 || px < s.x0 - r || px > s.x1 + r || pz < s.z0 - r || pz > s.z1 + r) return;
       const q = closest(s, px, pz);
       if (!q.inside && q.d2 >= r * r) return;
       e.touch = true;
@@ -750,6 +778,15 @@ function city(scene, D) {
       if (vn < 0) { e.vel.x -= 1.3 * vn * nx; e.vel.z -= 1.3 * vn * nz; worst = Math.max(worst, -vn); }
     });
     return worst;
+  }
+  function ledgeAt(x,z,from,to,standing) {
+    let best = null;
+    near(x-.04,x+.04,z-.04,z+.04,s => {
+      if (!s.ledge || best && s.top<=best.top || !landingDeck(from,to,s.top,true,standing===s)) return;
+      const q = closest(s,x,z);
+      if (q.inside || q.d2 < .04 * .04) best = s;
+    });
+    return best;
   }
   function hitT(a, b, y0, y1) {
     let best = 1;
@@ -888,7 +925,13 @@ function city(scene, D) {
     return c;
   }
 
-  const TS = 4 / ST, groundTex = texture(paint(canvas((nx - 1) * 4, (nz - 1) * 4), TS, { noise: 14, water: [150, 140, 105], sand: [176, 162, 118], land: [78, 112, 52], green: { p: '#4a7a35', f: '#33592a' }, yard: '#6d6a60', foot: '#a49a80', road: [6, '#77736a', 1] }));
+  const TS = 4 / ST, groundCanvas = canvas((nx - 1) * 4, (nz - 1) * 4);
+  const groundCommon = { noise:14, water:[150,140,105], sand:[176,162,118], road:[6,'#77736a',1] };
+  const groundLooks = {
+    winter: {...groundCommon,land:[155,171,168],green:{p:'#a1b7b3',f:'#778f89'},yard:'#828783',foot:'#b5b7ad'},
+    summer: {...groundCommon,land:[78,112,52],green:{p:'#4a7a35',f:'#33592a'},yard:'#6d6a60',foot:'#a49a80'}
+  };
+  const groundTex = texture(paint(groundCanvas,TS,groundLooks.winter));
   const MAPS = .4, mapCanvas = paint(canvas(Math.ceil((X1 - X0) * MAPS), Math.ceil((Z1 - Z0) * MAPS)), MAPS, { noise: 0, water: [45, 90, 143], sand: [120, 130, 96], land: [58, 85, 46], green: { p: '#2f6a2a', f: '#24561f' }, foot: 'rgba(255,255,255,.14)', road: [0, '#e8e0cc', 2], house: '#8a6a5a', block: '#6e667c', edge: '#2d5a8f' });
 
   {
@@ -953,6 +996,8 @@ function city(scene, D) {
   const tiles = new Map(), TILE = 512;
   const tile = (x, z) => { const k = ckey(Math.floor(x / TILE), Math.floor(z / TILE)); let t = tiles.get(k); if (!t) tiles.set(k, t = { b: new Map(), trees: [[], []] }); return t; };
   const batch = (x, z, mat) => { const t = tile(x, z); let b = t.b.get(mat); if (!b) t.b.set(mat, b = new Batch()); return b; };
+  const winterGroup = new THREE.Group(), winterSolidMat = solidMat.clone();
+  winterGroup.name = 'winter-city'; scene.add(winterGroup);
   const ROOF = ['#7a2e2e', '#3e5a7a', '#5a7a3e', '#8a5a2e', '#5a5560'];
   for (const b of B) {
     let lo = Infinity, hi = -Infinity;
@@ -961,14 +1006,18 @@ function city(scene, D) {
     b.top = top;
     if (b.code === 'h') {
       batch(b.cx, b.cz, pick(mats.h)).ring(b.p, base, top - base, 4, '#ffffff', lo);
-      batch(b.cx, b.cz, solidMat).add(PRISM, pick(ROOF), M(b.cx, top, b.cz, 0, b.ang, 0, b.w + .6, Math.min(3.2, b.w * .45), b.d + .6));
+      const roof = batch(b.cx,b.cz,solidMat), rise = Math.min(3.2,b.w*.45);
+      roof.add(PRISM,pick(ROOF),M(b.cx,top,b.cz,0,b.ang,0,b.w+.6,rise,b.d+.6));
+      batch(b.cx,b.cz,winterSolidMat).add(PRISM,snowRoofColor(b.cx,b.cz),M(b.cx,top+.095,b.cz,0,b.ang,0,b.w+.72,rise+.11,b.d+.67));
       solid(b.p, top + 2);
     } else if (b.code === 'g') {
-      batch(b.cx, b.cz, solidMat).ring(b.p, base, top - base, 1, '#8a8690').cap(b.p, top, '#5a5560');
-      solid(b.p, top);
+      batch(b.cx,b.cz,solidMat).ring(b.p,base,top-base,1,'#8a8690').cap(b.p,top,'#8a8690');
+      batch(b.cx,b.cz,winterSolidMat).cap(b.p,top+.04,snowRoofColor(b.cx,b.cz)).ring(b.p,top-.085,.126,1,'#c7ddea');
+      solid(b.p, top, true);
     } else {
       batch(b.cx, b.cz, pick(mats[b.code] || mats.a)).ring(b.p, base, top - base, 12);
-      const sb = batch(b.cx, b.cz, solidMat).cap(b.p, top, '#4a4452');
+      const sb = batch(b.cx,b.cz,solidMat).cap(b.p,top,'#878480');
+      batch(b.cx,b.cz,winterSolidMat).cap(b.p,top+.055,snowRoofColor(b.cx,b.cz)).ring(b.p,top-.11,.166,1,'#c7ddea');
       if (b.code === 'c') sb.add(CONE, '#d4a017', M(b.cx, top + 3, b.cz, 0, 0, 0, 4, 6, 4));
       solid(b.p, top);
     }
@@ -980,10 +1029,24 @@ function city(scene, D) {
     while (k2 < 3.4 && blocked(x + rx * k2, z + rz * k2, 2)) k2 += .4;
     P[k] = { key: k, x: x + rx * k2, z: z + rz * k2, ang, px, pz, rx, rz };
   }
+  const winter = findWinterSquare(P.market,groundY,blocked,onRoad);
   const rings = Object.values(P);
+  if (winter) {
+    const snowy = winterSquare(winter,groundY,label);
+    scene.add(snowy.root);
+    winter.update = snowy.update; winter.basin = snowy.basin;
+    const addFoundation = (x,z,r,h) => {
+      const corners=[];
+      for(let i=0;i<12;i++){const a=i*Math.PI/-6; corners.push(x+Math.cos(a)*r,z+Math.sin(a)*r);}
+      return solid(corners,groundY(x,z)+h,false);
+    };
+    const treeBase=addFoundation(winter.x-5.8,winter.z-1,3.95,.60);
+    winter.setSeason = on => { snowy.tree.visible=on; snowy.root.getObjectByName('square-garlands').visible=on; treeBase.gone=!on; };
+    addFoundation(winter.x+6.6,winter.z+1,4.2,.90);
+  }
   function tree(x, z) {
     const g = groundY(x, z);
-    if (g < .6 || onRoad(x, z, 2.5) || blocked(x, z, 1.4) || rings.some(p => Math.abs(p.x - x) < 7 && Math.abs(p.z - z) < 7)) return false;
+    if (winter && Math.hypot(x-winter.x,z-winter.z)<16 || g < .6 || onRoad(x, z, 2.5) || blocked(x, z, 1.4) || rings.some(p => Math.abs(p.x - x) < 7 && Math.abs(p.z - z) < 7)) return false;
     tile(x, z).trees[Math.random() < .55 ? 0 : 1].push(x, g, z);
     box(x - .3, x + .3, z - .3, z + .3, g + 5);
     return true;
@@ -1084,7 +1147,7 @@ function city(scene, D) {
     const e = pick(edges);
     if (e.w < 7 || e.len < 14) continue;
     const side = pick([-1, 1]), q = sideOf(e, rand(.25, .75), side, e.w / 2 - 1.3);
-    if (blocked(q.x, q.z, 2.3) || parked.some(([x, z]) => Math.hypot(x - q.x, z - q.z) < 8) || rings.some(p => Math.hypot(p.x - q.x, p.z - q.z) < 14)) continue;
+    if (winter && Math.hypot(q.x-winter.x,q.z-winter.z)<17 || blocked(q.x, q.z, 2.3) || parked.some(([x, z]) => Math.hypot(x - q.x, z - q.z) < 8) || rings.some(p => Math.hypot(p.x - q.x, p.z - q.z) < 14)) continue;
     parked.push([q.x, q.z, Math.atan2(q.dx * side, q.dz * side)]);
   }
   if (D.bridge) {
@@ -1094,7 +1157,7 @@ function city(scene, D) {
       sb.add(BOX, '#c8c8c8', M((ax + bx) / 2 + ox, g + .9, (az + bz) / 2 + oz, 0, ang, 0, .3, .2, len + 6));
       for (let t = -3; t <= len + 3; t += 3) sb.add(BOX, '#9a9aa0', M(ax + dx * t + ox, g + .45, az + dz * t + oz, 0, 0, 0, .18, .9, .18));
       const ex = dx * (len / 2 + 3), ez = dz * (len / 2 + 3), mx = (ax + bx) / 2 + ox, mz = (az + bz) / 2 + oz, wx = -dz * s * .25, wz = dx * s * .25;
-      solid(outward([mx - ex - wx, mz - ez - wz, mx + ex - wx, mz + ez - wz, mx + ex + wx, mz + ez + wz, mx - ex + wx, mz - ez + wz]), g + 1.1);
+      solid(outward([mx - ex - wx, mz - ez - wz, mx + ex - wx, mz + ez - wz, mx + ex + wx, mz + ez + wz, mx - ex + wx, mz - ez + wz]), g + 1.0, true);
     }
   }
   let blockade = null;
@@ -1139,6 +1202,47 @@ function city(scene, D) {
       pools.push(x + ax * 1.7, z + az * 1.7);
     }
   }
+  const garlandMat = new THREE.MeshBasicMaterial({vertexColors:true});
+  streetGarlands(edges,NX,NZ,P.market,groundY,blocked,(kind,x,y,z,a,b,c,color)=>{
+    if(kind==='wire') batch(x,z,winterSolidMat).limb(color,V(x,y,z),V(a,b,c),.046);
+    else batch(x,z,kind==='bulb'?garlandMat:winterSolidMat).add(kind==='bulb'?ICO:BOX,color,M(x,y,z,0,0,0,a,b,c));
+  });
+  snowDrifts(edges,NX,NZ,groundY,(x,z,pad)=>!onRoad(x,z,pad)&&!blocked(x,z,pad)&&
+    !doors.some(p=>Math.hypot(p.x-x,p.z-z)<pad+2.8),(x,y,z,ang,w,h,d,color)=>{
+    batch(x,z,winterSolidMat).add(ICO,color,M(x,y,z,0,ang,0,w,h,d));
+  });
+  const cityTrees=cityTreeSites(edges,NX,NZ,P.market,groundY,(x,z,pad)=>
+    !onRoad(x,z,pad)&&!blocked(x,z,pad)&&
+    (!winter||Math.hypot(winter.x-x,winter.z-z)>20)&&
+    !rings.some(p=>Math.hypot(p.x-x,p.z-z)<pad+6)&&
+    !doors.some(p=>Math.hypot(p.x-x,p.z-z)<pad+3));
+  if(cityTrees.length){
+    const starPath=new THREE.Shape();
+    for(let i=0;i<10;i++){
+      const a=Math.PI/2+i*Math.PI/5,r=i%2?.17:.39;
+      if(i===0)starPath.moveTo(Math.cos(a)*r,Math.sin(a)*r);
+      else starPath.lineTo(Math.cos(a)*r,Math.sin(a)*r);
+    }
+    starPath.closePath();
+    const starGeo=new THREE.ExtrudeGeometry(starPath,{depth:.07,bevelEnabled:false});
+    for(const {x,y,z,size:s,angle:a} of cityTrees){
+      const shape=batch(x,z,winterSolidMat),lights=batch(x,z,garlandMat);
+      const put=(batch,geo,c,dx,h,dz,sx,sy,sz,ry=a)=>
+        batch.add(geo,c,M(x+dx*s,y+h*s,z+dz*s,0,ry,0,sx*s,sy*s,sz*s));
+      put(shape,CYL,'#63402d',0,.49,0,.38,.98,.38);
+      for(const [i,[base,r,h,c]] of [[.72,1.58,2.48,'#23563f'],[1.82,1.26,2.08,'#2d6851'],[2.91,.91,1.78,'#35765a']].entries()){
+        put(shape,CONE,c,0,base+h/2,0,r*2,h,r*2,a+i*.27);
+        for(let j=0;j<10;j++){
+          const t=j/9,u=a+j*Math.PI/5+i*.81,dist=r*(.92-t*.53);
+          put(lights,ICO,WINTER_BULBS[(j+i*2)%WINTER_BULBS.length],Math.sin(u)*dist,base+.24+h*t*.48,Math.cos(u)*dist,.19,.19,.19);
+        }
+      }
+      put(lights,starGeo,'#ffdb72',0,4.87,0,1,1,1);
+      put(lights,starGeo,'#ffdb72',0,4.87,0,1,1,1,a+Math.PI/2);
+    }
+    starGeo.dispose();
+  }
+  winterGroup.userData.cityTrees=cityTrees;
   const poolC = canvas(64, 64), pg = poolC.getContext('2d'), grad = pg.createRadialGradient(32, 32, 0, 32, 32, 32);
   grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(.45, 'rgba(255,255,255,.45)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
   pg.fillStyle = grad; pg.fillRect(0, 0, 64, 64);
@@ -1153,7 +1257,7 @@ function city(scene, D) {
   box(X0 - 60, X1 + 60, Z0 - 60, Z0 + m, 999); box(X0 - 60, X1 + 60, Z1 - m, Z1 + 60, 999);
 
   for (const t of tiles.values()) {
-    for (const [mat, b] of t.b) if (b.p.length) scene.add(new THREE.Mesh(b.geometry(), mat));
+    for (const [mat, b] of t.b) if (b.p.length) (mat===winterSolidMat||mat===garlandMat?winterGroup:scene).add(new THREE.Mesh(b.geometry(),mat));
     t.trees.forEach((list, k) => {
       if (!list.length) return;
       const im = new THREE.InstancedMesh(TREE[k], solidMat, list.length / 3);
@@ -1168,8 +1272,15 @@ function city(scene, D) {
   const e0 = adj[sn].reduce((a, e) => e.w * e.len > a.w * a.len ? e : a);
   const centre = P.market || { px: 0, pz: 0 };
   return {
-    collide, hitT, blocked, solid, box, onRoad, edgesIn, vec: { B }, pools: poolMesh, doors, crews, smoke, parked, cops, P, solidMat, blockade, aziz, loiter,
+    winter, collide, hitT, blocked, ledgeAt, solid, box, onRoad, edgesIn, vec: { B }, pools: poolMesh, doors, crews, smoke, parked, cops, P, solidMat, blockade, aziz, loiter,
     winMats: Object.values(mats).flat(),
+    setWinter(on) {
+      if (winterGroup.visible===on) return;
+      winterGroup.visible=on;
+      paint(groundCanvas,TS,on?groundLooks.winter:groundLooks.summer);
+      groundTex.needsUpdate=true;
+      for(const mat of Object.values(mats).flat()) mat.userData.setWinter(on);
+    },
     nav: { NN, NX, NZ, adj, nearest: nearestNode, field, downhill },
     map: { canvas: mapCanvas, s: MAPS, x0: X0, z0: Z0 },
     game: D.game, bounds: [X0, Z0, X1, Z1], bridge: D.bridge, exit: D.exit,
@@ -1223,7 +1334,7 @@ export async function open(site) {
 function create(data, character) {
   const renderer = new THREE.WebGLRenderer({ antialias: devicePixelRatio < 2, powerPreference: 'high-performance' });
   const vp = document.querySelector('meta[name="viewport"]'), vpBase = vp ? vp.content : '';
-  const prefs = Object.assign({ vol: .8, sfx: 1, weather: .45, car: .7, fm: false, music: .6, questOpen: true, fov: 62, speedFov: true, quality: 'mid', sens: .0022, post: true }, (() => { try { return JSON.parse(localStorage.getItem('gtaPrefs')) || {}; } catch (e) { return {}; } })());
+  const prefs = Object.assign({ vol: .8, sfx: 1, weather: .45, car: .7, fm: false, music: .6, questOpen: true, heroZoom: 80, fov: 62, speedFov: true, quality: 'mid', sens: .0022, post: true }, (() => { try { return JSON.parse(localStorage.getItem('gtaPrefs')) || {}; } catch (e) { return {}; } })());
   const QUALITY = { low: .6, mid: 1, high: 1.5 };
   renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY[prefs.quality] || 1));
   const dlg = document.createElement('dialog');
@@ -1303,7 +1414,9 @@ function create(data, character) {
     const shadow = new THREE.Mesh(shadowGeo, shadowMat);
     shadow.position.y = .05; mesh.add(shadow);
     if (spec.cop) for (const k of [0, 1]) { const l = new THREE.Mesh(BOX, lightMats[k]); l.scale.set(.6, .22, .4); l.position.set(k ? .4 : -.4, 1.9, -.25); mesh.add(l); lights.push(l); }
-    return { spec, mesh, lights, r: 1.9, m: 1, hp: 100, gunCD: rand(1, 2), pos: V(0, 0, 0), vel: V(0, 0, 0), heading: 0, speed: 0, y: 0, lean: 0, stuck: 0, reverse: 0, wn: -1 };
+    const decks = spec === specs.cart ? null : spec === specs.uaz ? CAR_DECKS.uaz : spec.grip ? CAR_DECKS.sport : CAR_DECKS.sedan;
+    const soundBank = decks===CAR_DECKS.sedan ? 'lada' : decks===CAR_DECKS.sport ? 'gt' : 'motor';
+    return { spec, mesh, lights, decks, soundBank, r: 1.9, m: 1, hp: 100, gunCD: rand(1, 2), pos: V(0, 0, 0), vel: V(0, 0, 0), heading: 0, speed: 0, y: 0, lean: 0, stuck: 0, reverse: 0, wn: -1 };
   };
   const cars = [], homes = [];
   const park = (spec, x, z, heading) => { const c = car(spec); c.home = [x, z, heading]; homes.push(c); scene.add(c.mesh); return c; };
@@ -1318,6 +1431,33 @@ function create(data, character) {
     hero.mesh.children.forEach(o => { o.visible = false; });
     hero.mesh.add(character.root);
   }
+  const winterHat = new THREE.Group(); winterHat.name = "winter-hat";
+  const winterNeck=hero.character?.root.getObjectByName('Rig.Neck');
+  winterHat.position.set(0,2.29,0);
+  winterHat.scale.setScalar(.66);
+  if(winterNeck){
+    const head=hero.character.root.getObjectByName('Head')?.children.find(o=>o.isMesh);
+    if(head){
+      winterNeck.updateWorldMatrix(true,true);
+      head.geometry.computeBoundingBox();
+      const bounds=head.geometry.boundingBox.clone().applyMatrix4(
+        new THREE.Matrix4().copy(winterNeck.matrixWorld).invert().multiply(head.matrixWorld));
+      const size=bounds.getSize(V()),mid=bounds.getCenter(V());
+      winterHat.position.set(mid.x,bounds.max.y-size.y*.045,mid.z-size.z*.07);
+      winterHat.scale.set(size.x*1.17/.552,size.y*.67/.56,size.z*.86/.552);
+    }else{
+      winterHat.position.set(0,.37,-.025);
+      winterHat.scale.setScalar(.42);
+    }
+  }
+  const capHat = new THREE.Mesh(new THREE.ConeGeometry(.255,.48,10),new THREE.MeshLambertMaterial({color:'#bc2440',flatShading:true}));
+  capHat.position.set(.035,.22,0); capHat.rotation.z = -.3;
+  const hatSnow = new THREE.MeshLambertMaterial({color:'#f9f2e8',flatShading:true});
+  const hatTrim = new THREE.Mesh(new THREE.CylinderGeometry(.266,.276,.083,12),hatSnow);
+  hatTrim.position.y = .017;
+  const hatBall = new THREE.Mesh(new THREE.IcosahedronGeometry(.081,1),hatSnow);
+  hatBall.position.set(.113,.46,0);
+  winterHat.add(hatTrim,capHat,hatBall); (winterNeck || hero.mesh).add(winterHat);
   const doors = world.doors, crews = world.crews, ringGeo = new THREE.CylinderGeometry(1.7, 1.7, 1, 28, 1, true);
   const iconSprite = key => {
     const c = canvas(72, 72), t = texture(c);
@@ -1347,14 +1487,25 @@ function create(data, character) {
   let weather = WEATHER[0], temp = 15, flash = 0, boltAt = 0, grip = 9, stamina = 1, hour = 18.8, weatherAt = 0, dayW = { n: 0, d: 1, y: 0 };
   const wcur = { rain: 0, snow: 0, f0: 70, f1: 320, light: 1, grip: 9 };
   const wrapc = (v, c, h) => c + ((((v - c + h) % (2 * h)) + 2 * h) % (2 * h)) - h;
+  const winterClear = {...WEATHER[0],name:'Морозно',t:[-12,-4],grip:7.7};
+  const winterFog = {...WEATHER[4],t:[-9,-2],grip:7.4};
+  const winterWeather = [winterClear,WEATHER[3],winterFog], summerWeather = [WEATHER[0],WEATHER[1],WEATHER[2],WEATHER[4]];
+  const seasonWeather = () => winterSeason ? winterWeather : summerWeather;
+  function setSeason(on) {
+    winterSeason=on;
+    world.setWinter?.(on); world.winter?.setSeason(on);
+    winterHat.visible=on; snowTracks.setWinter(on); skidTracks.clear();
+    setWeather(on ? winterClear : WEATHER[0]);
+    Object.assign(wcur,{rain:0,snow:0,f0:weather.fog[0],f1:weather.fog[1],light:weather.light,grip:weather.grip});
+  }
   function setWeather(next) {
-    weather = next || pick(WEATHER); temp = Math.round(rand(weather.t[0], weather.t[1]));
+    weather = next || pick(seasonWeather()); temp = Math.round(rand(weather.t[0], weather.t[1]));
     weatherAt = now + rand(70, 150); boltAt = now + rand(3, 8);
     if (!next) Object.assign(wcur, { rain: weather.rain || 0, snow: weather.snow ? 1 : 0, f0: weather.fog[0], f1: weather.fog[1], light: weather.light, grip: weather.grip });
   }
   function atmosphere(dt) {
     hour = (hour + dt / 40) % 24;
-    if (state === 'play' && now > weatherAt) { let n = weather; while (n === weather) n = pick(WEATHER); setWeather(n); hint(`Погода меняется: ${ico(n.icon)} ${n.name.toLowerCase()}`, 2.5); }
+    if (state === 'play' && now > weatherAt) { let n = weather; while (n === weather) n = pick(seasonWeather()); setWeather(n); hint(`Погода меняется: ${ico(n.icon)} ${n.name.toLowerCase()}`, 2.5); }
     const k = Math.min(1, dt / 5), W = weather;
     wcur.rain += ((W.rain || 0) - wcur.rain) * k; wcur.snow += ((W.snow ? 1 : 0) - wcur.snow) * k;
     wcur.f0 += (W.fog[0] - wcur.f0) * k; wcur.f1 += (W.fog[1] - wcur.f1) * k; wcur.light += (W.light - wcur.light) * k; wcur.grip += (W.grip - wcur.grip) * k;
@@ -1568,7 +1719,7 @@ function create(data, character) {
     const c = car(specs.granta), e = nav.adj[start][0];
     c.pos.set(nav.NX[start], 0, nav.NZ[start]); c.heading = Math.atan2(nav.NX[e.to] - nav.NX[start], nav.NZ[e.to] - nav.NZ[start]); c.stolen = true;
     scene.add(c.mesh); cars.push(c); place(c);
-    hero.mesh.visible = false; player = c; chase(0, true);
+    clearHeroDeck(); hero.mesh.visible = false; player = c; chase(0, true);
     exam = { cps, i: 0, until: run.time + 80, car: c, prev: gps };
     ann('ЭКЗАМЕН', 'gold'); hint('Азиз: «Пять флажков, восемьдесят секунд, пауков не дави, брат»', 3.5);
     examNext();
@@ -1681,7 +1832,7 @@ function create(data, character) {
       if (c !== rc) scene.add(c.mesh); else scene.add(rc.mesh);
       race.cars.push(c); place(c, 1);
     });
-    if (player.foot) hero.mesh.visible = false;
+    if (player.foot) { clearHeroDeck(); hero.mesh.visible = false; }
     player = rc; zone = 'race'; chase(0, true);
   }
   function endRace(rank) {
@@ -1730,9 +1881,9 @@ function create(data, character) {
   const trackLen = trackCurve.getLength(), segLen = trackLen / TR.NS, raceProg = c => c.lap * TR.NS + c.ti;
   const dist = m => m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',') + ' км' : Math.round(m / 10) * 10 + ' м';
   const racePlace = () => 1 + race.cars.filter(c => c !== race.car && c.lap * TR.NS + c.ti > race.car.lap * TR.NS + race.car.ti).length;
-  let zone = 'city', room = null, stripHype = 0, beatAt = 0;
+  let zone = 'city', room = null, stripHype = 0, beatAt = 0, swimming = null, winterSeason = true;
   function enterRoom(d) {
-    room = rooms[d.kind]; zone = 'inside';
+    clearHeroDeck(); room = rooms[d.kind]; zone = 'inside';
     hero.pos.set(room.ox, 0, room.oz - 5.2); hero.heading = 0; hero.vel.set(0, 0, 0); hero.speed = 0; hero.y = 0;
     for (const r of room.rings) r.inside = r.act === 'exit';
     for (const k in keys) keys[k] = false;
@@ -1742,7 +1893,7 @@ function create(data, character) {
   function exitRoom() {
     if (zone !== 'inside') return;
     const d = room.door;
-    zone = 'city'; room = null; mapC.hidden = false;
+    clearHeroDeck(); zone = 'city'; room = null; mapC.hidden = false;
     const [ox, oz] = roadside(d, 3.2);
     hero.pos.set(ox, 0, oz); hero.heading = d.ang; hero.vel.set(0, 0, 0);
     place(hero, 1); chase(0, true);
@@ -1796,8 +1947,9 @@ function create(data, character) {
   }
   const joy = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, camTouch = { id: null, x: 0, y: 0 };
 
-  const skidTracks = tyreTracks(groundY);
-  scene.add(skidTracks.mesh);
+  const skidTracks = tyreTracks(groundY), snowTracks = tyreTracks(groundY);
+  const dropTyreTracks = () => { skidTracks.drop(); snowTracks.drop(); };
+  scene.add(skidTracks.mesh,snowTracks.mesh);
   let driveCues = drivingCues(0,1,0,false,0), speedInkAlpha = 0;
   let ac, master, sir, sirGain, noiseBuf, motorFilter;
   const bus = {}, oneShots = new Set();
@@ -1921,7 +2073,7 @@ function create(data, character) {
       loop.src.playbackRate.setTargetAtTime(rate,t,.11);
       loop.g.gain.setTargetAtTime(volume,t,release);
     };
-    const profile = player.spec === specs.nine ? 'lada' : player.spec === specs.sport ? 'gt' : 'motor';
+    const profile = player.soundBank || 'motor';
     const generic = feelOn && profile === 'motor';
     const [idle,road,roar,sustain] = motorProfiles.motor;
     const steady = loops[sustain] ? strain : 0;
@@ -2011,29 +2163,146 @@ function create(data, character) {
     for (const c of [a, b]) if (!c.foot) c.speed = clamp(c.vel.dot(fwd.set(Math.sin(c.heading), 0, Math.cos(c.heading))), -20, 50);
     return -rel;
   }
+  function clearHeroDeck() { hero.deck = hero.ledge = null; hero.jy = hero.vy = 0; }
+  function carryHero() {
+    const d = hero.deck;
+    if (!d) return;
+    if (zone !== 'city' || !d.car.mesh.parent || Math.abs(d.car.speed) > 10) { hero.deck = null; return; }
+    const [x,z] = worldDeckPoint(d.car,d.x,d.z);
+    const y = groundY(d.car.pos.x,d.car.pos.z) + d.h;
+    hero.pos.x = x; hero.pos.z = z;
+    hero.jy = Math.max(0,y-groundY(x,z));
+  }
+  function heroVertical(dt, ax, az) {
+    const h = hero, onDeck = h.deck, onLedge = h.ledge, feet = groundY(ax,az) + (h.jy || 0);
+    const vy = h.vy || 0, nextY = feet + vy*dt - 12*dt*dt;
+    let hit = null, level = -Infinity;
+    if (zone === 'city') for (const list of [cars,cops]) for (const c of list) {
+      if (!c.decks || Math.abs(c.speed)>10 || Math.abs(c.pos.x-h.pos.x)>3 || Math.abs(c.pos.z-h.pos.z)>3) continue;
+      const [x,z] = localDeckPoint(c,h.pos.x,h.pos.z);
+      const base = groundY(c.pos.x,c.pos.z);
+      const tall = deckHeight(c.decks,x,z,.15);
+      const [oldX,oldZ] = localDeckPoint(c,ax,az);
+      const oldTall = deckHeight(c.decks,oldX,oldZ,.15);
+      const retreat = oldTall>=tall && (Math.abs(x)>Math.abs(oldX) || z<oldZ && z<-.25 || z>oldZ && z>-.25);
+      if (tall && !retreat && Math.max(feet,nextY)<base+tall-.035) {
+        const pass = (wx,wz) => {
+          const [px,pz] = localDeckPoint(c,wx,wz), top = deckHeight(c.decks,px,pz,.15);
+          return !top || base+top<=feet+.035;
+        };
+        if (pass(ax,h.pos.z)) h.pos.x = ax;
+        else if (pass(h.pos.x,az)) h.pos.z = az;
+        else { h.pos.x = ax; h.pos.z = az; }
+      }
+      const [lx,lz] = localDeckPoint(c,h.pos.x,h.pos.z);
+      const surface = deckHeight(c.decks,lx,lz,.035), y = base+surface;
+      if (surface && y>level && landingDeck(feet-base,nextY-base,surface,vy<=0,onDeck?.car===c)) {
+        hit = {car:c,x:lx,z:lz,h:surface}; level = y;
+      }
+    }
+    const ground = groundY(h.pos.x,h.pos.z);
+    const ledge = zone === 'city' && vy<=0 ? world.ledgeAt(h.pos.x,h.pos.z,feet,nextY,onLedge) : null;
+    if (ledge && ledge.top>=level) { hit = null; level = ledge.top; h.ledge = ledge; }
+    else h.ledge = null;
+    h.deck = hit;
+    if (hit || h.ledge) { h.jy = Math.max(0,level-ground); h.vy = 0; return false; }
+    if (!vy && !h.jy && !onDeck && !onLedge) return false;
+    h.jy = Math.max(0,nextY-ground);
+    h.vy = h.jy ? vy-24*dt : 0;
+    return !h.jy && (vy<0 || !!onDeck || !!onLedge);
+  }
+  function bumpHeroCar(h, c) {
+    if (!h.foot || !c.decks) return bump(h,c);
+    if (h.deck?.car===c || Math.abs(c.speed)<=10) return 0;
+    const [x,z] = localDeckPoint(c,h.pos.x,h.pos.z);
+    const deck = deckHeight(c.decks,x,z,.25);
+    if (deck && groundY(h.pos.x,h.pos.z)+(h.jy||0)>=groundY(c.pos.x,c.pos.z)+deck-.05) return 0;
+    return bump(h,c);
+  }
   function walk(h, gas, steer, dt, top = 7, dir = h.heading) {
+    if (h===hero) carryHero();
+    const ax = h.pos.x, az = h.pos.z;
     h.heading += steer * 3 * dt;
     h.speed = gas > 0 ? top : gas < 0 ? -3 : 0;
     fwd.set(Math.sin(dir), 0, Math.cos(dir));
     h.vel.copy(fwd).multiplyScalar(h.speed);
     h.pos.addScaledVector(h.vel, dt);
-    collide(h, h.r);
+    const footY = groundY(ax,az) + (h.jy || 0);
+    world.collide(h,h.r,h===hero && zone==='city' ? footY + Math.max(0,(h.vy||0)*dt-12*dt*dt) : -Infinity);
     h.t += dt * Math.abs(h.speed);
     const swing = Math.sin(h.t * 1.6) * Math.min(1, Math.abs(h.speed) / 4) * .8;
     h.legs[0].rotation.x = swing; h.legs[1].rotation.x = -swing; h.arms[0].rotation.x = -swing; h.arms[1].rotation.x = swing;
-    if (h.shadow) { h.shadow.position.y = .05 - (h.jy || 0); h.shadow.scale.setScalar(Math.max(.45, 1 - (h.jy || 0) * .35)); }
-    if (h.vy || h.jy > 0) {
-      h.jy = Math.max(0, (h.jy || 0) + h.vy * dt); h.vy -= 24 * dt;
-      h.legs[0].rotation.x = .8; h.legs[1].rotation.x = -.5; h.arms[0].rotation.x = h.arms[1].rotation.x = -2.6;
-      if (h.jy === 0 && h.vy < 0) {
-        h.vy = 0; shakeAmt = Math.max(shakeAmt, .25); noise(.08, 300, .3, 'lowpass');
-        for (const s of crowd) if (!s.dead && Math.hypot(s.pos.x - h.pos.x, s.pos.z - h.pos.z) < 2.6) { squash(s); ann('С ПРЫЖКА!', 'gold'); }
+    if (h===hero) {
+      const wasAir = !!h.vy;
+      const landed = heroVertical(dt,ax,az);
+      h.shadow.position.y = .05 - (h.deck || h.ledge ? 0 : h.jy || 0);
+      h.shadow.scale.setScalar(Math.max(.45, 1 - (h.deck || h.ledge ? 0 : h.jy || 0) * .35));
+      if (h.vy) {
+        h.legs[0].rotation.x = .8; h.legs[1].rotation.x = -.5; h.arms[0].rotation.x = h.arms[1].rotation.x = -2.6;
+      }
+      if (wasAir && !h.vy) {
+        shakeAmt = Math.max(shakeAmt, h.deck || h.ledge ? .12 : .25);
+        noise(.08, h.deck ? 490 : 300, h.deck ? .20 : .3, 'lowpass');
+        if (landed) for (const s of crowd) if (!s.dead && Math.hypot(s.pos.x - h.pos.x, s.pos.z - h.pos.z) < 2.6) { squash(s); ann('С ПРЫЖКА!', 'gold'); }
       }
     }
   }
+  const nearSwim = () => live() && player===hero && zone==='city' && Math.abs(hero.jy||0)<.95 && !hero.vy && swimAccess(world.winter?.basin,hero.pos.x,hero.pos.z);
+  function quitSwim() {
+    if (!swimming) return false;
+    const b = swimming.basin, pos = swimExit(b,hero.pos.x,hero.pos.z,world.blocked) || swimming.shore;
+    swimming = null; hero.swimming = false; hero.swimCycle = 0; hero.speed = 0; hero.vel.set(0,0,0); clearHeroDeck();
+    hero.pos.set(pos.x,0,pos.z); hero.mesh.rotation.x = 0; place(hero);
+    return true;
+  }
+  function toggleSwim() {
+    if (swimming) { quitSwim(); return true; }
+    if (!nearSwim()) return false;
+    const b = world.winter.basin;
+    hero.heading = Math.atan2(b.x-hero.pos.x,b.z-hero.pos.z);
+    const rim = basinPosition(b,hero.pos.x,hero.pos.z,2.82);
+    const inset = swimmerPosition(b,rim.x,rim.z,hero.heading);
+    swimming = {basin:b,shore:{x:hero.pos.x,z:hero.pos.z},phase:0};
+    hero.swimming = true; hero.swimCycle = 0; hero.speed = 0; clearHeroDeck();
+    hero.pos.set(inset.x,0,inset.z); hero.vel.set(0,0,0); aimT = viewKick = 0;
+    heroGun.visible = false;
+    noise(.16,760,.30,'bandpass'); place(hero); chase(0,true);
+    return true;
+  }
+  function swimStep(dt,steer) {
+    const s = swimming;
+    s.phase += dt;
+    const stick = joy.id !== null && Math.hypot(joy.x,joy.y)>.18;
+    const sideways = stick ? joy.x : (on('right')?1:0) - (on('left')?1:0);
+    const forward = stick ? joy.y : (on('up')?1:0) - (on('down')?1:0);
+    let angle = hero.heading, speed = 0;
+    if (free() || stick) {
+      if (forward || sideways) {
+        angle = camYaw - Math.atan2(sideways,forward);
+        hero.heading += wrap(angle-hero.heading)*Math.min(1,dt*11);
+        speed = 2.75;
+      }
+    } else {
+      hero.heading += steer*dt*2.7;
+      angle = hero.heading;
+      speed = forward*2.75;
+    }
+    const p = swimmerPosition(s.basin,hero.pos.x+Math.sin(angle)*speed*dt,hero.pos.z+Math.cos(angle)*speed*dt,hero.heading);
+    hero.speed = speed; hero.pos.x=p.x; hero.pos.z=p.z; hero.vel.set(0,0,0);
+    hero.t += dt*(speed ? 2.8 : 1.4);
+    hero.swimCycle = (hero.swimCycle || 0) + dt*(speed ? 1 : .53);
+    for(let i=0;i<2;i++) {
+      const {reach,recovery,kick} = swimStroke(hero.swimCycle,true,i), side = i ? 1 : -1;
+      hero.arms[i].rotation.set(-1.47-1.42*reach,side*(.06+.21*recovery),side*(.15+.30*recovery),'YXZ');
+      hero.legs[i].rotation.set(kick,0,0);
+    }
+    heroGun.visible = false; hero.shadow.visible = false;
+  }
   function jump() {
-    if (state !== 'play' || !player.foot || hero.jy > 0 || hero.vy) return;
-    hero.vy = 8.5; noise(.12, 1800, .2, 'highpass');
+    if (swimming) return;
+    if (state !== 'play' || !player.foot || (!hero.deck && !hero.ledge && (hero.jy > 0 || hero.vy))) return;
+    hero.deck = hero.ledge = null;
+    hero.vy = zone === 'city' ? 10.9 : 8.5; noise(.12, 1800, .2, 'highpass');
   }
   function nearestCar() {
     let best = null, bd = 4.4;
@@ -2090,7 +2359,7 @@ function create(data, character) {
     return grabbed;
   }
   function act() {
-    if (state !== 'play') return;
+    if (state !== 'play' || swimming) return;
     if (zone === 'race') { endRace(0); return; }
     const crew = nearCrew();
     if (crew) { talk(crew); return; }
@@ -2111,7 +2380,7 @@ function create(data, character) {
     if (c.spec.cop && !c.stolen) { heat = Math.min(5, heat + 1); lastKill = now; ann('УГНАЛ ТАЧКУ МВД'); }
     else if (c !== myCar && !c.stolen) hint('Угнал ' + c.spec.name + '. Хозяин в ахуе', 2);
     c.stolen = c !== myCar; c.speed = 0; c.vel.set(0, 0, 0); c.mesh.visible = true; resetHandling(c);
-    hero.mesh.visible = false; player = c;
+    clearHeroDeck(); hero.mesh.visible = false; player = c;
   }
   function drive(c, gas, steer, hand, dt, top) {
     if (gas > 0) c.speed += (c.speed < 0 ? 40 : 20) * gas * dt;
@@ -2151,9 +2420,21 @@ function create(data, character) {
   }
   function place(c) {
     const x = c.pos.x, z = c.pos.z;
+    if (c === hero && swimming) {
+      const s = swimming;
+      const cycle = c.swimCycle || 0;
+      const pitch = 1.45 + .041*Math.sin(cycle*6.05);
+      const shift = Math.sin(pitch)*SWIM_PIVOT;
+      c.y = s.basin.y + SWIM_SURFACE_OFFSET + .054*Math.sin(cycle*12.1);
+      c.mesh.position.set(x-Math.sin(c.heading)*shift,c.y-Math.cos(pitch)*SWIM_PIVOT,z-Math.cos(c.heading)*shift);
+      c.mesh.rotation.set(pitch,c.heading,.075*Math.sin(cycle*6.05),'YXZ');
+      c.character?.pose(c.arms,c.legs,pitch);
+      return;
+    }
+    if (c===hero) { c.mesh.rotation.x=0; c.shadow.visible=true; }
     c.y = groundY(x, z);
     c.mesh.position.set(x, c.y + (c.jy || 0), z);
-    if (c.foot) { c.mesh.rotation.y = c.heading; c.character?.pose(c.arms, c.legs); return; }
+    if (c.foot) { c.y = c.mesh.position.y; c.mesh.rotation.y = c.heading; c.character?.pose(c.arms, c.legs); return; }
     const sn = Math.sin(c.heading), cs = Math.cos(c.heading);
     const pitch = Math.atan2(groundY(x + sn * 1.6, z + cs * 1.6) - groundY(x - sn * 1.6, z - cs * 1.6), 3.2), roll = Math.atan2(groundY(x + cs * .9, z - sn * .9) - groundY(x - cs * .9, z + sn * .9), 1.8);
     c.mesh.rotation.set(-pitch + (c.suspensionPitch || 0), c.heading, roll + c.lean);
@@ -2218,6 +2499,7 @@ function create(data, character) {
   }
   function die(why) {
     if (state !== 'play') return;
+    quitSwim();
     cause = why; dlg.classList.add('dying'); if (why === 'bust' || !play(pick(['scream1', 'scream2']))) noise(.6, 300, .7, 'lowpass');
     if (why !== 'bust' && why !== 'triada' && site.loot.aegis > 0) {
       site.loot.aegis--; site.saveLoot(); state = 'dying'; dyingT = 1.8; ann('АЕГИС СРАБОТАЛ', 'gold');
@@ -2230,7 +2512,7 @@ function create(data, character) {
   }
   function respawn() {
     if (exam) examEnd(false, 'Азиз: «Экзамен окончен. В ЦРБ передачки не носим»');
-    zone = 'city'; room = null; mapC.hidden = false;
+    clearHeroDeck(); zone = 'city'; room = null; mapC.hidden = false;
     const lost = Math.floor(run.gold * (cause === 'triada' ? .6 : cause === 'bust' ? .2 : run.bahily ? .15 : .3)), m = cause === 'bust' ? P.mvd : P.hospital;
     run.gold -= lost; run.deaths++; if (cause !== 'bust') run.bahily = false;
     state = 'play'; screen(''); dlg.classList.remove('dying'); dlg.focus();
@@ -2238,6 +2520,7 @@ function create(data, character) {
     while (cops.length) dropCop(0);
     beat.active = false; beat.mesh.visible = false; beat.cd = 8; reviveTriada();
     const [rx, rz] = roadside(m, player.foot ? 3 : 9);
+    if (player.foot) clearHeroDeck();
     player.pos.set(rx, 0, rz); player.heading = player.foot ? m.ang : m.ang + Math.PI / 2; player.speed = 0; player.vel.set(0, 0, 0); player.mesh.visible = true; if (!player.foot) resetHandling(player); place(player, 1);
     chase(0, true);
     hint(lost ? `−${lost} золота. Осталось ${run.gold}` : 'Золота и так не было', 3);
@@ -2245,6 +2528,7 @@ function create(data, character) {
   function revive() {
     state = 'play'; dlg.classList.remove('dying'); hp = 100; stamina = 1; invuln = 2.5; bust = 0; flashFx = 1; hurtFx = 0;
     floatText('+100', player.pos);
+    if (cause === 'kama' && player.foot) clearHeroDeck();
     if (cause === 'kama') { const n = nav.nearest(player.pos.x, player.pos.z), e = nav.adj[n][0]; player.pos.set(nav.NX[n], 0, nav.NZ[n]); player.heading = Math.atan2(nav.NX[e.to] - nav.NX[n], nav.NZ[e.to] - nav.NZ[n]); }
     player.speed = 0; player.vel.set(0, 0, 0); if (!player.foot) resetHandling(player);
     for (let k = cops.length - 1; k >= 0; k--) if (cops[k].pos.distanceTo(player.pos) < 30) dropCop(k);
@@ -2324,6 +2608,7 @@ function create(data, character) {
   }
 
   function clearSessionEffects() {
+    quitSwim();
     cancelSpin(false);
     sessionTasks.clear();
     stopOneShots();
@@ -2339,10 +2624,10 @@ function create(data, character) {
     hud.querySelectorAll('.g-float').forEach(el => el.remove());
     dlg.querySelectorAll('.held').forEach(el => el.classList.remove('held'));
     routeRibbonMesh.clear(); routeMesh.visible = false; routeAt = 0;
-    skidTracks.clear();
+    skidTracks.clear(); snowTracks.clear();
   }
   function reset() {
-    clearSessionEffects();
+    clearSessionEffects(); clearHeroDeck();
     driveCues = drivingCues(0,1,0,false,0);
     speedInkAlpha = 0;
     while (cops.length) dropCop(0);
@@ -2362,7 +2647,7 @@ function create(data, character) {
     if (block) { block.solid.gone = false; block.boom.visible = true; block.boom.rotation.z = 0; block.asked = false; }
     for (const l of loiterers) { l.down = 0; l.mesh.rotation.x = 0; }
     heroGun.visible = false; holsteredGun = null; viewKick = 0;
-    stamina = 1; tired = false; hour = 18.8; setWeather();
+    stamina = 1; tired = false; hour = 18.8; setSeason(winterSeason);
     for (const d of drunks) { d.active = false; d.mesh.visible = false; }
     for (const d of doors) d.inside = false;
     for (const s of crowd) { s.pos.copy(spot(25)); s.dead = false; }
@@ -2376,8 +2661,11 @@ function create(data, character) {
     if (now - lastHurt > 6 && hp < 100) hp = Math.min(100, hp + 4 * dt);
     run.drunk = Math.max(0, run.drunk - dt); run.energy = Math.max(0, run.energy - dt);
     const steer = clamp((on('left') ? 1 : 0) - (on('right') ? 1 : 0) + (run.drunk ? Math.sin(now * 2.1) * .45 : 0), -1, 1);
-    if (player.foot) {
-      skidTracks.drop();
+    if (swimming) {
+      dropTyreTracks(); driveCues = drivingCues(0,1,0,false,0);
+      swimStep(dt,steer);
+    } else if (player.foot) {
+      dropTyreTracks();
       driveCues = drivingCues(0,1,0,false,0);
       const jm = joy.id !== null ? Math.hypot(joy.x, joy.y) : 0, stick = jm > .18;
       if (stamina < .03) tired = true; else if (stamina > .35) tired = false;
@@ -2401,8 +2689,15 @@ function create(data, character) {
       const before = Math.abs(player.speed), imp = drivePlayer(player, gas, wheel, hand, dt, top);
       const lateral = Math.abs(player.vel.x * Math.cos(player.heading) - player.vel.z * Math.sin(player.heading));
       driveCues = drivingCues(player.speed,top,gas,hand,lateral);
-      if (zone === 'city' || zone === 'race') skidTracks.mark(player,driveCues.skid,now);
-      else skidTracks.drop();
+      if (zone === 'city' || zone === 'race') {
+        if (tyreSurface(player,winterSeason && zone==='city',world.onRoad)==='snow') {
+          skidTracks.drop();
+          snowTracks.mark(player,Math.max(driveCues.skid,Math.abs(player.speed)>4 ? .31 : 0),now);
+        } else {
+          snowTracks.drop();
+          skidTracks.mark(player,driveCues.skid,now);
+        }
+      } else dropTyreTracks();
       if (eyeView()) cabinImpact = Math.max(cabinImpact, imp);
       if (imp > 6) { play('crash', Math.min(1, imp / 18)) || noise(.35, 500, Math.min(.8, imp / 20), 'lowpass'); spray(tmp.copy(player.pos).addScaledVector(fwd, 2), ['#ffb347', '#fff3a0'], 6, 5); }
       const atBlock = imp > 6 && block && !run.blockOpen && Math.hypot(player.pos.x - block.bx, player.pos.z - block.bz) < 10;
@@ -2444,7 +2739,7 @@ function create(data, character) {
     for (const c of cars) {
       if (c === player) continue;
       if (c.speed || c.vel.lengthSq() > .0025) { c.speed *= Math.exp(-5 * dt); drive(c, 0, 0, false, dt, c.spec.top); if (Math.abs(c.speed) < .05 && c.vel.lengthSq() < .01) { c.speed = 0; c.vel.set(0, 0, 0); } }
-      bump(player, c);
+      bumpHeroCar(player, c);
       for (const p of cops) bump(p, c);
     }
     for (let a = 0; a < cars.length; a++) for (let b = a + 1; b < cars.length; b++) if (cars[a] !== player && cars[b] !== player) bump(cars[a], cars[b]);
@@ -2458,7 +2753,7 @@ function create(data, character) {
       const c = cops[k], d = c.pos.distanceTo(player.pos);
       if ((want === 0 && d > 30) || (cops.length > want && d > 70)) { dropCop(k); continue; }
       copThink(c, dt); near = Math.min(near, d);
-      const hit = bump(player, c);
+      const hit = bumpHeroCar(player, c);
       if (hit > 5) { hurt((hit - 5) * 1.1 + 2, 'cop'); play('crash', Math.min(1, hit / 15)) || noise(.3, 600, Math.min(.8, hit / 15), 'lowpass'); }
     }
     for (let a = 0; a < cops.length; a++) for (let b = a + 1; b < cops.length; b++) bump(cops[a], cops[b]);
@@ -2540,11 +2835,12 @@ function create(data, character) {
       if (c !== player) place(c, dt);
     }
     if (cause === 'kama' && (state === 'dying' || state === 'over')) { player.y = Math.max(player.y - dt * 1.2, -4); player.mesh.position.y = player.y; }
-    else if (state !== 'title') place(player, dt);
+    else if (state !== 'title') { if (player===hero && live()) carryHero(); place(player, dt); }
   }
   function chase(dt, snap) {
     const portrait = camera.aspect < .9, v = Math.abs(player.speed), foot = player.foot;
-    const inRoom = zone === 'inside', back = inRoom ? (portrait ? 6 : 5) : foot ? (portrait ? 8 : 6) : (portrait ? 14 : 10) + v * .12, up = inRoom ? 3 : foot ? (portrait ? 5 : 3.2) : (portrait ? 8.5 : 4.8) + v * .05, fr = orbit();
+    const heroRange = clamp(Number(prefs.heroZoom) || 80,50,160)/100;
+    const inRoom = zone === 'inside', back = swimming ? (portrait ? 5.6 : 4.7) : inRoom ? (portrait ? 6 : 5) : foot ? (portrait ? 8 : 6)*heroRange : (portrait ? 14 : 10) + v * .12, up = swimming ? 3.65 : inRoom ? 3 : foot ? (portrait ? 5 : 3.2)*Math.sqrt(heroRange) : (portrait ? 8.5 : 4.8) + v * .05, fr = orbit();
     const inFirstPerson = eyeView(), changedView = cameraWasFirstPerson !== inFirstPerson;
     const changedVehicle = !foot && cameraCar !== player;
     const leftVehicle = foot && !!cameraCar;
@@ -2599,21 +2895,23 @@ function create(data, character) {
     else if (touch && now - lastLook > 1.1) camYaw += wrap(player.heading - camYaw) * Math.min(1,1.8 * dt);
     fwd.set(Math.sin(camYaw),0,Math.cos(camYaw));
     if (inFirstPerson) {
-      const eyeY = player.mesh.position.y + 2.16, pitch = clamp(camPitch,-.85,.85);
-      camera.position.set(player.pos.x,eyeY,player.pos.z);
-      camera.lookAt(player.pos.x + fwd.x * Math.cos(pitch),eyeY - Math.sin(pitch),player.pos.z + fwd.z * Math.cos(pitch));
+      const eyeY = swimming ? player.y+.34 : player.mesh.position.y+2.16, pitch = clamp(camPitch,-.85,.85);
+      const reach = swimming ? .24 : 0, x = player.pos.x+Math.sin(player.heading)*reach,z = player.pos.z+Math.cos(player.heading)*reach;
+      camera.position.set(x,eyeY,z);
+      camera.lookAt(x + fwd.x * Math.cos(pitch),eyeY - Math.sin(pitch),z + fwd.z * Math.cos(pitch));
+      if (swimming) camera.rotateZ(.023*Math.sin((hero.swimCycle || 0)*6.05));
       if (run.drunk) camera.rotation.z += Math.sin(now * 1.3) * .06;
       shakeAmt *= Math.exp(-7 * dt);
       return;
     }
-    const sh = free() && foot ? .9 : 0;
+    const sh = swimming ? 1.55 : free() && foot ? .9 : 0;
     tmp.copy(player.pos).addScaledVector(fwd, -back * Math.cos(camPitch * .9)); tmp.y = player.y + up + back * Math.sin(camPitch * .9); tmp.x -= fwd.z * sh; tmp.z += fwd.x * sh;
     const t = world.hitT(player.pos, tmp, player.y + 1.5, tmp.y);
     if (t < 1) tmp.lerpVectors(tmp2.set(player.pos.x, player.y + 1.5, player.pos.z), tmp, Math.max(.12, t - .06));
     tmp.y = Math.max(tmp.y, groundY(tmp.x, tmp.z) + 1.2);
     camera.position.lerp(tmp, snap || changedView || leftVehicle ? 1 : 1 - Math.exp(-(t < 1 ? 18 : 5) * dt));
     if (shakeAmt > .01) { camera.position.x += rand(-1, 1) * shakeAmt; camera.position.y += rand(-1, 1) * shakeAmt * .5; shakeAmt *= Math.exp(-7 * dt); }
-    tmp2.copy(player.pos).addScaledVector(fwd, foot ? (free() ? 6 : 3) : 6); tmp2.y = player.y + (foot ? 1.6 : 1.2) - (fr ? Math.sin(camPitch * .9) * 3 : 0); tmp2.x -= fwd.z * sh; tmp2.z += fwd.x * sh;
+    tmp2.copy(player.pos).addScaledVector(fwd, swimming ? .45 : foot ? (free() ? 6 : 3) : 6); tmp2.y = player.y + (swimming ? .28 : foot ? 1.6 : 1.2) - (fr ? Math.sin(camPitch * .9) * 3 : 0); tmp2.x -= fwd.z * sh; tmp2.z += fwd.x * sh;
     camera.lookAt(tmp2);
     if (run.drunk) { camera.rotation.z += Math.sin(now * 1.3) * .09; camera.position.y += Math.sin(now * 1.7) * .25; }
   }
@@ -2632,7 +2930,7 @@ function create(data, character) {
     if (shown.hp !== w) { shown.hp = w; hpEl.style.width = w; }
     const near = state === 'play' && player.foot ? nearestCar() : null;
     const crew = state === 'play' ? nearCrew() : null;
-    show(zone === 'race' ? 'СДАТЬСЯ' : crew ? 'БАЗАР' : player.foot ? (near ? 'СЕСТЬ' : run.gun ? 'ОГОНЬ' : '—') : 'ВЫЙТИ', 'act', actEl);
+    show(swimming ? 'Вылезти' : nearSwim() ? 'Купаться' : zone === 'race' ? 'СДАТЬСЯ' : crew ? 'БАЗАР' : player.foot ? (near ? 'СЕСТЬ' : run.gun ? 'ОГОНЬ' : '—') : 'ВЫЙТИ', 'act', actEl);
     const j = run.job;
     if (race && now > (shown.raceAt || 0)) {
       shown.raceAt = now + .25;
@@ -2655,7 +2953,7 @@ function create(data, character) {
       radio.classList.toggle('in-car', !player.foot);
       if (now >= radioAt) drawRadio();
     }
-    const ag = state === 'play' && player.foot && run.gun && zone === 'city' && !menu ? GUNS[run.gun] : null;
+    const ag = state === 'play' && !swimming && player.foot && run.gun && zone === 'city' && !menu ? GUNS[run.gun] : null;
     aimEl.hidden = !ag;
     if (ag && free()) { aimEl.style.left = aimEl.style.top = '50%'; aimEl.classList.toggle('lock', !!rayTargets(ag)[0]); }
     else if (ag) {
@@ -2672,6 +2970,7 @@ function create(data, character) {
     const sw = Math.round(stamina * 100) + '%';
     if (shown.stam !== sw) { shown.stam = sw; stamEl.firstChild.style.width = sw; }
     if (state === 'play' && bust > .3) show(player.foot ? 'МВД принимает… беги!' : 'МВД принимает… газуй!', 'hint', hintEl);
+    else if (state === 'play' && (swimming || nearSwim())) show(touch ? 'Сточные воды' : swimming ? 'E — вылезти из фонтана' : 'E — искупаться в фонтане', 'hint', hintEl);
     else if (now <= hintUntil) shown.hint = hintEl.innerHTML;
     else if (doorNear && state === 'play') show(`Вылези из тачки (${touch ? 'кнопка ВЫЙТИ' : 'F'}) и зайди в кольцо: ${SHOPDEF[doorNear.kind].title}`, 'hint', hintEl);
     else show(crew && !touch ? 'F — побазарить с Триадой' : near && !touch ? `F — ${near === myCar ? 'сесть в свою девятку' : 'угнать ' + near.spec.name}` : '', 'hint', hintEl);
@@ -2708,13 +3007,14 @@ function create(data, character) {
     speedInkAlpha += (inkTarget - speedInkAlpha) * (1 - Math.exp(-7 * dt));
     const ink = speedInkAlpha < .008 ? '0' : speedInkAlpha.toFixed(2);
     if (shown.ink !== ink) {shown.ink=ink; speedInk.style.opacity=ink;}
-    if (!inMotion) skidTracks.drop();
-    skidTracks.update(now);
-    const fovT = prefs.fov + (camera.aspect < .9 ? 18 : 0) + (prefs.speedFov ? feel * 9 : 0);
-    if (Math.abs(camera.fov - fovT) > .05) { camera.fov += (fovT - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
+    if (!inMotion) dropTyreTracks();
+    skidTracks.update(now); snowTracks.update(now);
+    const fovT = eyeView() ? 72 : prefs.fov + (camera.aspect < .9 ? 18 : 0) + (prefs.speedFov ? feel * 9 : 0);
+    if (Math.abs(camera.fov - fovT) > .05) { camera.fov = eyeView() ? fovT : camera.fov + (fovT - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
     if (state === 'play' && !menu && !mapOpen) update(dt);
     if (mapOpen && fv.dirty) drawFull();
     else if (state === 'dying' && (dyingT -= dt) <= 0) revive();
+    world.winter?.update(now,zone === 'city' && Math.hypot(player.pos.x-world.winter.x,player.pos.z-world.winter.z)<115,swimming ? hero.pos : null);
     crowdStep(dt); drunkStep(dt); loiterStep(dt); rockStep(dt); effects(dt); weatherStep(dt); routeStep(dt); ambientStep(dt);
     hurtFx *= Math.exp(-2.2 * dt); flashFx *= Math.exp(-1.8 * dt);
     const low = state === 'play' && hp < 30 ? (.25 + Math.sin(now * 6) * .12) * (1 - hp / 30) : 0, ho = Math.max(hurtFx, low).toFixed(2), fo = flashFx.toFixed(2);
@@ -2742,7 +3042,7 @@ function create(data, character) {
     if (live()) viewKick *= Math.exp(-17 * dt);
     if (eyeView()) {
       if (!eyes) eyes = playerEyes(hero, mat);
-      eyes.draw(renderer, camera, player, run.gun, viewKick, camYaw, clamp(camPitch, -.85, .85), live() ? dt : 0, cabinTuner, cabinMotion);
+      eyes.draw(renderer, camera, player, swimming ? null : run.gun, viewKick, camYaw, clamp(camPitch, -.85, .85), live() ? dt : 0, cabinTuner, cabinMotion);
     }
   }
 
@@ -2938,7 +3238,7 @@ function create(data, character) {
         const c = car(specs[key]);
         const [px, pz] = roadside(shopDoor, 8);
         c.pos.set(px, 0, pz); c.heading = shopDoor.ang + Math.PI / 2; c.stolen = true; scene.add(c.mesh); cars.push(c); place(c, 1);
-        hero.mesh.visible = false; player = c; ann('ТАЧКА ТВОЯ', 'gold');
+        clearHeroDeck(); hero.mesh.visible = false; player = c; ann('ТАЧКА ТВОЯ', 'gold');
       }
     }));
     return [
@@ -3041,6 +3341,7 @@ function create(data, character) {
   const navEl = $('.g-nav'), navC = navEl.firstElementChild, navX = navC.getContext('2d'), navTxt = navEl.lastElementChild;
   mapC.parentElement.hidden = touch;
   const marks = [
+    ...(world.winter ? [world.winter] : []),
     ...doors.map(d => ({ x: d.x, z: d.z, icon: SHOPDEF[d.kind].icon, name: SHOPDEF[d.kind].title })),
     { x: raceGate.x, z: raceGate.z, icon: 'race', name: SHOPDEF.race.title },
     ...(block ? [{ x: block.x, z: block.z, icon: 'barrier', name: 'Блокпост на мосту' }] : []),
@@ -3239,7 +3540,7 @@ function create(data, character) {
       const [px, py] = fullTo(m.x, m.z);
       if (px < -40 || py < -40 || px > w + 40 || py > h + 40) continue;
       drawIcon(fx, m.icon, px, py, size);
-      if (fv.s > 1.4) { fx.strokeText(m.name, px, py + size / 2 + 2); fx.fillText(m.name, px, py + size / 2 + 2); }
+      if (m === world.winter || fv.s > 1.4) { fx.strokeText(m.name, px, py + size / 2 + 2); fx.fillText(m.name, px, py + size / 2 + 2); }
     }
     if (gps) { const [px, py] = fullTo(gps.x, gps.z); fx.strokeStyle = '#ff4fb8'; fx.lineWidth = 3; fx.beginPath(); fx.arc(px, py, size * .75, 0, 7); fx.stroke(); }
     arrow(fx, ...fullTo(player.pos.x, player.pos.z), 9, Math.atan2(Math.cos(player.heading), Math.sin(player.heading)));
@@ -3304,7 +3605,7 @@ function create(data, character) {
   const tip = () => site.loot.aegis ? '' : '<p class="g-tip">Аегис = вторая жизнь. Падает с Рошана: таймер слева внизу на сайте, дождись и бей.</p>';
   let menu = false;
   const menuStack = [];
-  const settingsHtml = () => `<p class="g-kicker">${ico('gear')} Настройки</p><div class="g-set">${[['vol', 'Общая громкость'], ['sfx', 'Стволы, удары, анонсер'], ['weather', 'Дождь и гром'], ['car', 'Мотор и сирены']].map(([k, t]) => `<label>${t}<input type="range" min="0" max="1" step="0.05" value="${prefs[k]}" data-pref="${k}"></label>`).join('')}<label>Обзор (FOV): <b>${prefs.fov}</b><input type="range" min="50" max="90" step="1" value="${prefs.fov}" data-pref="fov"></label>${canLock ? `<label>Чувствительность мыши<input type="range" min="0.0006" max="0.006" step="0.0002" value="${prefs.sens}" data-pref="sens"></label>` : ''}<label class="g-check"><input type="checkbox" data-pref="speedFov"${prefs.speedFov ? ' checked' : ''}>FOV растёт на скорости</label><label class="g-check"><input type="checkbox" data-pref="post"${prefs.post ? ' checked' : ''}>Эффекты: зерно, блюр, свечение</label><label class="g-check"><input type="checkbox" data-pref="fm"${prefs.fm ? ' checked' : ''}>Радио: Добрянка FM</label>${state === 'play' ? '<label>Чит-код<input type="text" data-cheat maxlength="12" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"></label>' : ''}<label>Графика<select data-pref="quality">${[['low', 'Тапок'], ['mid', 'Норм'], ['high', 'Красиво']].map(([v, t]) => `<option value="${v}"${prefs.quality === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div><div class="g-btns"><button type="button" class="bm-back" data-go="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>Назад</span></button></div>`;
+  const settingsHtml = () => `<p class="g-kicker">${ico('gear')} Настройки</p><div class="g-set">${[['vol', 'Общая громкость'], ['sfx', 'Стволы, удары, анонсер'], ['weather', 'Дождь и гром'], ['car', 'Мотор и сирены']].map(([k, t]) => `<label>${t}<input type="range" min="0" max="1" step="0.05" value="${prefs[k]}" data-pref="${k}"></label>`).join('')}<label>Расстояние до героя: <b>${prefs.heroZoom}</b><input type="range" min="50" max="160" step="1" value="${prefs.heroZoom}" data-pref="heroZoom"></label><label>Обзор от третьего лица (FOV): <b>${prefs.fov}</b><input type="range" min="50" max="90" step="1" value="${prefs.fov}" data-pref="fov"></label>${canLock ? `<label>Чувствительность мыши<input type="range" min="0.0006" max="0.006" step="0.0002" value="${prefs.sens}" data-pref="sens"></label>` : ''}<label class="g-check"><input type="checkbox" data-pref="speedFov"${prefs.speedFov ? ' checked' : ''}>FOV растёт на скорости</label><label class="g-check"><input type="checkbox" data-pref="post"${prefs.post ? ' checked' : ''}>Эффекты: зерно, блюр, свечение</label><label class="g-check"><input type="checkbox" data-pref="fm"${prefs.fm ? ' checked' : ''}>Радио: Добрянка FM</label>${state === 'play' ? '<label>Чит-код<input type="text" data-cheat maxlength="12" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"></label>' : ''}<label>Графика<select data-pref="quality">${[['low', 'Тапок'], ['mid', 'Норм'], ['high', 'Красиво']].map(([v, t]) => `<option value="${v}"${prefs.quality === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div><div class="g-btns"><button type="button" class="bm-back" data-go="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>Назад</span></button></div>`;
   const pauseHtml = () => `<p class="g-kicker">Пауза</p><h2 class="g-dead g-win">ПАУЗА</h2><p>Мышь отпущена. Жми «Дальше» — и снова в Добрянку.</p><div class="g-btns"><button type="button" data-go="back">ДАЛЬШЕ</button><button type="button" class="g-out" data-go="settings">НАСТРОЙКИ</button><button type="button" class="g-out" data-go="out">ВЫЙТИ</button></div>`;
   const confirmHtml = () => `<p class="g-kicker">Выход</p><h2 class="g-dead">ТОЧНО ВЫЙТИ?</h2><p>${state === 'title' ? 'Вернёшься на сайт.' : 'Заезд не сохранится: золото, документы и розыск пропадут. Аегис и сыр останутся.'}</p><div class="g-btns"><button type="button" data-go="back">ОСТАТЬСЯ</button><button type="button" class="g-out" data-go="exit">ВЫЙТИ</button></div>`;
   function overlay(html, focus) {
@@ -3338,6 +3639,18 @@ function create(data, character) {
     if (!locked) selfUnlock = false;
   });
   dlg.addEventListener('mousemove', e => { if (locked) lookBy(e.movementX * prefs.sens, e.movementY * prefs.sens); });
+  // Do not resize the browser viewport while the mouse is captured by the game.
+  dlg.addEventListener('wheel', e => {
+    if (opened && live() && (e.ctrlKey || e.metaKey)) e.preventDefault();
+  }, {capture:true, passive:false});
+  renderer.domElement.addEventListener('wheel', e => {
+    if (!opened || !live() || !player.foot || eyeView() || swimming || zone==='inside' || e.ctrlKey || e.metaKey || !e.deltaY) return;
+    e.preventDefault();
+    const range=clamp(Number(prefs.heroZoom) || 80,50,160);
+    const change=clamp(Math.round(Math.abs(e.deltaY)*(e.deltaMode===0?.08:e.deltaMode===1?2:8)),2,16);
+    const next=clamp(range+Math.sign(e.deltaY)*change,50,160);
+    if(next!==range){ prefs.heroZoom=next; savePrefs(); }
+  }, {passive:false});
   renderer.domElement.addEventListener('click', e => {
     if (!hasPointerLock() && eyeView() && !player.foot && live() && eyes && window.BMusic && !serious) {
       const bounds = renderer.domElement.getBoundingClientRect();
@@ -3448,6 +3761,7 @@ function create(data, character) {
     if (!b) return;
     e.preventDefault();
     if (b.hasAttribute('data-act')) {
+      if (toggleSwim()) return;
       if (state === 'play' && player.foot && run.gun && !nearestCar() && !nearCrew()) { held.fire.add(e.pointerId); b.classList.add('held'); } else act();
       return;
     }
@@ -3599,12 +3913,14 @@ function create(data, character) {
   const driving = () => opened && !menu && !mapOpen && (state === 'play' || state === 'dying');
   const RU_KEYS = Object.fromEntries([...'QWERTYUIOPASDFGHJKLZXCVBNM'].map((c, i) => ['Key' + c, 'ЙЦУКЕНГШЩЗФЫВАПРОЛДЯЧСМИТЬ'[i]]).concat([['Comma', 'Б'], ['Period', 'Ю'], ['BracketLeft', 'Х'], ['BracketRight', 'Ъ'], ['Semicolon', 'Ж'], ['Quote', 'Э']]));
   const CHEATS = {
+    ЛЕТО: ['Летняя Добрянка: зима отступила', () => setSeason(false)],
+    ЗИМА: ['Зимняя Добрянка: снег вернулся', () => setSeason(true)],
     АЗИЗ: ['Азиз: «Права твои, брат. Экзамен потом как-нибудь»', () => { run.license = true; }],
     ТРИАДА: ['Триада занесла 5000. Вернёшь натурой', () => { run.gold += 5000; }],
     КРЫША: ['Кум из МВД позвонил кому надо. Розыска нет', () => { heat = 0; bust = 0; while (cops.length) dropCop(0); }],
     БЕПИС: ['', () => meteor()],
     ФАТАХ: ['Полдень в Добрянке. На небе ясно', () => {
-      hour = 12; setWeather(WEATHER[0]);
+      hour = 12; setWeather(winterSeason ? winterClear : WEATHER[0]);
       Object.assign(wcur, { rain: 0, snow: 0, f0: weather.fog[0], f1: weather.fog[1], light: weather.light, grip: weather.grip });
     }],
     КАМА: ['С Камы пришла гроза. Ночь, ни зги', () => { hour = 23; setWeather(WEATHER[2]); }]
@@ -3625,7 +3941,7 @@ function create(data, character) {
       if (!e.repeat) radioAction(radioKeys[e.code]);
       return;
     }
-    if (RU_KEYS[e.code] && state === 'play' && driving() && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { typed = (typed + RU_KEYS[e.code]).slice(-6); const w = cheatIn(typed); if (w) { typed = ''; cheat(w); } }
+    if (RU_KEYS[e.code] && state === 'play' && driving() && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { typed = (typed + RU_KEYS[e.code]).slice(-6); const w = cheatIn(typed); if (w) { typed = ''; cheat(w); e.preventDefault(); return; } if (typed.endsWith('ЗИМ')) { e.preventDefault(); return; } }
     if (e.code === 'KeyV' && !touch && opened && live() && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       if (!e.repeat) {
@@ -3646,7 +3962,7 @@ function create(data, character) {
       }
       return;
     }
-    if ((e.code === 'KeyF' || e.code === 'KeyE') && driving()) { e.preventDefault(); if (!e.repeat) act(); return; }
+    if ((e.code === 'KeyF' || e.code === 'KeyE') && driving()) { e.preventDefault(); if (!e.repeat && !(e.code === 'KeyE' && toggleSwim())) act(); return; }
     if (e.code === 'KeyQ' && driving()) { e.preventDefault(); if (!e.repeat) switchGun(); return; }
     if (e.code === 'KeyM' && opened && !e.repeat && (mapOpen || driving())) { e.preventDefault(); mapOpen ? closeMap() : openMap(); return; }
     if (e.code === 'KeyG' && driving() && !e.repeat) { e.preventDefault(); routeGoal(); return; }
