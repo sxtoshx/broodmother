@@ -4,6 +4,7 @@
   var root = document.documentElement, running = new Map();
   var gentle = matchMedia('(prefers-reduced-motion: reduce)');
   var menu = document.getElementById('menu');
+  var hoverMenu = matchMedia('(any-hover:hover) and (any-pointer:fine)');
   var spotlight = null;
   function clearSpotlight() {
     if (spotlight) spotlight.classList.remove('is-spotlit');
@@ -11,7 +12,8 @@
   }
   function focusButton(event) {
     var button = event.currentTarget;
-    if (event.pointerType === 'touch' || !enabled() || root.matches('.section-open')) return;
+    if (!hoverMenu.matches || event.pointerType === 'touch' || !enabled() || root.matches('.section-open')) return;
+    if (event.type === 'focus' && !button.matches(':focus-visible')) return;
     clearSpotlight();
     // Use layout coordinates even when reversing a partially completed zoom.
     var parent = button.offsetParent.getBoundingClientRect();
@@ -31,9 +33,17 @@
   }
   menu.querySelectorAll('.menu-btn').forEach(function (button) {
     button.addEventListener('pointerenter', focusButton);
-    button.addEventListener('pointerleave', function () {
+    button.addEventListener('focus', focusButton);
+    button.addEventListener('blur', function () {
       if (spotlight === button) clearSpotlight();
     });
+    button.addEventListener('pointerleave', function () {
+      if (spotlight === button && !button.matches(':focus-visible')) clearSpotlight();
+    });
+  });
+  // A stationary pointer can still be over a card when Tab moves outside the menu.
+  document.addEventListener('focusin', function (event) {
+    if (!menu.contains(event.target) && event.target.matches(':focus-visible')) clearSpotlight();
   });
   addEventListener('blur', clearSpotlight);
   addEventListener('resize', clearSpotlight);
