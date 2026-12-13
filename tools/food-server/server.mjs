@@ -26,7 +26,6 @@ const SENT_DAYS = 40;
 const PUSH_TTL = '43200';
 const PUSH_HOSTS = [/^web\.push\.apple\.com$/, /\.push\.apple\.com$/, /^fcm\.googleapis\.com$/, /\.push\.services\.mozilla\.com$/, /\.notify\.windows\.com$/];
 const WIN_WORDS = { day: 'блюдо дня', week: 'блюдо недели', month: 'блюдо месяца' };
-const MAYOR_WORDS = { web: 'мэр Добрянки', phone: 'мэр недели' };
 const COMMENTS_PER_DAY = 50;
 const DAY_OFFSET = 5 * 3600_000;
 const MAX_REPORT = 500;
@@ -1034,13 +1033,13 @@ export function createApp({
   };
 
   const dishOf = (meal) => JSON.parse(meal.items)[0]?.name || 'тарелка';
-  const winMessage = (items, mayorWord) => {
+  const winMessage = (items) => {
     const plates = items.filter((i) => i.meal).sort((a, b) => b.end - a.end);
     const mayorToo = items.some((i) => i.kind === 'mayor');
-    if (!plates.length) return { title: 'Победа!', body: `Ты — ${mayorWord}: съел больше всех за неделю.`, url: './#board', tag: 'won' };
+    if (!plates.length) return { title: 'Победа!', body: 'Ты — мэр недели: съел больше всех за неделю.', url: './#board', tag: 'won' };
     const one = new Set(plates.map((i) => i.meal.id)).size === 1;
     const who = one ? `Твоя тарелка «${dishOf(plates[0].meal)}»` : 'Твои тарелки';
-    const body = `${who} — ${listRu(plates.map((i) => WIN_WORDS[i.kind]))}${mayorToo ? `, а ты — ${mayorWord}` : ''}.`;
+    const body = `${who} — ${listRu(plates.map((i) => WIN_WORDS[i.kind]))}${mayorToo ? ', а ты — мэр недели' : ''}.`;
     return { title: 'Победа!', body, url: `./#p${plates[0].meal.id}`, tag: 'won' };
   };
   const commentMessage = (unseen) => {
@@ -1064,7 +1063,7 @@ export function createApp({
     if (lastMayor?.user === user && t - weekStart(t) <= WIN_FRESH) items.push({ key: `won:mayor:${lastMayor.week}`, kind: 'mayor', end: weekStart(t) });
     return items.filter((i) => !q.sentKey.get(user, i.key));
   };
-  const deliver = async (user, { keys, message, phoneMessage = message }, t) => {
+  const deliver = async (user, { keys, message }, t) => {
     const payload = JSON.stringify(message);
     let delivered = false;
     for (const device of q.devices.all(user)) {
@@ -1089,7 +1088,7 @@ export function createApp({
     for (const phone of apns ? q.phones.all(user) : []) {
       let answer;
       try {
-        answer = await apns({ token: phone.token, sandbox: !!phone.sandbox }, phoneMessage);
+        answer = await apns({ token: phone.token, sandbox: !!phone.sandbox }, message);
       } catch (err) {
         logger(`apns to user ${user} failed: ${err.message}`);
         continue;
@@ -1114,7 +1113,7 @@ export function createApp({
         if (!flags) continue;
         const groups = [];
         const owed = flags.push_won ? owedWins(user, t, wins, lastMayor) : [];
-        if (owed.length) groups.push({ keys: owed.map((i) => i.key), message: winMessage(owed, MAYOR_WORDS.web), phoneMessage: winMessage(owed, MAYOR_WORDS.phone) });
+        if (owed.length) groups.push({ keys: owed.map((i) => i.key), message: winMessage(owed) });
         const lastComments = q.lastCommentsPush.get(user).at ?? 0;
         if (flags.push_comments && t - lastComments >= COMMENT_GAP) {
           const blocked = blockedOf(user);

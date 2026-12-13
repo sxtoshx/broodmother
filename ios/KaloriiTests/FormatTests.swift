@@ -86,7 +86,7 @@ private func perm(_ text: String) -> Millis {
         let post = try #require(feed.meals.first)
         #expect(Format.kcal(post).hasSuffix("ккал"))
         #expect(Format.joke(post)?.contains("шаурмы") == true)
-        #expect(Format.joke(post)?.contains("Добрянк") == false)
+        #expect(Format.joke(post)?.hasSuffix("убегать от участкового.") == true)
     }
 
     @Test func `a big photo shrinks to 1024 pixels on the long side as JPEG`() throws {

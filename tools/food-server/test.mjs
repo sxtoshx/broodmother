@@ -1471,7 +1471,7 @@ test('the reviewer code signs in a reviewer who passes the channel check, and no
 });
 
 test('the prompt and the pushes never name the town', async (t) => {
-  assert.doesNotMatch(SYSTEM, /Добрянк/);
+  assert.match(SYSTEM, /не называй фамилий и городов/);
   const box = apnsBox();
   const { app, at } = await scene(t, '2026-12-07T10:00:00', { apns: box.apns });
   const ann = await at('2026-12-07T10:00:00', 'token-ann');
@@ -1480,8 +1480,7 @@ test('the prompt and the pushes never name the town', async (t) => {
   app.clock.now = perm('2026-12-14T10:00:00');
   await app.notify();
   assert.equal(box.sent.length, 1);
-  assert.match(box.sent[0].message.body, /мэр/);
-  assert.doesNotMatch(box.sent[0].message.body, /Добрянк/);
+  assert.equal(box.sent[0].message.body, 'Ты — мэр недели: съел больше всех за неделю.');
 });
 
 test('the admin may delete anyone\'s plate and comment from the app, others may not', async (t) => {
@@ -1497,7 +1496,7 @@ test('the admin may delete anyone\'s plate and comment from the app, others may 
   assert.deepEqual(await app.feed(ann), []);
 });
 
-test('the website keeps its town in the mayor push, the iPhone gets the neutral word', async (t) => {
+test('the website and the iPhone get the same mayor push', async (t) => {
   const box = postbox(), phones = apnsBox();
   const { app, at } = await scene(t, '2026-12-07T10:00:00', { pusher: box.pusher, apns: phones.apns });
   const device = phone();
@@ -1507,7 +1506,7 @@ test('the website keeps its town in the mayor push, the iPhone gets the neutral 
   await app.call('/api/food/apns', { body: { token: TOKEN, sandbox: false }, session: ann });
   app.clock.now = perm('2026-12-14T10:00:00');
   await app.notify();
-  assert.match(device.read(box.sent[0].body).body, /мэр Добрянки/);
+  assert.deepEqual(device.read(box.sent[0].body), phones.sent[0].message);
   assert.match(phones.sent[0].message.body, /мэр недели/);
 });
 
