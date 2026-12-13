@@ -30,7 +30,6 @@ const DIALOGS = ['post', 'edit', 'ask', 'say', 'forget', 'story'];
 const BOT_CODE = /^\d{6}$/;
 const SCREENS = ['person', 'board', 'settings', 'inbox'];
 const WIN_WORDS = { day: 'блюдо дня', week: 'блюдо недели', month: 'блюдо месяца' };
-const NOTE = 'Тарелка попадает в ленту сразу после оценки. Отменить можно 10 секунд, удалить — когда угодно. Порцию и граммы правь бесплатно в течение суток, но не позже конца недели. «Пересчитать» спрашивает нейросеть ещё раз и стоит одну оценку, а оценок 10 в день. Реагировать можно только на чужие тарелки, одна реакция от человека — один голос. Блюдо дня, недели и месяца — пост с самым большим числом реакций за прошлый день, неделю и месяц. Мэр Добрянки — тот, кто съел больше всех за прошлую неделю. Фото удаляются через 30 дней, калории остаются, фото победителей остаются навсегда. Всё это видят только подписчики канала.';
 
 let session = localStorage.getItem(SESSION_KEY) || '', clientId = null, vapidKey = null, scriptReady = null;
 let scriptFailed = false, botSecret = '';
@@ -115,7 +114,7 @@ function api(path, body, keepalive) {
 }
 const lostAccess = (err) => { if (err.status === 403) check(); };
 
-const LOGIN_UNAVAILABLE = 'Браузер не смог загрузить вход Telegram. Попробуй другую сеть или браузер, затем нажми «Войти через Telegram» еще раз.';
+const LOGIN_UNAVAILABLE = 'Вход через Telegram не загрузился. Попробуй другую сеть или браузер.';
 
 function loadScript() {
   if (typeof window.Telegram?.Login?.auth === 'function') return Promise.resolve();
@@ -153,7 +152,7 @@ function prepare() {
   }, () => {});
   return loadScript().then(() => true, () => false);
 }
-const welcome = () => 'Сфоткай еду — нейросеть прикинет калории. Лента, истории и обжоры только для подписчиков канала ' + CHANNEL + '. Войди через Telegram, и мы проверим подписку.';
+const welcome = () => 'Фоткаешь еду, нейросеть считает калории. Только для подписчиков ' + CHANNEL + '.';
 const showGate = (text, recheck) => set({ phase: 'gate', gate: { text, recheck, note: '' } });
 function applyState(s) {
   if (s.eligible === 'ok') {
@@ -167,7 +166,7 @@ function applyState(s) {
     }
     return;
   }
-  if (s.eligible === 'not_subscribed') return showGate('Ты вошёл как ' + (s.name || 'кто-то') + ', но не подписан на канал ' + CHANNEL + '. Подпишись и нажми «Проверить ещё раз».', true);
+  if (s.eligible === 'not_subscribed') return showGate((s.name || 'Эй') + ', сначала подпишись на ' + CHANNEL + '.', true);
   if (s.eligible === 'telegram_down') return showGate('Telegram не ответил, подписку проверить не вышло.', true);
   showGate('Калории пока не подключены.', false);
 }
@@ -190,8 +189,8 @@ function login() {
     gateNote(scriptFailed ? LOGIN_UNAVAILABLE : 'Готовим вход через Telegram…');
     prepare().then((ready) => {
       if (state.phase !== 'gate' || session) return;
-      gateNote(ready ? (clientId ? 'Telegram загрузился. Нажми «Войти через Telegram» еще раз.' :
-        'Не удалось подготовить вход. Попробуй еще раз через несколько секунд.') : LOGIN_UNAVAILABLE);
+      gateNote(ready ? (clientId ? 'Telegram загрузился, нажми ещё раз.' :
+        'Вход ещё не готов. Попробуй через пару секунд.') : LOGIN_UNAVAILABLE);
     });
     return;
   }
@@ -553,7 +552,7 @@ function openAsk() {
 function recount(text) {
   const e = state.editing;
   if (!e || e.busy) return;
-  if (!text) return set({ editing: Object.assign({}, e, { askNote: 'Напиши, что на фото на самом деле.' }) });
+  if (!text) return set({ editing: Object.assign({}, e, { askNote: 'Напиши, что на фото.' }) });
   flushEdit();
   set({ editing: Object.assign({}, e, { busy: true, askNote: '' }) });
   api('/fix', { id: e.id, note: text }).then((r) => {
@@ -700,7 +699,7 @@ function checkPush() {
 function enablePush() {
   if (!vapidKey) {
     prepare();
-    return toast('Уведомления ещё загружаются, нажми через секунду.');
+    return toast('Секунду, уведомления ещё грузятся.');
   }
   set({ push: 'busy' });
   Notification.requestPermission().then((permission) => {
@@ -857,7 +856,7 @@ async function openBotLogin() {
 function enterBotCode(e) {
   e.preventDefault();
   const code = String(new FormData(e.currentTarget).get('code') || '').replace(/\D/g, '');
-  if (!BOT_CODE.test(code)) return gateNote('В коде шесть цифр. Скопируй его из сообщения бота.');
+  if (!BOT_CODE.test(code)) return gateNote('В коде шесть цифр.');
   if (state.botBusy) return;
   set({ botBusy: true });
   api('/bot/login', { secret: botSecret, code }).then((s) => {
@@ -874,15 +873,15 @@ function enterBotCode(e) {
 function BotLogin() {
   const start = state.botLink.slice(state.botLink.indexOf('start=') + 6);
   return html`<form class="bot-login" onSubmit=${enterBotCode}>
-    <p>1. Открой бота в Telegram и нажми «Запустить». Бот пришлёт код из шести цифр.</p>
+    <p>1. Открой бота и нажми «Запустить» — придёт код.</p>
     <a class="btn" href=${state.botLink}><${Icon} name="send" />Открыть бота</a>
-    <p>2. Введи код здесь, в этой вкладке.</p>
+    <p>2. Введи его здесь.</p>
     <div class="actions">
       <input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" spellcheck="false"
         placeholder="Код из бота" aria-label="Код из бота" required />
       <button type="submit" class="btn main" disabled=${state.botBusy}>Войти</button>
     </div>
-    <p class="bot-manual">Telegram не открылся? Найди в нём бота @${state.bot} и отправь ему сообщение: <code>/start ${start}</code></p>
+    <p class="bot-manual">Бот не открылся? Напиши @${state.bot}: <code>/start ${start}</code></p>
   </form>`;
 }
 
@@ -930,7 +929,7 @@ function Pins() {
   const home = state.home;
   const ids = () => RUBRICS.map((r) => state.home.pins[r.kind] && state.home.pins[r.kind].meal).filter((id) => id && !state.hidden[id] && state.known[id]);
   return html`<section class="pins" aria-labelledby="pinsTitle">
-    <div class="sec"><h2 id="pinsTitle"><${Icon} name="pin" />Лучшие</h2><span>по реакциям</span></div>
+    <div class="sec"><h2 id="pinsTitle"><${Icon} name="pin" />Лучшие</h2></div>
     <div id="pins" class="grid">${RUBRICS.map((r) => {
       if (!home) return html`<span key=${r.kind} class="tile ghost"></span>`;
       const pin = home.pins[r.kind], id = pin && pin.meal;
@@ -955,7 +954,7 @@ function Feed() {
     if (!byKey[key]) byKey[key] = groups[groups.push({ key, t: state.known[id].at, ids: [] }) - 1];
     byKey[key].ids.push(id);
   });
-  if (!groups.length) return html`<div id="feed"><p class="feed-empty">В ленте пусто. Нажми «Я поел» и будь первым.</p></div>`;
+  if (!groups.length) return html`<div id="feed"><p class="feed-empty">Пусто. Будь первым.</p></div>`;
   return html`<div id="feed">${groups.map((g) => {
     const stats = home.days.find((d) => dayKey(d.start) === g.key);
     return html`<section key=${g.key} class="day">
@@ -976,7 +975,6 @@ function Home({ hidden, pick, pickMany }) {
     <${Pins} />
     <${Feed} />
     ${home && home.more ? html`<button type="button" class="more" disabled=${state.loadingMore} onClick=${loadMore}>${state.loadingMore ? 'Загружаю…' : 'Показать ещё'}</button>` : null}
-    ${home ? html`<p class="note">${NOTE}</p>` : null}
   </section>`;
 }
 
@@ -996,13 +994,13 @@ function Person({ id }) {
   else {
     const ids = list();
     grid = ids.length ? html`<div class="grid">${ids.map((mid) => html`<${Tile} key=${mid} id=${mid} list=${list} />`)}</div>`
-      : html`<p class="empty">${me ? 'Тут будут твои тарелки. Нажми «Я поел» на главной.' : 'Фото пока нет.'}</p>`;
+      : html`<p class="empty">Тарелок пока нет.</p>`;
   }
   const status = (mayor ? 'Мэр Добрянки' : 'Житель Добрянки') + (loaded && p.last ? ', ел ' + when(p.last) : '');
   const streak = loaded && p.streak;
   let tag = null;
   if (streak && streak.now) tag = html`<${Icon} name="flame" />${streak.now} ${plural(streak.now, 'день', 'дня', 'дней')} подряд${streak.best > streak.now ? ' · рекорд ' + streak.best : ''}`;
-  else if (streak && me) tag = html`<${Icon} name="flame" />${streak.best ? 'Рекорд ' + streak.best + '. Поешь сегодня — начнётся новая серия' : 'Поешь сегодня — начнётся серия'}`;
+  else if (streak && me) tag = html`<${Icon} name="flame" />${streak.best ? 'Рекорд серии: ' + streak.best : 'Серии пока нет'}`;
   return html`<section id="person">
     <div class="person-head"><${Avatar} name=${name} src=${avatar} crowned=${mayor} /><div><h2>${name || BLANK}</h2><p>${loaded || mayor ? status : BLANK}</p>
       <span class=${'streak-tag' + (tag ? '' : ' unset') + (streak && !streak.now ? ' cold' : '')}>${tag || BLANK}</span></div></div>
@@ -1018,7 +1016,7 @@ function Spark({ chart }) {
 }
 function Profile({ p }) {
   if (!p.streak) {
-    return html`<div class="profile"><div class="pcard veil"><${Icon} name="eye-off" /><div class="pline"><b>Статистика скрыта</b><span>Серию, неделю и значки видит только сам человек</span></div></div></div>`;
+    return html`<div class="profile"><div class="pcard veil"><${Icon} name="eye-off" /><div class="pline"><b>Статистика скрыта</b></div></div></div>`;
   }
   const days = (p.chart || []).filter((v) => v !== null), sum = days.reduce((a, v) => a + v, 0), average = days.length ? Math.round(sum / days.length) : 0;
   const week = !p.chart ? 'калории скрыты' : sum ? 'в среднем ' + number(average) + ' ккал в день' : 'пока пусто';
@@ -1026,7 +1024,7 @@ function Profile({ p }) {
     <div class="pcard"><div class="pline"><b>Эта неделя</b><span>${week}</span></div>${p.chart ? html`<${Spark} chart=${p.chart} />` : null}</div>
     <div class="pcard small"><${Icon} name="utensils" /><div class="pline">${p.favorite
       ? html`<b>${p.favorite.name}</b><span>любимое блюдо, ${p.favorite.count} ${plural(p.favorite.count, 'тарелка', 'тарелки', 'тарелок')}</span>`
-      : html`<b>Любимого блюда пока нет</b><span>появится после первых тарелок</span>`}</div></div>
+      : html`<b>Любимого блюда пока нет</b><span>${BLANK}</span>`}</div></div>
     <div class="badges" aria-label="Значки">${p.badges.length ? p.badges.map((b) => html`<button key=${b.code} type="button" class="badge-chip" onClick=${() => toast(b.title + ': ' + b.why.charAt(0).toLowerCase() + b.why.slice(1))}>
       <${Icon} name=${BADGE_ICONS[b.code] || 'award'} />${b.title}${b.count ? ' ×' + b.count : ''}</button>`) : html`<span class="badges-none">Значков пока нет</span>`}</div>
   </div>`;
@@ -1041,7 +1039,7 @@ function Board() {
   } else {
     const m = b.mayor, list = b[period] || [];
     mayor = m ? html`<button type="button" class="mayor" onClick=${() => openPerson(m.id)}><${Avatar} name=${m.name} src=${m.avatar} crowned=${true} /><span><b>Мэр Добрянки: ${m.name}</b><small>Прошлая неделя${m.kcal === null ? '' : ', ' + number(m.kcal) + ' ккал'}</small></span></button><p class="race">Гонка за следующий срок</p>`
-      : html`<p class="race">Мэра выберут в понедельник: кто съест больше всех за неделю.</p>`;
+      : html`<p class="race">Мэра выберут в понедельник.</p>`;
     rows = list.length ? list.map((row, i) => html`<li key=${row.id} class=${row.me ? 'me' : ''}>
       <button type="button" class="row" onClick=${() => openPerson(row.id)}>
         <span class="place">${i + 1}</span><${Avatar} name=${row.name} src=${row.avatar} crowned=${!!(m && m.id === row.id)} />
@@ -1193,7 +1191,7 @@ function PostCard() {
   }, [id]);
   if (!meal || state.hidden[id]) return null;
   const hiddenKcal = kcalHidden(meal), mid = hiddenKcal ? 0 : middle(meal), minutes = Math.round(mid / RUN_KCAL_PER_MIN);
-  let sub = hiddenKcal ? 'Человек решил не показывать цифры' : 'От ' + number(meal.kcal_min) + ' до ' + number(meal.kcal_max) + ' ккал';
+  let sub = hiddenKcal ? BLANK : 'От ' + number(meal.kcal_min) + ' до ' + number(meal.kcal_max) + ' ккал';
   if (meal.detail) sub += '. Белки ' + meal.detail.protein + ' г, жиры ' + meal.detail.fat + ' г, углеводы ' + meal.detail.carbs + ' г';
   const likers = likersText(meal);
   const onTap = () => {
@@ -1308,7 +1306,7 @@ function AskCard({ e }) {
   if (!e) return null;
   return html`<form class="card" tabindex="-1" autofocus onSubmit=${(ev) => { ev.preventDefault(); recount(input.current.value.trim()); }}>
     <h3>Что на фото на самом деле?</h3>
-    <p class="ask-hint">Нейросеть посмотрит ещё раз с твоей подсказкой. Это одна оценка из 10 на сегодня.</p>
+    <p class="ask-hint">Минус одна оценка на сегодня.</p>
     <input ref=${input} type="text" maxlength="200" autocomplete="off" enterkeyhint="send" placeholder="это курица, а не свинина" aria-label="Подсказка нейросети" disabled=${e.busy} />
     <p class="sheet-note" role="status">${e.busy ? 'Нейросеть пересчитывает…' : e.askNote}</p>
     <div class="ask-actions">
@@ -1323,9 +1321,9 @@ function Switch({ icon, label, hint, on, disabled, onChange }) {
     <input type="checkbox" role="switch" class="switch" checked=${!!on} disabled=${disabled} onChange=${(e) => onChange(e.target.checked)} /></label>`;
 }
 const PUSH_HINTS = {
-  install: 'На айфоне уведомления работают только в приложении на экране «Домой»: Safari → Поделиться → На экран «Домой».',
+  install: 'На айфоне работают только с экрана «Домой»: Поделиться → На экран «Домой».',
   unsupported: 'Этот браузер не умеет уведомления.',
-  denied: 'Уведомления запрещены в настройках телефона. Разреши их для КАЛорий и вернись сюда.',
+  denied: 'Разреши уведомления для КАЛорий в настройках телефона.',
 };
 function Settings() {
   const st = state.settings, push = state.push, ready = !!st;
@@ -1334,30 +1332,30 @@ function Settings() {
     <h3>Уведомления</h3>
     <div class="group">
       ${PUSH_HINTS[push] ? html`<div class="item hint"><${Icon} name="bell" /><span class="item-text"><b>Уведомления</b><small>${PUSH_HINTS[push]}</small></span></div>`
-        : html`<${Switch} icon="bell" label="Уведомления" hint="Не больше 3 в день, ночью молчим" on=${push === 'on'} disabled=${push === 'busy' || push === 'checking'} onChange=${(on) => (on ? enablePush() : disablePush())} />`}
-      ${flag('push_won', 'trophy', 'Победы и мэр недели', 'Блюдо дня, недели и месяца')}
-      ${flag('push_replies', 'reply', 'Ответы и упоминания', 'Когда тебе отвечают или зовут по имени')}
-      ${flag('push_comments', 'message-circle', 'Комментарии к моим тарелкам', 'Одной сводкой, не чаще раза в 2 часа')}
-      ${flag('push_reactions', 'smile-plus', 'Реакции на мои тарелки', 'Одной сводкой, не чаще раза в 2 часа')}
-      ${flag('push_streak', 'flame', 'Серия под угрозой', 'В 20:00, если сегодня ещё пусто')}
+        : html`<${Switch} icon="bell" label="Уведомления" on=${push === 'on'} disabled=${push === 'busy' || push === 'checking'} onChange=${(on) => (on ? enablePush() : disablePush())} />`}
+      ${flag('push_won', 'trophy', 'Победы и мэр недели')}
+      ${flag('push_replies', 'reply', 'Ответы и упоминания')}
+      ${flag('push_comments', 'message-circle', 'Комментарии к моим тарелкам')}
+      ${flag('push_reactions', 'smile-plus', 'Реакции на мои тарелки')}
+      ${flag('push_streak', 'flame', 'Серия под угрозой')}
     </div>
     <h3>Приватность</h3>
     <div class="group">
-      ${flag('hide_rank', 'crown', 'Не участвовать в рейтингах', 'Тарелки не попадут в «Обжоры», мэры и блюда дня')}
-      ${flag('hide_stats', 'chart-column', 'Скрыть мою статистику', 'Серия, значки, неделя и любимое блюдо')}
-      ${flag('hide_kcal', 'eye-off', 'Скрыть мои калории', 'Другие видят фото и блюда без цифр')}
+      ${flag('hide_rank', 'crown', 'Не участвовать в рейтингах')}
+      ${flag('hide_stats', 'chart-column', 'Скрыть мою статистику')}
+      ${flag('hide_kcal', 'eye-off', 'Скрыть мои калории')}
     </div>
     <h3>Аккаунт</h3>
     <div class="group">
       <button type="button" class="item" onClick=${leave}><${Icon} name="log-out" /><span class="item-text"><b>Выйти</b></span></button>
-      <button type="button" class="item danger" onClick=${() => { set({ forgetNote: '' }); openLayer('forget'); }}><${Icon} name="trash-2" /><span class="item-text"><b>Удалить все мои данные</b><small>Тарелки, фото, комментарии — навсегда</small></span></button>
+      <button type="button" class="item danger" onClick=${() => { set({ forgetNote: '' }); openLayer('forget'); }}><${Icon} name="trash-2" /><span class="item-text"><b>Удалить все мои данные</b></span></button>
     </div>
   </section>`;
 }
 function ForgetCard() {
   return html`<div class="card" tabindex="-1" autofocus>
     <h3>Удалить все твои данные?</h3>
-    <p class="ask-hint">Удалим твои тарелки, фото, комментарии, реакции под твоими тарелками и настройки. Реакции, которые ты ставил другим, останутся без имени, чтобы прошлые победители не поменялись. Вернуть ничего не получится.</p>
+    <p class="ask-hint">Сотрём тарелки, фото, комментарии и настройки. Вернуть не получится. Твои реакции на чужих тарелках останутся, но без имени.</p>
     <p class="sheet-note" role="status">${state.forgetting ? 'Удаляю…' : state.forgetNote}</p>
     <div class="ask-actions">
       <button type="button" class="btn" onClick=${() => closeLayer('forget')}>Отмена</button>
@@ -1457,7 +1455,7 @@ function Inbox() {
   if (!box) {
     return html`<section id="inbox" class="inbox"><h3>${BLANK}</h3><ul class="inbox-list">${Array.from({ length: GHOST_INBOX }, (_, k) => html`<li key=${k}><span class="inbox-row wait"><span class="ava"></span><span class="inbox-text"><i></i><i></i></span></span></li>`)}</ul></section>`;
   }
-  if (!box.items.length) return html`<section id="inbox" class="inbox"><p class="empty">${box.error || 'Пока тихо. Сюда придут ответы, упоминания, реакции и победы.'}</p></section>`;
+  if (!box.items.length) return html`<section id="inbox" class="inbox"><p class="empty">${box.error || 'Пока тихо.'}</p></section>`;
   const fresh = box.items.filter((i) => box.fresh.includes(i.id)), old = box.items.filter((i) => !box.fresh.includes(i.id));
   return html`<section id="inbox" class="inbox">
     ${fresh.length ? html`<h3>Новые</h3><ul class="inbox-list">${fresh.map((i) => html`<${InboxRow} key=${i.id} i=${i} />`)}</ul>` : null}

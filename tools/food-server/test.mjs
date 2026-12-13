@@ -240,7 +240,7 @@ test('daily limits come from the database, so a restart does not reset them', as
   const second = await serve(t, { dir, clock, userLimit: 2, dailyLimit: 3 });
   const blocked = await second.upload(ann, jpeg(3));
   assert.equal(blocked.status, 429);
-  assert.match((await blocked.json()).error, /не больше 2 оценок/);
+  assert.match((await blocked.json()).error, /Завтра снова 2\./);
   const bob = await second.login('token-bob');
   assert.equal((await second.upload(bob, jpeg(4))).status, 200);
   assert.equal((await second.upload(bob, jpeg(5))).status, 429);
@@ -320,7 +320,7 @@ test('people on the short list get three estimates a day, fixes included, everyo
   assert.equal(third.left, 0);
   const fourth = await app.upload(bob, jpeg(3));
   assert.equal(fourth.status, 429);
-  assert.match((await fourth.json()).error, /не больше 3 оценок в день/);
+  assert.match((await fourth.json()).error, /Завтра снова 3\./);
   assert.equal((await app.upload(ann, jpeg(4))).status, 200);
   app.clock.now += 24 * 3600_000;
   assert.equal((await (await app.call('/api/food/me', { session: bob })).json()).left, 3);
@@ -393,7 +393,7 @@ test('a fix counts toward the daily limit, a gateway error gives it back, and at
   paid = 0;
   const blocked = await app.fix(ann, id);
   assert.equal(blocked.status, 429);
-  assert.match((await blocked.json()).error, /поправки тоже считаются/);
+  assert.match((await blocked.json()).error, /Оценки на сегодня кончились/);
   assert.equal(paid, 0);
 });
 
@@ -959,7 +959,7 @@ test('edits and recounts are open for a day after posting, deleting always', asy
   app.clock.now += 2 * 3600_000;
   const late = await edit(app, ann, id, [{ base: 0, grams: 100 }]);
   assert.equal(late.status, 409);
-  assert.match((await late.json()).error, /сутки/);
+  assert.match((await late.json()).error, /Поправить уже нельзя/);
   assert.equal((await app.fix(ann, id)).status, 409);
   assert.equal(paid, 1);
   assert.equal((await app.call('/api/food/delete', { body: { id }, session: ann })).status, 200);

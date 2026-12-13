@@ -187,7 +187,7 @@ const DAY = 24 * 3600_000;
 const PHOTO_DAYS = 30;
 const EDIT_MS = 24 * 3600_000;
 const PERSON_PAGE = 90;
-const LATE = 'Править можно сутки после публикации и только до конца её недели. Удалить можно всегда.';
+const LATE = 'Поправить уже нельзя, только удалить.';
 const SESSION_DAYS = 30;
 const MEMBER_TTL = 10 * 60_000;
 const PHOTO_URL_TTL = 6 * 3600_000;
@@ -636,7 +636,7 @@ export function createApp({
 
   let inflight = 0;
   const spend = async (user, work) => {
-    if (left(user) <= 0) throw new Fail(429, `На сегодня хватит: не больше ${limitOf(user)} ${plural(limitOf(user), 'оценки', 'оценок', 'оценок')} в день, поправки тоже считаются. Завтра посчитаем ещё.`);
+    if (left(user) <= 0) throw new Fail(429, `Оценки на сегодня кончились. Завтра снова ${limitOf(user)}.`);
     if (q.allAttempts.get(dayStart(now())).n >= dailyLimit) throw new Fail(429, 'Нейросеть на сегодня объелась. Приходи завтра.');
     if (inflight >= inflightLimit) throw new Fail(429, 'Нейросеть жуёт чужие тарелки. Попробуй через минуту.');
     inflight += 1;
