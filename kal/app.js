@@ -30,6 +30,7 @@ const SCREENS = ['person', 'board', 'settings'];
 const NOTE = 'Тарелка попадает в ленту сразу после оценки. Отменить можно 10 секунд, удалить — когда угодно. Порцию и граммы правь бесплатно в течение суток, но не позже конца недели. «Пересчитать» спрашивает нейросеть ещё раз и стоит одну оценку, а оценок 10 в день. Реагировать можно только на чужие тарелки, одна реакция от человека — один голос. Блюдо дня, недели и месяца — пост с самым большим числом реакций за прошлый день, неделю и месяц. Мэр Добрянки — тот, кто съел больше всех за прошлую неделю. Фото удаляются через 30 дней, калории остаются, фото победителей остаются навсегда. Всё это видят только подписчики канала.';
 
 let session = localStorage.getItem(SESSION_KEY) || '', clientId = null, vapidKey = null, scriptReady = null;
+let scriptFailed = false, botLoginEnabled = false, botPending = false, botHandoff = null;
 let pendingLink = /^#(p\d+|board)$/.test(location.hash) ? location.hash : '';
 let state = {
   phase: session ? 'app' : 'boot',
@@ -111,20 +112,46 @@ function api(path, body, keepalive) {
 }
 const lostAccess = (err) => { if (err.status === 403) check(); };
 
+const LOGIN_UNAVAILABLE = 'Браузер не смог загрузить вход Telegram. Попробуй другую сеть или браузер, затем нажми «Войти через Telegram» еще раз.';
+
 function loadScript() {
-  scriptReady = scriptReady || new Promise((resolve, reject) => {
+  if (typeof window.Telegram?.Login?.auth === 'function') return Promise.resolve();
+  if (scriptReady) return scriptReady;
+
+  scriptReady = new Promise((resolve, reject) => {
     const s = document.createElement('script');
+    const finish = (ok) => {
+      clearTimeout(timer);
+      s.onload = s.onerror = null;
+      if (ok) {
+        scriptFailed = false;
+        resolve();
+      } else {
+        s.remove();
+        scriptReady = null;
+        scriptFailed = true;
+        reject(new Error(LOGIN_UNAVAILABLE));
+      }
+    };
+    const timer = setTimeout(() => finish(false), 10000);
     s.src = LOGIN_SCRIPT;
     s.async = true;
-    s.onload = resolve;
-    s.onerror = () => { scriptReady = null; reject(); };
+    s.onload = () => finish(typeof window.Telegram?.Login?.auth === 'function');
+    s.onerror = () => finish(false);
     document.head.appendChild(s);
   });
   return scriptReady;
 }
 function prepare() {
-  if (!clientId) api('/config').then((c) => { clientId = c.client_id; vapidKey = c.vapid || null; }, () => {});
-  loadScript().catch(() => {});
+  if (!clientId) api('/config').then((c) => {
+    clientId = c.client_id;
+    vapidKey = c.vapid || null;
+    if (c.bot_login && !botLoginEnabled) {
+      botLoginEnabled = true;
+      rerender();
+    }
+  }, () => {});
+  return loadScript().then(() => true, () => false);
 }
 const welcome = () => 'Сфоткай еду — нейросеть прикинет калории. Лента, истории и обжоры только для подписчиков канала ' + CHANNEL + '. Войди через Telegram, и мы проверим подписку.';
 const showGate = (text, recheck) => set({ phase: 'gate', gate: { text, recheck, note: '' } });
@@ -159,14 +186,20 @@ function signOut() {
 }
 const gateNote = (note) => set((s) => ({ gate: Object.assign({}, s.gate, { note }) }));
 function login() {
-  if (!window.Telegram || !Telegram.Login || !clientId) {
-    gateNote('Вход через Telegram ещё загружается, нажми через секунду.');
-    prepare();
+  if (typeof window.Telegram?.Login?.auth !== 'function' || !clientId) {
+    gateNote(scriptFailed ? LOGIN_UNAVAILABLE : 'Готовим вход через Telegram…');
+    prepare().then((ready) => {
+      if (state.phase !== 'gate' || session) return;
+      gateNote(ready ? (clientId ? 'Telegram загрузился. Нажми «Войти через Telegram» еще раз.' :
+        'Не удалось подготовить вход. Попробуй еще раз через несколько секунд.') : LOGIN_UNAVAILABLE);
+    });
     return;
   }
   Telegram.Login.auth({ client_id: Number(clientId), scope: ['profile'] }, (data) => {
     if (!data || data.error || !data.id_token) return gateNote(data && data.error ? 'Вход не удался: ' + data.error : 'Вход отменён.');
     api('/login', { id_token: data.id_token }).then((s) => {
+      if (session) return;
+      botHandoff = null;
       session = s.session;
       localStorage.setItem(SESSION_KEY, session);
       applyState(s);
@@ -776,6 +809,50 @@ function Bar() {
   </div></header>`;
 }
 
+async function startBotLogin() {
+  if (botPending || session) return;
+  botPending = true;
+  botHandoff = null;
+  gateNote('Готовим запасной вход…');
+  try {
+    const handoff = await api('/desktop/start', {});
+    if (session) return;
+    if (!/^tg:\/\/resolve\?domain=[A-Za-z0-9_]{5,32}&start=kal_[A-Za-z0-9_-]{22}$/.test(handoff.link)) {
+      throw new Error('Ссылка на бота не загрузилась.');
+    }
+    botHandoff = handoff;
+    gateNote('Открой бота в приложении Telegram, нажми «Старт» и введи код сюда.');
+  } catch (e) {
+    if (!session) gateNote(e.message);
+  } finally {
+    botPending = false;
+    rerender();
+  }
+}
+
+async function finishBotLogin(event) {
+  event.preventDefault();
+  if (botPending || session || !botHandoff) return;
+  const code = String(new FormData(event.currentTarget).get('code') || '').trim().toUpperCase();
+  if (!/^[0-9A-F]{8}$/.test(code)) return gateNote('Нужны все 8 символов кода из бота.');
+  botPending = true;
+  gateNote('Проверяем код…');
+  try {
+    const { id, proof } = botHandoff;
+    const s = await api('/desktop/finish', { id, proof, code });
+    if (session) return;
+    botHandoff = null;
+    session = s.session;
+    localStorage.setItem(SESSION_KEY, session);
+    applyState(s);
+  } catch (e) {
+    if (!session) gateNote(e.message);
+  } finally {
+    botPending = false;
+    rerender();
+  }
+}
+
 function Gate() {
   const g = state.gate;
   return html`<section id="gate" class="gate">
@@ -783,9 +860,17 @@ function Gate() {
     <p>${g.text}</p>
     <div class="actions">
       ${session ? null : html`<button type="button" class="btn main" onClick=${login}><${Icon} name="send" />Войти через Telegram</button>`}
+      ${!session && botLoginEnabled ? html`<button type="button" class="btn" disabled=${botPending} onClick=${startBotLogin}>${botHandoff ? 'Новый код' : 'Войти через бота'}</button>` : null}
       ${g.recheck ? html`<button type="button" class="btn" onClick=${check}><${Icon} name="refresh-cw" />Проверить ещё раз</button>` : null}
       ${session ? html`<button type="button" class="btn" onClick=${signOut}><${Icon} name="log-out" />Выйти</button>` : null}
     </div>
+    ${!session && botHandoff ? html`
+      <form class="actions desktop-code" onSubmit=${finishBotLogin}>
+        <a class="btn" href=${botHandoff.link}>Открыть бота в Telegram</a>
+        <input name="code" class="input" type="text" maxlength="8" autocomplete="one-time-code" spellcheck="false"
+          aria-label="Код из Telegram" placeholder="Код из Telegram" required />
+        <button type="submit" class="btn main" disabled=${botPending}>Подтвердить</button>
+      </form>` : null}
     <p class="gate-note" role="status">${g.note}</p>
   </section>`;
 }
