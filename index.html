@@ -2,7 +2,7 @@
 <html lang="ru" class="winter bm-site" data-fx-control="adhd">
 <head>
 <meta charset="utf-8">
-<meta name="bm-release" content="2026121311">
+<meta name="bm-release" content="2026121312">
 <script defer src="js/site-release.js?v=1"></script>
 <style>@view-transition{navigation:auto}</style>
 <script>try{if(localStorage.getItem('bmSerious')==='1')document.documentElement.classList.add('serious')}catch(e){}if(!document.documentElement.classList.contains('serious'))document.documentElement.classList.add('web-pending');if(/^#food/.test(location.hash))location.replace('kal/')</script>
@@ -2905,7 +2905,7 @@ html.serious .sheet-back{border-color:#777}
   var gtaBtn=document.getElementById('gtaBtn');
   gtaBtn.addEventListener('click',function(){
     gtaBtn.disabled=true;
-    import('./js/gta.js?v=drive-fatah1').then(function(m){return m.open({loot:loot,saveLoot:saveLoot})})
+    import('./js/gta.js?v=vehicle-dyno1').then(function(m){return m.open({loot:loot,saveLoot:saveLoot})})
       .catch(function(e){console.error(e);toast('GTA VI опять перенесли: видюха не тянет')})
       .then(function(){gtaBtn.disabled=false});
   });

@@ -1,4 +1,9 @@
 import * as THREE from './three.min.js';
+import { sessionJobs, routeRibbon } from './gta-session.mjs?v=1';
+import { drivingCues, tyreTracks } from './gta-drive-feel.mjs?v=2';
+import { newEngineMix, updateEngineMix } from './gta-engine-audio.mjs?v=1';
+import { DRIVER_SEAT, newVehicleCamera, mouseVehicleCamera, updateVehicleCamera, avoidVehicleWall } from './gta-vehicle-camera.mjs?v=1';
+import { newCabinMotion, advanceCabinMotion } from './gta-cabin-motion.mjs?v=1';
 import { loadCharacter } from './gta-character.mjs?v=1';
 import { HANDLING, advanceHandling, resetHandling } from './gta-driving.mjs?v=1';
 
@@ -304,13 +309,20 @@ function cabinRadioFace() {
     ctx.stroke();
     ctx.fillStyle = '#e9c9ed'; fitText(ctx, label, x, 172, 87, 16, 700);
   };
-  let drawn = null;
+  let drawn = null, titleBefore = '', titleWidth = 0, titleStart = 0, lastOffset = -1;
   return {
     map,
     draw(tuner) {
-      if (drawn === tuner) return;
-      drawn = tuner;
       const { active = false, title = 'Включи радио', time = '', progress = 0, volume = 0, canSeek = false, canGoBack = false, cursor = false } = tuner || {};
+      const clock = performance.now(), font = '700 22px GCraft, monospace';
+      if (titleBefore !== title) {
+        titleBefore=title; titleStart=clock;
+        ctx.font=font; titleWidth=ctx.measureText(title).width;
+      }
+      const repeat = titleWidth > 242, cycle = Math.ceil(titleWidth + 32);
+      const offset = repeat ? Math.floor(Math.max(0,clock-titleStart-700)*.046) % cycle : 0;
+      if (drawn===tuner && lastOffset===offset) return;
+      drawn=tuner; lastOffset=offset;
       rect('#10091a', 0, 0, 512, 224);
       rect('#ec489e', 7, 7, 498, 209);
       rect('#ff99d5', 11, 11, 490, 4);
@@ -324,7 +336,13 @@ function cabinRadioFace() {
       rect(active ? '#81ffa2' : '#7b698b', 134, 64, 8, 8);
       ctx.fillStyle = '#ffd960'; fitText(ctx, 'ДОБРЯНКА FM', 210, 68, 127, 17, 700);
       ctx.fillStyle = '#dfc9ed'; fitText(ctx, time, 349, 68, 68, 15, 700);
-      ctx.fillStyle = active ? '#91ffe5' : '#d8cade'; fitText(ctx, title, 256, 100, 242, 22, 700);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(135,79,242,35); ctx.clip();
+      ctx.font=font; ctx.textAlign='left'; ctx.textBaseline='middle';
+      ctx.fillStyle=active ? '#91ffe5' : '#d8cade';
+      ctx.fillText(title,135-offset,100);
+      if(repeat) ctx.fillText(title,135-offset+cycle,100);
+      ctx.restore();
       rect('#2b2442', 133, 121, 246, 8);
       rect(active ? '#89ffe3' : '#c761a2', 133, 121, 246 * clamp(progress, 0, 1), 8);
       ctx.fillStyle = '#e9c9ed'; fitText(ctx, 'ГРОМКОСТЬ', 66, 76, 82, 13, 700);
@@ -516,16 +534,17 @@ function playerEyes(hero, mat) {
   for (const item of Object.values(items)) { item.position.set(0, -.395, -.072); rightElbow.add(item); }
   scene.add(fill, key, ...arms, cabin.root);
   const ease = (a, b, dt, rate = 11) => a + (b - a) * (1 - Math.exp(-rate * dt));
-  let elapsed = 0, charmTime = 0, hold = 0, shownItem = null, gait = 0, run = 0, air = 0, land = 0, yawSway = 0, pitchSway = 0, lastYaw = null, lastPitch = null, airborne = false;
+  let elapsed = 0, hold = 0, shownItem = null, gait = 0, run = 0, air = 0, land = 0, yawSway = 0, pitchSway = 0, lastYaw = null, lastPitch = null, airborne = false;
   const syncSkin = (view, source) => { view.geometry = source.geometry; view.material = source.material; };
   return {
     pickRadio(x, y) { return cabin.root.visible ? cabin.pickRadio(x, y, cam) : null; },
-    draw(renderer, camera, player, gun, kick, yaw, pitch, dt, tuner) {
+    draw(renderer, camera, player, gun, kick, yaw, pitch, dt, tuner, ride) {
       const foot = !!player.foot, fov = foot ? 64 : camera.fov;
       if (cam.aspect !== camera.aspect || cam.fov !== fov) { cam.aspect = camera.aspect; cam.fov = fov; cam.updateProjectionMatrix(); }
-      cam.position.y = foot ? 0 : CABIN_EYE_LIFT;
-      cam.rotation.set(foot ? 0 : -pitch, foot ? 0 : wrap(yaw - player.heading), 0, 'YXZ');
+      cam.position.set(foot ? 0 : ride.x, foot ? 0 : CABIN_EYE_LIFT + ride.y, foot ? 0 : ride.z);
+      cam.rotation.set(foot ? 0 : -(pitch + ride.pitch), foot ? 0 : wrap(yaw - player.heading), foot ? 0 : ride.roll, 'YXZ');
       cabin.root.visible = !foot;
+      if (!foot) cabin.root.rotation.set(ride.bodyPitch, 0, ride.bodyRoll);
       if (foot) {
         const speed = Math.abs(hero.speed), step = hero.t * 1.6, inAir = (hero.jy || 0) > .02;
         elapsed += dt;
@@ -564,10 +583,7 @@ function playerEyes(hero, mat) {
         const spin = clamp(player.steer || 0, -1, 1) * WHEEL_TRAVEL / 2;
         const angle = ease(cabin.wheel.rotation.z, spin, dt, 13);
         cabin.wheel.rotation.z = Math.abs(angle - spin) < .0005 ? spin : angle;
-        charmTime += dt;
-        const motion = clamp(Math.abs(player.speed) / 20, 0, 1);
-        cabin.charm.rotation.z = ease(cabin.charm.rotation.z, -.145 * (player.steer || 0) * motion + Math.sin(charmTime * 5.2) * (.018 + .052 * motion), dt);
-        cabin.charm.rotation.x = ease(cabin.charm.rotation.x, Math.sin(charmTime * 6.7) * .048 * motion, dt);
+        cabin.charm.rotation.set(ride.charmX, 0, ride.charmZ);
         cabin.update(player.speed, tuner);
       }
       for (const arm of arms) arm.visible = foot;
@@ -1214,6 +1230,11 @@ function create(data, character) {
   dlg.id = 'gta'; dlg.tabIndex = -1; dlg.setAttribute('aria-label', 'GTA VI: Добрянка');
   dlg.innerHTML = `<div class="g-hurt"></div><div class="g-flash"></div><div class="g-pad"><div class="g-joy"></div><div class="g-stick"><i></i></div><button type="button" class="g-act" data-act>ВЫЙТИ</button><button type="button" class="g-jump" data-k="hand">ПРЫЖОК</button></div><div class="g-hud"><button type="button" class="g-x bm-back bm-icon" aria-label="Выйти на сайт"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button><button type="button" class="g-gear" aria-label="Настройки">${ico('gear')}</button><div class="g-quest" role="button" aria-label="Цель и маршрут"></div><button type="button" class="g-nav" hidden aria-label="Карта и навигация"><canvas width="44" height="44"></canvas><span></span></button><div class="g-aim" hidden></div><div class="g-stats"><div class="g-wanted" aria-label="Розыск">${`<span>${ico('star')}</span>`.repeat(5)}</div><div class="g-gold"></div><div class="g-hprow">${ico('heart')}<div class="g-hp"><i></i></div></div><div class="g-stam" hidden><i></i></div><div class="g-loot"></div><div class="g-race"></div><div class="g-job"></div><button type="button" class="g-gun" aria-label="Сменить ствол"></button></div><div class="g-radio" hidden></div><div class="g-mapbox"><div class="g-weather"></div><canvas class="g-map" width="400" height="400" role="button" aria-label="Карта и навигация"></canvas></div><div class="g-speed" hidden><b>0</b><small>КМ/Ч</small></div><div class="g-ann" aria-live="polite"></div><div class="g-hint"></div></div><div class="g-full" hidden><canvas></canvas><div class="g-ftip" hidden></div><div class="g-fz"><button type="button" data-z="in" aria-label="Приблизить">+</button><button type="button" data-z="out" aria-label="Отдалить">−</button><button type="button" data-z="me" aria-label="К себе">${ico('pin')}</button></div><button type="button" class="g-fx" aria-label="Закрыть карту">X</button></div><div class="g-screen"><div></div></div>`;
   dlg.prepend(renderer.domElement);
+  const speedInk = document.createElement('span');
+  speedInk.className = 'g-speed-ink';
+  speedInk.setAttribute('aria-hidden','true');
+  speedInk.innerHTML = '<svg viewBox="0 0 1000 500" preserveAspectRatio="none"><path d="M-20 88L112 138 M-8 180L62 193 M-18 352L135 318 M-12 465L122 398 M1020 87L889 138 M1008 181L938 194 M1018 353L865 318 M1012 466L878 398"/></svg>';
+  renderer.domElement.after(speedInk);
   document.body.append(dlg);
   dlg.querySelector(".g-screen").firstElementChild.classList.add("bm-dialog-card");
   const $ = s => dlg.querySelector(s), annEl = $('.g-ann'), hintEl = $('.g-hint'), scr = $('.g-screen'), hud = $('.g-hud');
@@ -1709,7 +1730,7 @@ function create(data, character) {
   const trackLen = trackCurve.getLength(), segLen = trackLen / TR.NS, raceProg = c => c.lap * TR.NS + c.ti;
   const dist = m => m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',') + ' км' : Math.round(m / 10) * 10 + ' м';
   const racePlace = () => 1 + race.cars.filter(c => c !== race.car && c.lap * TR.NS + c.ti > race.car.lap * TR.NS + race.car.ti).length;
-  let zone = 'city', room = null, stripHype = 0, beatAt = 0, spinning = false;
+  let zone = 'city', room = null, stripHype = 0, beatAt = 0;
   function enterRoom(d) {
     room = rooms[d.kind]; zone = 'inside';
     hero.pos.set(room.ox, 0, room.oz - 5.2); hero.heading = 0; hero.vel.set(0, 0, 0); hero.speed = 0; hero.y = 0;
@@ -1749,6 +1770,8 @@ function create(data, character) {
 
   let site, state = 'title', opened = false, paused = [], last = 0, now = 0, hp = 100, heat = 0, bust = 0, invuln = 0, dyingT = 0, cause = '', shakeAmt = 0;
   let fireCD = 0, aimT = 0, lastHurt = 0, lastKill = -99, streak = 0, firstBlood = true, spawnCD = 0, hintUntil = 0, run = {}, doorNear = null, shopDoor = null, winT = 0;
+  let pendingSpin = null;
+  const sessionTasks = sessionJobs();
   const cops = [], keys = {}, held = { up: new Set(), down: new Set(), left: new Set(), right: new Set(), fire: new Set(), hand: new Set() }, shown = {};
   const touch = matchMedia('(pointer:coarse)').matches;
   const on = k => keys[k] || (held[k] ? held[k].size > 0 : false);
@@ -1756,18 +1779,45 @@ function create(data, character) {
   const rd = V(0, 0, 1), canLock = !touch && !!renderer.domElement.requestPointerLock;
   let firstPerson = false, cameraWasFirstPerson = false, eyes = null, holsteredGun = null, viewKick = 0;
   const eyeView = () => firstPerson && state === 'play';
+  let cabinMotion = newCabinMotion(), cabinVehicle = null, cabinImpact = 0;
   const canOrbitHere = () => zone !== 'inside' || eyeView();
   const free = () => locked && canOrbitHere();
   const orbit = () => (locked || touch) && canOrbitHere();
+  let vehicleCamera = null, cameraCar = null;
   function lookBy(dx, dy) {
+    if (!player.foot && vehicleCamera && cameraCar === player && zone !== 'inside') {
+      mouseVehicleCamera(vehicleCamera, dx, dy, eyeView());
+      lastLook = now;
+      return;
+    }
     camYaw -= dx;
     camPitch = eyeView() ? clamp(camPitch + dy, -.85, .85) : clamp(camPitch + dy, -.45, 1.05);
     lastLook = now;
   }
   const joy = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, camTouch = { id: null, x: 0, y: 0 };
 
-  let ac, master, eng, engGain, sir, sirGain, noiseBuf;
-  const bus = {};
+  const skidTracks = tyreTracks(groundY);
+  scene.add(skidTracks.mesh);
+  let driveCues = drivingCues(0,1,0,false,0), speedInkAlpha = 0;
+  let ac, master, sir, sirGain, noiseBuf, motorFilter;
+  const bus = {}, oneShots = new Set();
+  function trackOneShot(source, kind, ...nodes) {
+    const shot = {source,kind,dispose};
+    function dispose() {
+      if (!oneShots.delete(shot)) return;
+      source.onended = null;
+      source.disconnect();
+      for (const node of nodes) node.disconnect();
+    }
+    oneShots.add(shot);
+    source.onended = dispose;
+  }
+  function stopOneShots(kind) {
+    for (const shot of oneShots) if (!kind || shot.kind===kind) {
+      try { shot.source.stop(); } catch (_) {}
+      shot.dispose();
+    }
+  }
   function savePrefs() { try { localStorage.setItem('gtaPrefs', JSON.stringify(prefs)); } catch (e) {} }
   const serious = document.documentElement.classList.contains('serious');
   const radioOn = () => prefs.fm && prefs.music > 0 && !serious;
@@ -1790,24 +1840,33 @@ function create(data, character) {
     master = ac.createGain(); master.connect(limiter).connect(ac.destination);
     for (const k of ['sfx', 'weather', 'car']) { bus[k] = ac.createGain(); bus[k].connect(master); }
     applyPrefs();
-    eng = ac.createOscillator(); eng.type = 'sawtooth'; engGain = ac.createGain(); engGain.gain.value = 0;
-    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
-    eng.connect(lp).connect(engGain).connect(bus.car); eng.start();
+    motorFilter = ac.createBiquadFilter(); motorFilter.type = 'lowpass'; motorFilter.frequency.value = 6000;
+    motorFilter.connect(bus.car);
     sir = ac.createOscillator(); sir.type = 'triangle'; sirGain = ac.createGain(); sirGain.gain.value = 0;
     sir.connect(sirGain).connect(bus.car); sir.start();
     loadSfx();
     noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+
   }
   function kick() {
     const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
     o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(40, t + .18);
     g.gain.setValueAtTime(.5, t); g.gain.exponentialRampToValueAtTime(.001, t + .25);
-    o.connect(g).connect(bus.sfx); o.start(t); o.stop(t + .26);
+    o.connect(g).connect(bus.sfx); trackOneShot(o,'kick',g); o.start(t); o.stop(t + .26);
     if (Math.random() < .7) noise(.05, 8000, .12, 'highpass');
   }
-  const SFX = ['shot', 'shotgun', 'scream1', 'scream2', 'crash', 'boom', 'cash', 'slotspin', 'slotwin', 'splat', 'engine', 'siren', 'rain', 'firstblood', 'doublekill', 'triplekill', 'ultrakill', 'rampage', 'roshan', 'freshmeat', 'getoverhere', 'brood', 'courier', 'coins', 'aegis'];
+  const SFX = ['shot', 'shotgun', 'scream1', 'scream2', 'crash', 'boom', 'cash', 'slotspin', 'slotwin', 'splat', 'siren', 'rain', 'firstblood', 'doublekill', 'triplekill', 'ultrakill', 'rampage', 'roshan', 'freshmeat', 'getoverhere', 'brood', 'courier', 'coins', 'aegis'];
+  const motorProfiles = {
+    motor:['motor-idle','motor-road','motor-load','motor-sustain'],
+  };
+  const engineBanks = {
+    lada:['lada-idle','lada-dyno-middle','lada-dyno-upper','lada-dyno-top','lada-idle'],
+    gt:['gt-idle','gt-dyno-middle','gt-dyno-upper','gt-dyno-top','gt-dyno-coast']
+  };
+  let engineMix = newEngineMix(), engineProfile = '', engineCar = null, engineTime = 0;
+  const motorFiles = [...new Set([...motorProfiles.motor,...Object.values(engineBanks).flat()]),'tyre-loop'];
   const bufs = {}, loops = {};
   const ANN_SFX = { 'ЧИТ ПРИНЯТ': 'cash', 'FIRST BLOOD': 'firstblood', 'DOUBLE KILL': 'doublekill', 'TRIPLE KILL': 'triplekill', 'ULTRA KILL': 'ultrakill', 'RAMPAGE': 'rampage', 'КУРЬЕР УБИТ': 'courier', 'АЕГИС СРАБОТАЛ': 'aegis', 'УЧАСТКОВЫЙ В БОЛЬНИЦЕ': 'scream1', 'УЕХАЛ В ЗАКАТ': 'roshan', 'ПРАВА ПОЛУЧЕНЫ': 'cash', 'ПРОРЫВ': 'boom', 'FREEZING FIELD': 'roshan', 'ПРОЕЗЖАЙ': 'cash', 'УГНАЛ ТАЧКУ МВД': 'getoverhere', 'THE BATTLE BEGINS': 'brood', 'ДЖЕКПОТ': 'slotwin', 'ПОБЕДА': 'rampage', 'МВД В ЯРОСТИ': 'boom', 'ТАЧКА ТВОЯ': 'cash' };
   function seamless(buf) {
@@ -1818,13 +1877,15 @@ function create(data, character) {
     return out;
   }
   function loadSfx() {
-    for (const [k, url] of SFX.map(k => [k, asset(`sfx/g/${k}.mp3`)]).concat([['thunder', asset('sfx/thunder1.mp3')]])) {
+    const files = SFX.map(k => [k,asset(`sfx/g/${k}.mp3`)]).concat([['thunder',asset('sfx/thunder1.mp3')]], motorFiles.map(k => [k,asset(`sfx/g/${k}.wav`)]));
+    for (const [k,url] of files) {
       fetch(url).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then(b => ac.decodeAudioData(b)).then(buf => {
         bufs[k] = buf;
-        if (k === 'engine' || k === 'siren' || k === 'rain') {
+        const motor = motorFiles.includes(k);
+        if (motor || k === 'siren' || k === 'rain') {
           const src = ac.createBufferSource(), g = ac.createGain();
-          src.buffer = seamless(buf); src.loop = true; g.gain.value = 0;
-          src.connect(g).connect(k === 'rain' ? bus.weather : bus.car); src.start(); loops[k] = { src, g };
+          src.buffer = motor ? buf : seamless(buf); src.loop = true; g.gain.value = 0;
+          src.connect(g).connect(motor ? motorFilter : k === 'rain' ? bus.weather : bus.car); src.start(); loops[k] = { src, g };
         }
       }).catch(() => {});
     }
@@ -1834,7 +1895,7 @@ function create(data, character) {
     if (!b || !ac) return false;
     const s = ac.createBufferSource(), g = ac.createGain();
     s.buffer = b; s.playbackRate.value = rate; g.gain.value = vol;
-    s.connect(g).connect(k === 'thunder' ? bus.weather : bus.sfx); s.start();
+    s.connect(g).connect(k === 'thunder' ? bus.weather : bus.sfx); trackOneShot(s,k,g); s.start();
     return true;
   }
   function noise(dur, freq, vol, type) {
@@ -1842,7 +1903,7 @@ function create(data, character) {
     const t = ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
     s.buffer = noiseBuf; f.type = type; f.frequency.value = freq;
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
-    s.connect(f).connect(g).connect(bus.sfx); s.start(t, Math.random() * .5); s.stop(t + dur);
+    s.connect(f).connect(g).connect(bus.sfx); trackOneShot(s,'noise',f,g); s.start(t, Math.random() * .5); s.stop(t + dur);
   }
   function sound() {
     if (!ac) return;
@@ -1850,9 +1911,47 @@ function create(data, character) {
     let near = Infinity;
     for (const c of cops) near = Math.min(near, c.pos.distanceTo(player.pos));
     const driving = state === 'play' && !player.foot, sirenOn = cops.length && state !== 'title' && zone === 'city';
-    eng.frequency.setTargetAtTime(38 + Math.abs(player.speed) * 3.2, t, .06);
-    engGain.gain.setTargetAtTime(driving && !loops.engine ? .045 : 0, t, .15);
-    if (loops.engine) { loops.engine.src.playbackRate.setTargetAtTime(.75 + Math.min(1, Math.abs(player.speed) / 46) * 1.05, t, .12); loops.engine.g.gain.setTargetAtTime(driving ? .22 + Math.min(1, Math.abs(player.speed) / 46) * .12 : 0, t, .2); }
+    const feelOn = driving && !menu && !mapOpen;
+    const skid = feelOn ? driveCues.skid : 0, load = feelOn ? driveCues.load : 0, strain = feelOn ? driveCues.strain : 0;
+    const motion = clamp(Math.abs(player.speed) / 29,0,1);
+    motorFilter.frequency.setTargetAtTime(feelOn && eyeView() ? 2600 : 6700,t,.13);
+    const setMotor = (name,volume,rate,release=.14) => {
+      const loop=loops[name];
+      if(!loop)return;
+      loop.src.playbackRate.setTargetAtTime(rate,t,.11);
+      loop.g.gain.setTargetAtTime(volume,t,release);
+    };
+    const profile = player.spec === specs.nine ? 'lada' : player.spec === specs.sport ? 'gt' : 'motor';
+    const generic = feelOn && profile === 'motor';
+    const [idle,road,roar,sustain] = motorProfiles.motor;
+    const steady = loops[sustain] ? strain : 0;
+    setMotor(idle,generic ? .45*(1-motion)*(.8+.2*load) : 0,.92+motion*.32+load*.07);
+    setMotor(road,generic ? motion*(.23+.24*load)*(1-steady) : 0,.83+motion*.40,.15);
+    setMotor(roar,generic ? .17*load*(1-steady) : 0,.88+.17*motion+.075*load,.13);
+    setMotor(sustain,generic ? .67*steady : 0,1,.13);
+    const dt = clamp(t-engineTime,0,.1);
+    engineTime = t;
+    if (!feelOn || player.mesh !== engineCar || engineProfile !== profile) {
+      engineMix = newEngineMix();
+      engineProfile = profile;
+      engineCar = feelOn ? player.mesh : null;
+    }
+    if (feelOn && !generic) {
+      const top = player.spec.top + run.engine * 4;
+      updateEngineMix(engineMix,Math.abs(player.speed)/top,load,dt);
+    }
+    for (const [kind,bank] of Object.entries(engineBanks)) {
+      const active = feelOn && profile === kind;
+      for (let i=0;i<bank.length;i++) {
+        const name = bank[i], last = bank.lastIndexOf(name);
+        if (last !== i) continue;
+        const first = bank.indexOf(name);
+        const gain = engineMix.gains[i] + (first === i ? 0 : engineMix.gains[first]);
+        const rate = first !== i && engineMix.gains[first] > engineMix.gains[i] ? engineMix.rates[first] : engineMix.rates[i];
+        setMotor(name,active ? gain : 0,rate,.09);
+      }
+    }
+    setMotor('tyre-loop',.68*skid,.92+motion*.12,skid ? .038 : .11);
     sir.frequency.setTargetAtTime(now % 1 < .5 ? 640 : 880, t, .03);
     sirGain.gain.setTargetAtTime(sirenOn && !loops.siren ? .05 * Math.min(1, 30 / near) : 0, t, .1);
     if (loops.siren) loops.siren.g.gain.setTargetAtTime(sirenOn ? .45 * Math.min(1, 30 / near) : 0, t, .1);
@@ -1870,7 +1969,7 @@ function create(data, character) {
     const el = document.createElement('div');
     el.className = 'g-float'; el.textContent = text;
     el.style.left = (tmp.x * .5 + .5) * 100 + '%'; el.style.top = (-tmp.y * .5 + .5) * 100 + '%';
-    hud.append(el); setTimeout(() => el.remove(), 900);
+    hud.append(el); sessionTasks.after(() => el.remove(), 900);
   }
   function spray(pos, colors, n, power) {
     for (let i = 0, c = new THREE.Color(); i < gibs.length && n > 0; i++) {
@@ -2127,7 +2226,7 @@ function create(data, character) {
     state = 'over';
     const record = run.gold > best.get();
     if (record) best.set(run.gold);
-    setTimeout(() => { if (state === 'over' && opened) baseScreen(overHtml(record)); }, 1300);
+    sessionTasks.after(() => { if (state === 'over' && opened) baseScreen(overHtml(record)); }, 1300);
   }
   function respawn() {
     if (exam) examEnd(false, 'Азиз: «Экзамен окончен. В ЦРБ передачки не носим»');
@@ -2224,7 +2323,28 @@ function create(data, character) {
     else if (courier) ann('КУРЬЕР УБИТ', 'gold');
   }
 
+  function clearSessionEffects() {
+    cancelSpin(false);
+    sessionTasks.clear();
+    stopOneShots();
+    const t = ac?.currentTime;
+    if (t !== undefined) {
+      for (const {g} of Object.values(loops)) { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(0,t); }
+      sirGain.gain.cancelScheduledValues(t); sirGain.gain.setValueAtTime(0,t);
+    }
+    for (const k in keys) keys[k] = false;
+    for (const touches of Object.values(held)) touches.clear();
+    joy.id = camTouch.id = null; joy.x = joy.y = 0;
+    $('.g-stick').classList.remove('on');
+    hud.querySelectorAll('.g-float').forEach(el => el.remove());
+    dlg.querySelectorAll('.held').forEach(el => el.classList.remove('held'));
+    routeRibbonMesh.clear(); routeMesh.visible = false; routeAt = 0;
+    skidTracks.clear();
+  }
   function reset() {
+    clearSessionEffects();
+    driveCues = drivingCues(0,1,0,false,0);
+    speedInkAlpha = 0;
     while (cops.length) dropCop(0);
     for (const c of cars.splice(0)) if (!homes.includes(c)) scene.remove(c.mesh);
     for (const c of homes) {
@@ -2257,6 +2377,8 @@ function create(data, character) {
     run.drunk = Math.max(0, run.drunk - dt); run.energy = Math.max(0, run.energy - dt);
     const steer = clamp((on('left') ? 1 : 0) - (on('right') ? 1 : 0) + (run.drunk ? Math.sin(now * 2.1) * .45 : 0), -1, 1);
     if (player.foot) {
+      skidTracks.drop();
+      driveCues = drivingCues(0,1,0,false,0);
       const jm = joy.id !== null ? Math.hypot(joy.x, joy.y) : 0, stick = jm > .18;
       if (stamina < .03) tired = true; else if (stamina > .35) tired = false;
       const sprint = (on('sprint') || jm > .93) && !tired;
@@ -2275,7 +2397,13 @@ function create(data, character) {
     } else {
       const jy = joy.id !== null ? joy.y : 0, jx = joy.id !== null ? joy.x : 0;
       const gas = clamp((on('up') ? 1 : 0) - (on('down') ? 1 : 0) + (jy > .2 ? (jy - .2) / .8 : jy < -.3 ? (jy + .3) / .7 : 0), -1, 1), wheel = clamp(steer - Math.sign(jx) * Math.abs(jx) ** 1.4, -1, 1);
-      const before = Math.abs(player.speed), imp = drivePlayer(player, gas, wheel, on('hand') || on('sprint'), dt, player.spec.top + run.engine * 4);
+      const hand = on('hand') || on('sprint'), top = player.spec.top + run.engine * 4;
+      const before = Math.abs(player.speed), imp = drivePlayer(player, gas, wheel, hand, dt, top);
+      const lateral = Math.abs(player.vel.x * Math.cos(player.heading) - player.vel.z * Math.sin(player.heading));
+      driveCues = drivingCues(player.speed,top,gas,hand,lateral);
+      if (zone === 'city' || zone === 'race') skidTracks.mark(player,driveCues.skid,now);
+      else skidTracks.drop();
+      if (eyeView()) cabinImpact = Math.max(cabinImpact, imp);
       if (imp > 6) { play('crash', Math.min(1, imp / 18)) || noise(.35, 500, Math.min(.8, imp / 20), 'lowpass'); spray(tmp.copy(player.pos).addScaledVector(fwd, 2), ['#ffb347', '#fff3a0'], 6, 5); }
       const atBlock = imp > 6 && block && !run.blockOpen && Math.hypot(player.pos.x - block.bx, player.pos.z - block.bz) < 10;
       if (atBlock && before > 27.5 && run.armor) { breakBlock(); hurt(40, 'wall'); player.speed = before * .75; player.vel.set(Math.sin(player.heading) * player.speed, 0, Math.cos(player.heading) * player.speed); }
@@ -2417,15 +2545,63 @@ function create(data, character) {
   function chase(dt, snap) {
     const portrait = camera.aspect < .9, v = Math.abs(player.speed), foot = player.foot;
     const inRoom = zone === 'inside', back = inRoom ? (portrait ? 6 : 5) : foot ? (portrait ? 8 : 6) : (portrait ? 14 : 10) + v * .12, up = inRoom ? 3 : foot ? (portrait ? 5 : 3.2) : (portrait ? 8.5 : 4.8) + v * .05, fr = orbit();
-    if (!fr || snap) { camYaw = player.heading; camPitch = 0; }
-    else if (touch ? now - lastLook > 1.1 && (!foot || v > 1) : !foot && now - lastLook > 1.6) camYaw += wrap(player.heading - camYaw) * Math.min(1, (foot ? 1.8 : 2.4) * dt);
     const inFirstPerson = eyeView(), changedView = cameraWasFirstPerson !== inFirstPerson;
+    const changedVehicle = !foot && cameraCar !== player;
+    const leftVehicle = foot && !!cameraCar;
     cameraWasFirstPerson = inFirstPerson;
-    fwd.set(Math.sin(camYaw), 0, Math.cos(camYaw));
+    if (!foot) {
+      if (changedVehicle || changedView || snap || !vehicleCamera) {
+        vehicleCamera = newVehicleCamera(player.heading, back);
+        cameraCar = player;
+        lastLook = -9;
+      }
+      const driveCamera = updateVehicleCamera(vehicleCamera, player.heading, back, dt, now - lastLook >= 1.3);
+      camYaw = (inFirstPerson ? player.heading : driveCamera.follow) + driveCamera.yaw;
+      camPitch = driveCamera.pitch;
+      if (inFirstPerson) {
+        if (cabinVehicle !== player || changedView || snap) { cabinMotion = newCabinMotion(); cabinVehicle = player; }
+        const m = advanceCabinMotion(cabinMotion, player, cabinImpact, live() ? dt : 0);
+        cabinImpact = 0;
+        camera.position.set(DRIVER_SEAT.x - m.x, DRIVER_SEAT.y + CABIN_EYE_LIFT + m.y, DRIVER_SEAT.z - m.z);
+        player.mesh.localToWorld(camera.position);
+        const lookPitch = camPitch + m.pitch;
+        camera.lookAt(camera.position.x + Math.sin(camYaw) * Math.cos(lookPitch), camera.position.y - Math.sin(lookPitch), camera.position.z + Math.cos(camYaw) * Math.cos(lookPitch));
+        camera.rotateZ(m.roll + (run.drunk ? Math.sin(now * 1.3) * .06 : 0));
+        shakeAmt *= Math.exp(-7 * dt);
+        return;
+      }
+      cabinVehicle = null; cabinImpact = 0;
+      fwd.set(Math.sin(camYaw),0,Math.cos(camYaw));
+      const distance = driveCamera.distance;
+      const arm = Math.cos(camPitch * .9) * distance;
+      tmp.copy(player.pos).addScaledVector(fwd,-arm);
+      tmp.y = Math.max(player.y + up + distance * Math.sin(camPitch * .9), groundY(tmp.x,tmp.z) + 1.2);
+      const obstruction = world.hitT(player.pos,tmp,player.y + 1.5,tmp.y);
+      const clearance = avoidVehicleWall(driveCamera,obstruction < 1 ? Math.max(.02,obstruction - .035) : 1,dt);
+      tmp.lerpVectors(tmp2.set(player.pos.x,player.y + 1.5,player.pos.z),tmp,clearance);
+      tmp.y = Math.max(tmp.y,groundY(tmp.x,tmp.z) + 1.05);
+      camera.position.copy(tmp);
+      if (shakeAmt > .01) {
+        const shake = Math.min(shakeAmt,.65) * Math.max(0,clearance - .85);
+        camera.position.x += rand(-1,1) * shake;
+        camera.position.y += rand(-1,1) * shake * .5;
+        shakeAmt *= Math.exp(-7 * dt);
+      }
+      const lead = (1 + Math.min(v,26) * .07) * Math.max(0,Math.cos(driveCamera.yaw));
+      tmp2.set(player.pos.x + Math.sin(player.heading) * lead, player.y + 1.35 - Math.sin(camPitch * .9) * 1.7, player.pos.z + Math.cos(player.heading) * lead);
+      camera.lookAt(tmp2);
+      if (run.drunk) camera.rotateZ(Math.sin(now * 1.3) * .09);
+      return;
+    }
+    vehicleCamera = cameraCar = cabinVehicle = null;
+    cabinImpact = 0;
+    if (!fr || snap || leftVehicle) { camYaw = player.heading; camPitch = 0; }
+    else if (touch && now - lastLook > 1.1) camYaw += wrap(player.heading - camYaw) * Math.min(1,1.8 * dt);
+    fwd.set(Math.sin(camYaw),0,Math.cos(camYaw));
     if (inFirstPerson) {
-      const eyeY = player.mesh.position.y + (foot ? 2.16 : 1.5 + CABIN_EYE_LIFT), pitch = clamp(camPitch, -.85, .85);
-      camera.position.set(player.pos.x, eyeY, player.pos.z);
-      camera.lookAt(player.pos.x + fwd.x * Math.cos(pitch), eyeY - Math.sin(pitch), player.pos.z + fwd.z * Math.cos(pitch));
+      const eyeY = player.mesh.position.y + 2.16, pitch = clamp(camPitch,-.85,.85);
+      camera.position.set(player.pos.x,eyeY,player.pos.z);
+      camera.lookAt(player.pos.x + fwd.x * Math.cos(pitch),eyeY - Math.sin(pitch),player.pos.z + fwd.z * Math.cos(pitch));
       if (run.drunk) camera.rotation.z += Math.sin(now * 1.3) * .06;
       shakeAmt *= Math.exp(-7 * dt);
       return;
@@ -2435,7 +2611,7 @@ function create(data, character) {
     const t = world.hitT(player.pos, tmp, player.y + 1.5, tmp.y);
     if (t < 1) tmp.lerpVectors(tmp2.set(player.pos.x, player.y + 1.5, player.pos.z), tmp, Math.max(.12, t - .06));
     tmp.y = Math.max(tmp.y, groundY(tmp.x, tmp.z) + 1.2);
-    camera.position.lerp(tmp, snap || changedView ? 1 : 1 - Math.exp(-(t < 1 ? 18 : 5) * dt));
+    camera.position.lerp(tmp, snap || changedView || leftVehicle ? 1 : 1 - Math.exp(-(t < 1 ? 18 : 5) * dt));
     if (shakeAmt > .01) { camera.position.x += rand(-1, 1) * shakeAmt; camera.position.y += rand(-1, 1) * shakeAmt * .5; shakeAmt *= Math.exp(-7 * dt); }
     tmp2.copy(player.pos).addScaledVector(fwd, foot ? (free() ? 6 : 3) : 6); tmp2.y = player.y + (foot ? 1.6 : 1.2) - (fr ? Math.sin(camPitch * .9) * 3 : 0); tmp2.x -= fwd.z * sh; tmp2.z += fwd.x * sh;
     camera.lookAt(tmp2);
@@ -2527,7 +2703,14 @@ function create(data, character) {
       shown.w = w; shown.h = h; renderer.setSize(w, h, false); fv.dirty = true;
       camera.aspect = w / h; camera.updateProjectionMatrix();
     }
-    const fovT = prefs.fov + (camera.aspect < .9 ? 18 : 0) + (prefs.speedFov && state === 'play' && !player.foot ? Math.min(1, Math.abs(player.speed) / 46) * 14 : 0);
+    const inMotion = state === 'play' && !player.foot && !menu && !mapOpen;
+    const feel = inMotion ? driveCues.speed : 0, inkTarget = prefs.post ? feel * .33 : 0;
+    speedInkAlpha += (inkTarget - speedInkAlpha) * (1 - Math.exp(-7 * dt));
+    const ink = speedInkAlpha < .008 ? '0' : speedInkAlpha.toFixed(2);
+    if (shown.ink !== ink) {shown.ink=ink; speedInk.style.opacity=ink;}
+    if (!inMotion) skidTracks.drop();
+    skidTracks.update(now);
+    const fovT = prefs.fov + (camera.aspect < .9 ? 18 : 0) + (prefs.speedFov ? feel * 9 : 0);
     if (Math.abs(camera.fov - fovT) > .05) { camera.fov += (fovT - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
     if (state === 'play' && !menu && !mapOpen) update(dt);
     if (mapOpen && fv.dirty) drawFull();
@@ -2559,7 +2742,7 @@ function create(data, character) {
     if (live()) viewKick *= Math.exp(-17 * dt);
     if (eyeView()) {
       if (!eyes) eyes = playerEyes(hero, mat);
-      eyes.draw(renderer, camera, player, run.gun, viewKick, camYaw, clamp(camPitch, -.85, .85), live() ? dt : 0, cabinTuner);
+      eyes.draw(renderer, camera, player, run.gun, viewKick, camYaw, clamp(camPitch, -.85, .85), live() ? dt : 0, cabinTuner, cabinMotion);
     }
   }
 
@@ -2592,9 +2775,9 @@ function create(data, character) {
   })();
   function present() {
     if (!prefs.post || prefs.quality === 'low') { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
-    const u = post.final.uniforms, night = zone === 'inside' ? .8 : dayW.n, v = state === 'play' && !player.foot ? Math.abs(player.speed) : 0;
-    u.time.value = now; u.ca.value = .0016 + Math.min(1, v / 46) * .004 + hurtFx * .012;
-    u.blur.value = Math.max(0, (v - 16) / 30) * .04 + (state === 'play' && player.foot && player.speed > 9 ? .008 : 0);
+    const u = post.final.uniforms, night = zone === 'inside' ? .8 : dayW.n;
+    u.time.value = now; u.ca.value = .0016 + hurtFx * .012;
+    u.blur.value = state === 'play' && player.foot && player.speed > 9 ? .008 : 0;
     u.bloom.value = .3 + .9 * night; post.bright.uniforms.th.value = .95 - .45 * night;
     post.render();
   }
@@ -2777,9 +2960,18 @@ function create(data, character) {
     for (const k in keys) keys[k] = false;
     screen(slotsHtml(), '[data-spin]:not(:disabled)');
   }
+  function cancelSpin(refund) {
+    const spin = pendingSpin;
+    if (!spin) return;
+    pendingSpin = null;
+    spin.frame?.(); spin.ratchet?.(); spin.timer?.();
+    stopOneShots('slotspin');
+    if (refund && spin.round === run) run.gold += spin.bet;
+  }
   function spin(bet) {
-    if (spinning || run.gold < bet || state !== 'shop') return;
-    spinning = true; run.gold -= bet;
+    if (pendingSpin || run.gold < bet || state !== 'shop' || shopDoor?.kind !== 'slots') return;
+    const spin = pendingSpin = {round:run,bet};
+    run.gold -= bet;
     const res = [sym(), sym(), sym()];
     scr.querySelectorAll('[data-spin],[data-go]').forEach(b => b.disabled = true);
     scr.querySelector('.g-inv').innerHTML = `${ico('gold')} ${run.gold}`;
@@ -2789,11 +2981,15 @@ function create(data, character) {
       reel.outerHTML = reelHtml(list);
     });
     const strips = [...scr.querySelectorAll('.g-reel div')];
-    requestAnimationFrame(() => strips.forEach((st, i) => { st.style.transition = `transform ${1 + i * .45}s cubic-bezier(.12,.7,.18,1)`; st.style.transform = `translateY(calc(-100% + var(--cell)))`; }));
+    spin.frame = sessionTasks.frame(() => strips.forEach((st, i) => { st.style.transition = `transform ${1 + i * .45}s cubic-bezier(.12,.7,.18,1)`; st.style.transform = `translateY(calc(-100% + var(--cell)))`; }));
     let ticks = 0;
-    const ratchet = play('slotspin', .7) ? 0 : setInterval(() => { noise(.03, 2600, .15, 'bandpass'); if (++ticks > 34) clearInterval(ratchet); }, 60);
-    setTimeout(() => {
-      clearInterval(ratchet); spinning = false;
+    if (!play('slotspin',.7)) spin.ratchet = sessionTasks.interval(() => {
+      noise(.03,2600,.15,'bandpass'); if (++ticks>34) spin.ratchet();
+    },60);
+    spin.timer = sessionTasks.after(() => {
+      if (pendingSpin!==spin || spin.round!==run || !opened || state!=='shop' || shopDoor?.kind!=='slots') { cancelSpin(false); return; }
+      spin.ratchet?.();
+      pendingSpin = null;
       const [a, b, c] = res;
       let win = 0, msg;
       if (a === b && b === c) {
@@ -2823,7 +3019,7 @@ function create(data, character) {
     screen(shopHtml(''), '[data-buy]:not(:disabled)');
     noise(.15, 2200, .25, 'bandpass');
   }
-  function leaveShop() { if (state !== 'shop') return; state = 'play'; screen(''); dlg.focus(); lock(); }
+  function leaveShop() { if (state !== 'shop') return; cancelSpin(true); state = 'play'; screen(''); dlg.focus(); lock(); }
   function buy(k) {
     const it = shopItems(shopDoor.kind)[k];
     if (!it || it.off || run.gold < it.price) return;
@@ -2838,7 +3034,7 @@ function create(data, character) {
     ann('УЕХАЛ В ЗАКАТ', 'gold');
     const prev = bestTime.get(), record = !prev || run.time < prev;
     if (record) bestTime.set(run.time);
-    setTimeout(() => { if (state === 'win' && opened) baseScreen(winHtml(record, prev)); }, 5200);
+    sessionTasks.after(() => { if (state === 'win' && opened) baseScreen(winHtml(record, prev)); }, 5200);
   }
   const winHtml = (record, prev) => `<p class="g-kicker">${ico('sunset')} Конец</p><h2 class="g-dead g-win">УЕХАЛ ИЗ ДОБРЯНКИ</h2><p>${{ docs: 'Документы в порядке, сержант козырнул и пересчитал.', bribe: `Сержант пересчитал ${NO_DOCS} и отдал честь.`, ram: 'Шлагбаум снесён, МВД до сих пор ищет его в Каме.' }[run.blockOpen] || ''} Добрянка в зеркале, впереди Пермь и закат. Через неделю вернёшься: в Перми шаурма хуже.</p><ul class="g-recap"><li>Время: <b>${clockStr(run.time)}</b>${record ? ' — рекорд!' : ` · рекорд ${clockStr(prev)}`}</li><li>Пауков раздавлено: <b>${run.spiders}</b></li><li>Курьеров: <b>${run.couriers}</b></li><li>Золота с собой: <b>${run.gold}</b></li><li>Смертей по дороге: <b>${run.deaths}</b></li></ul><div class="g-btns"><button type="button" data-go="play">ЕЩЁ РАЗ</button><button type="button" class="g-out" data-go="out">НА САЙТ</button></div>`;
   const mapC = $('.g-map'), mx = mapC.getContext('2d'), MS = mapC.width;
@@ -2881,7 +3077,7 @@ function create(data, character) {
   chx.beginPath(); chx.moveTo(14, 5); chx.lineTo(36, 16); chx.lineTo(14, 27); chx.lineTo(26, 27); chx.lineTo(48, 16); chx.lineTo(26, 5); chx.closePath();
   chx.fillStyle = '#ff4fb8'; chx.fill(); chx.lineWidth = 3; chx.strokeStyle = '#fff'; chx.stroke();
   const chevTex = texture(chevC, true), routeMat = new THREE.MeshBasicMaterial({ map: chevTex, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
-  const routeMesh = new THREE.Mesh(new THREE.BufferGeometry(), routeMat);
+  const routeRibbonMesh = routeRibbon(groundY), routeMesh = new THREE.Mesh(routeRibbonMesh.geometry, routeMat);
   routeMesh.frustumCulled = false; routeMesh.renderOrder = 2; routeMesh.visible = false; scene.add(routeMesh);
   let routeAt = 0;
   function routeStep(dt) {
@@ -2889,25 +3085,13 @@ function create(data, character) {
     routeMesh.visible = !!gps && zone === 'city' && (state === 'play' || state === 'shop');
     if (!routeMesh.visible || now < routeAt) return;
     routeAt = now + .15;
-    const X = nav.NX, Z = nav.NZ, h0 = gps.path[0], pts = gps.path.map(n => [X[n], Z[n]]), pos = [], uv = [], idx = [];
-    if (gps.prev >= 0) { const a = gps.prev, t = segT(player.pos.x, player.pos.z, X[a], Z[a], X[h0], Z[h0]); pts.unshift([X[a] + (X[h0] - X[a]) * t, Z[a] + (Z[h0] - Z[a]) * t]); }
-    let walked = 0, carry = 0;
-    for (let i = 0; i < pts.length - 1 && walked < 420; i++) {
-      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], len = Math.hypot(bx - ax, bz - az);
-      if (len < .01) continue;
-      const dx = (bx - ax) / len, dz = (bz - az) / len;
-      let t = carry;
-      for (; t <= len; t += 2.5) {
-        const x = ax + dx * t, z = az + dz * t, y = groundY(x, z) + .2, k = pos.length / 6;
-        pos.push(x - dz * .9, y, z + dx * .9, x + dz * .9, y, z - dx * .9);
-        uv.push((walked + t) / 3, 0, (walked + t) / 3, 1);
-        if (k) idx.push(2 * k - 2, 2 * k, 2 * k - 1, 2 * k - 1, 2 * k, 2 * k + 1);
-      }
-      carry = t - len;
-      walked += len;
+    const X=nav.NX,Z=nav.NZ,h0=gps.path[0];
+    let x,z;
+    if(gps.prev>=0 && h0!==undefined){
+      const a=gps.prev,t=segT(player.pos.x,player.pos.z,X[a],Z[a],X[h0],Z[h0]);
+      x=X[a]+(X[h0]-X[a])*t; z=Z[a]+(Z[h0]-Z[a])*t;
     }
-    const g = routeMesh.geometry;
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    routeRibbonMesh.update(X,Z,gps.path,x,z);
   }
   function goal() {
     if (run.blockOpen) return { n: 5, icon: 'sunset', text: 'Гони к выезду из Добрянки', x: EX[0], z: EX[1] };
@@ -3135,7 +3319,7 @@ function create(data, character) {
     if (!prev) return;
     menu = prev.menu;
     if (prev.html) screen(prev.html, '[data-go],[data-buy]:not(:disabled)');
-    else { screen(''); dlg.focus(); lock(); setTimeout(() => { if (canLock && !locked && state === 'play' && !menu && !mapOpen) hint('Клик по игре — вернуть мышь', 2.5); }, 250); }
+    else { screen(''); dlg.focus(); lock(); sessionTasks.after(() => { if (canLock && !locked && state === 'play' && !menu && !mapOpen) hint('Клик по игре — вернуть мышь', 2.5); }, 250); }
   }
   function baseScreen(html) { if (menuStack.length) { menuStack[0].html = html; menuStack[0].menu = false; } else screen(html); }
   function openSettings() { if (scr.hidden || !scr.querySelector('.g-set')) overlay(settingsHtml(), '[data-pref]'); }
@@ -3188,7 +3372,7 @@ function create(data, character) {
   }
   function hide() {
     if (!opened) return;
-    unlock(); opened = false; state = 'title'; menuStack.length = 0; menu = false; mapOpen = false; fullEl.hidden = true;
+    unlock(); clearSessionEffects(); opened = false; state = 'title'; menuStack.length = 0; menu = false; mapOpen = false; fullEl.hidden = true;
     renderer.setAnimationLoop(null);
     if (ac) ac.suspend();
     document.body.classList.remove('gta');
@@ -3318,8 +3502,13 @@ function create(data, character) {
     if (song.textContent !== title) {
       song.textContent = title;
       song.title = title;
+      song.dataset.echo = title;
       for (const animation of song.getAnimations()) animation.currentTime = 0;
     }
+    const viewport = song.parentElement.clientWidth, width = song.offsetWidth;
+    const moving = viewport > 0 && width > viewport + 1;
+    song.classList.toggle('marquee',moving);
+    if(moving) song.style.setProperty('--g-title-time',((width+24)/36).toFixed(2)+'s');
     if (radioToggle.getAttribute('title') !== label + ' (2)') {
       radioToggle.setAttribute('aria-label', label);
       radioToggle.title = label + ' (2)';
@@ -3414,6 +3603,10 @@ function create(data, character) {
     ТРИАДА: ['Триада занесла 5000. Вернёшь натурой', () => { run.gold += 5000; }],
     КРЫША: ['Кум из МВД позвонил кому надо. Розыска нет', () => { heat = 0; bust = 0; while (cops.length) dropCop(0); }],
     БЕПИС: ['', () => meteor()],
+    ФАТАХ: ['Полдень в Добрянке. На небе ясно', () => {
+      hour = 12; setWeather(WEATHER[0]);
+      Object.assign(wcur, { rain: 0, snow: 0, f0: weather.fog[0], f1: weather.fog[1], light: weather.light, grip: weather.grip });
+    }],
     КАМА: ['С Камы пришла гроза. Ночь, ни зги', () => { hour = 23; setWeather(WEATHER[2]); }]
   };
   const cheatIn = text => Object.keys(CHEATS).find(w => text.endsWith(w));
@@ -3532,6 +3725,9 @@ ${ICONS.map((k, i) => `#gta .gi-${k}{background-position:${(i / (ICONS.length - 
 .g-nav{pointer-events:auto;position:absolute;left:50%;translate:-50% 0;top:calc(10px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:5px;height:34px;padding:0 9px 0 6px;border:var(--box);background:var(--panel);box-shadow:var(--sh);color:#fff;font:700 14px var(--px);text-shadow:var(--o);white-space:nowrap;cursor:pointer;box-sizing:border-box}
 .g-nav canvas{display:block;width:22px;height:22px}
 .g-nav:active{translate:calc(-50% + 2px) 2px;box-shadow:2px 2px 0 #000}
+.g-speed-ink{position:absolute;inset:0;pointer-events:none;opacity:0}
+.g-speed-ink svg{width:100%;height:100%;fill:none;stroke:#e8e4f2;stroke-width:1.55;stroke-linecap:round;stroke-dasharray:13 30;animation:gSpeedDash .72s linear infinite}
+@keyframes gSpeedDash{to{stroke-dashoffset:-43}}
 .g-hurt,.g-flash{position:absolute;inset:0;pointer-events:none;opacity:0}
 .g-hurt{background:radial-gradient(ellipse at center,transparent 38%,rgba(200,0,24,.8) 100%)}
 .g-flash{background:radial-gradient(ellipse at center,rgba(255,240,170,.2) 25%,rgba(255,210,74,.85) 100%)}
@@ -3576,10 +3772,11 @@ ${ICONS.map((k, i) => `#gta .gi-${k}{background-position:${(i / (ICONS.length - 
 .g-station{display:flex;align-items:center;gap:5px;font:700 12px/16px var(--px);color:var(--gold);white-space:nowrap}
 .g-station::before{content:"";width:6px;height:6px;background:#a9456b}
 .g-station span{margin-left:auto;font-size:11px;color:#c2b9cd}
-.g-song{overflow:hidden;white-space:nowrap;font:700 14px/21px var(--px);container-type:inline-size}
-.g-song span{display:block;width:max-content;min-width:100%}
-html:not(.serious,.fx-muted) .g-radio.on .g-song span{animation:gTrack 9s linear infinite alternate}
-@keyframes gTrack{0%,18%{transform:translateX(0)}82%,100%{transform:translateX(calc(100cqw - 100%))}}
+.g-song{overflow:hidden;white-space:nowrap;font:700 14px/21px var(--px)}
+.g-song span{position:relative;display:block;width:max-content}
+.g-song span.marquee::after{content:attr(data-echo);position:absolute;left:calc(100% + 24px);top:0}
+html:not(.serious,.fx-muted) .g-song span.marquee{animation:gTrack var(--g-title-time,8s) linear infinite}
+@keyframes gTrack{to{transform:translateX(calc(-100% - 24px))}}
 .g-radio.on .g-display{color:var(--light);background:#10222e}
 .g-radio.on .g-station::before{background:#7fff92;box-shadow:0 0 5px #43ff94}
 .g-tape{height:3px;background:#423753;margin-top:2px}
@@ -3692,7 +3889,6 @@ html:not(.serious,.fx-muted) .g-radio.on .g-song span{animation:gTrack 9s linear
   .g-radio.in-car{--cone:37px;gap:5px}
   .g-dial::before,.g-dial span{font-size:9px}
   .g-station{font-size:10px;line-height:14px}.g-station span{font-size:10px}
-  .g-song{font-size:12px;line-height:18px}
   .g-display{padding:3px 4px 4px}
 }
 @media (max-width:560px) and (pointer:fine){
