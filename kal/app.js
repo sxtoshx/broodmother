@@ -901,21 +901,17 @@ function Gate() {
   </section>`;
 }
 
-function Stories({ pick, pickMany }) {
+function Stories({ pick }) {
   const home = state.home, pending = !!state.pending;
   const add = html`<button type="button" key="add" class=${'story-btn add' + (pending ? ' busy' : '')} disabled=${pending}
     aria-label=${pending ? 'Нейросеть считает твою тарелку' : 'Я поел: добавить фото еды'} onClick=${pick}>
     <span class="ring"><span><${Icon} name="plus" /></span></span><b>${pending ? 'Считаю…' : 'Я поел'}</b><small>${BLANK}</small>
   </button>`;
-  const many = html`<button type="button" key="many" id="manyBtn" class="story-btn add many" disabled=${pending}
-    aria-label=${'Несколько блюд: до ' + MAX_SHOTS + ' фото в одну тарелку'} onClick=${pickMany}>
-    <span class="ring"><span><${Icon} name="images" /></span></span><b>Несколько</b><small>до ${MAX_SHOTS} фото</small>
-  </button>`;
   if (!home) {
-    return html`<div id="stories" class="stories" aria-label="Кто ел за сутки">${add}${many}${Array.from({ length: GHOST_PEOPLE }, (_, i) => html`<span key=${'g' + i} class="story-btn ghost"><span class="ring"></span><b>${BLANK}</b><small>${BLANK}</small></span>`)}</div>`;
+    return html`<div id="stories" class="stories" aria-label="Кто ел за сутки">${add}${Array.from({ length: GHOST_PEOPLE }, (_, i) => html`<span key=${'g' + i} class="story-btn ghost"><span class="ring"></span><b>${BLANK}</b><small>${BLANK}</small></span>`)}</div>`;
   }
   const marks = seenMarks();
-  return html`<div id="stories" class="stories" aria-label="Кто ел за сутки">${add}${many}${freshPeople().map((p, index) => {
+  return html`<div id="stories" class="stories" aria-label="Кто ел за сутки">${add}${freshPeople().map((p, index) => {
     const unseen = p.at > (marks[p.id] || 0), name = p.name;
     return html`<button type="button" key=${p.id} class="story-btn" onClick=${() => openStory(index)}
       aria-label=${name + ', ' + p.meals.length + ' ' + plural(p.meals.length, 'тарелка', 'тарелки', 'тарелок') + ' за сутки' + (unseen ? ', есть новое' : '')}>
@@ -966,12 +962,12 @@ function Feed() {
     </section>`;
   })}</div>`;
 }
-function Home({ hidden, pick, pickMany }) {
+function Home({ hidden, pick }) {
   const home = state.home, waiting = state.incoming.length;
   return html`<section id="home" hidden=${hidden}>
     ${waiting && !hidden ? html`<button type="button" id="incoming" class="fresh-pill" onClick=${() => { showIncoming(); scrollTo({ top: 0, behavior: 'smooth' }); }}>
       <${Icon} name="arrow-up" />${number(waiting)} ${plural(waiting, 'новая', 'новые', 'новых')}</button>` : null}
-    <${Stories} pick=${pick} pickMany=${pickMany} />
+    <${Stories} pick=${pick} />
     <${Pins} />
     <${Feed} />
     ${home && home.more ? html`<button type="button" class="more" disabled=${state.loadingMore} onClick=${loadMore}>${state.loadingMore ? 'Загружаю…' : 'Показать ещё'}</button>` : null}
@@ -1511,7 +1507,7 @@ function StoryCard({ s }) {
 
 function App() {
   const [, force] = useState(0);
-  const fileRef = useRef(null), filesRef = useRef(null), first = useRef(true);
+  const fileRef = useRef(null), first = useRef(true);
   rerender = () => force((n) => n + 1);
   const sub = state.phase === 'app' ? subScreen() : null, subKey = sub ? sub.kind + ':' + (sub.id || '') : '';
   useLayoutEffect(() => {
@@ -1522,17 +1518,15 @@ function App() {
   if (state.phase === 'boot') return html`<${Bar} />`;
   if (state.phase === 'gate') return html`<${Bar} /><main><${Gate} /></main>`;
   const pick = () => { if (!state.pending && fileRef.current) fileRef.current.click(); };
-  const pickMany = () => { if (!state.pending && filesRef.current) filesRef.current.click(); };
   return html`<${Bar} />
     <main>
-      <${Home} hidden=${!!sub} pick=${pick} pickMany=${pickMany} />
+      <${Home} hidden=${!!sub} pick=${pick} />
       ${sub && sub.kind === 'person' ? html`<${Person} key=${sub.id} id=${sub.id} />` : null}
       ${sub && sub.kind === 'board' ? html`<${Board} />` : null}
       ${sub && sub.kind === 'settings' ? html`<${Settings} />` : null}
       ${sub && sub.kind === 'inbox' ? html`<${Inbox} />` : null}
     </main>
-    <input ref=${fileRef} id="file" type="file" accept="image/*" hidden onChange=${(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) addMeal([f]); }} />
-    <input ref=${filesRef} id="files" type="file" accept="image/*" multiple hidden onChange=${(e) => {
+    <input ref=${fileRef} id="file" type="file" accept="image/*" multiple hidden onChange=${(e) => {
       const list = Array.from(e.target.files || []);
       e.target.value = '';
       if (list.length > MAX_SHOTS) return toast('Не больше ' + MAX_SHOTS + ' фото в одну тарелку.');

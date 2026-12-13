@@ -61,10 +61,6 @@ main{display:flow-root;max-width:var(--col);margin:0 auto;padding-bottom:calc(32
 .story-btn.add .ring .ic{width:36px;height:36px;stroke-width:2.6}
 .story-btn.add.busy .ring{animation:spin 1.1s linear infinite;border-style:dotted}
 .story-btn.add.busy .ring .ic{animation:spin 1.1s linear infinite reverse}
-.story-btn.many .ring{border-color:var(--cheese)}
-.story-btn.many .ring span{color:var(--ketchup)}
-.story-btn.many .ring .ic{width:30px;height:30px;stroke-width:2.2}
-.story-btn.many:disabled{opacity:.45}
 .story-btn.ghost .ring{background:var(--card)}
 .story-btn.ghost b{width:44px;border-radius:5px;background:var(--card)}
 @keyframes spin{to{transform:rotate(360deg)}}
