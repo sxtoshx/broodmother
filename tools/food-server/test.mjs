@@ -139,7 +139,7 @@ test('an estimated photo is stored, shown in the feed through a signed link, and
   const res = await app.upload(ann, jpeg());
   const { post, ...result } = await res.json();
   assert.equal(res.status, 200);
-  assert.deepEqual({ ...result, id: undefined }, { ...ESTIMATE, joke: '', ideas: [], id: undefined, published: true, left: 9 });
+  assert.deepEqual({ ...result, id: undefined }, { ...ESTIMATE, joke: '', id: undefined, published: true, left: 9 });
   assert.deepEqual([post.id, post.mine, post.author, post.kcal_min], [result.id, true, 101, 150]);
   assert.equal(calls[0].url, 'https://opencode.ai/inference/anthropic/v1/messages');
   assert.equal(calls[0].init.headers.authorization, 'Bearer test-key');
@@ -369,7 +369,7 @@ test('a fix recounts the stored photo with the note and the previous items, and 
   const res = await app.fix(ann, id);
   assert.equal(res.status, 200);
   const { post, ...body } = await res.json();
-  assert.deepEqual(body, { ...CHICKEN, joke: '', ideas: [], id, published: true, left: 8 });
+  assert.deepEqual(body, { ...CHICKEN, joke: '', id, published: true, left: 8 });
   assert.deepEqual([post.id, post.kcal_min, post.detail.base], [id, 400, CHICKEN.items]);
   const [picture, prompt] = sent[1].messages[0].content;
   assert.deepEqual([picture.source.media_type, picture.source.data], ['image/jpeg', shot(6, { meta: false }).toString('base64')]);
@@ -1517,10 +1517,13 @@ test('friends get the plate\'s comment ideas, the author does not, and a fix wri
   let turn = 0;
   const app = await serve(t, { fetcher: async () => reply(answers[turn++])() });
   const ann = await app.login('token-ann'), bob = await app.login('token-bob');
-  const id = await app.post(ann);
+  const first = await (await app.upload(ann)).json();
+  const id = first.id;
+  assert.deepEqual(['ideas' in first, first.post.ideas], [false, []]);
   assert.deepEqual((await app.feed(bob))[0].ideas, ['Борщ без сметаны?', 'Где хлеб?', 'Красиво налил']);
   assert.deepEqual((await app.feed(ann))[0].ideas, []);
-  assert.equal((await app.fix(ann, id)).status, 200);
+  const fixed = await app.fix(ann, id);
+  assert.deepEqual([fixed.status, 'ideas' in await fixed.json()], [200, false]);
   assert.deepEqual((await (await app.call(`/api/food/post?id=${id}`, { session: bob })).json()).ideas, ['Курица или свинина, решись']);
   await app.post(ann, jpeg(8));
   assert.deepEqual((await app.feed(bob))[0].ideas, []);

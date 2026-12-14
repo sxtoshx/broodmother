@@ -188,6 +188,8 @@ export const tidy = (raw) => {
   };
 };
 
+const withoutIdeas = ({ ideas, ...estimate }) => estimate;
+
 class Fail extends Error {
   constructor(status, message) {
     super(message);
@@ -710,7 +712,7 @@ export function createApp({
         }
       }
       logger(`food user ${user} ${images.length} photos ${result.items.length} items ${result.kcal_min}-${result.kcal_max} kcal ${now() - started}ms cost ${cost ?? '?'}`);
-      return { ...result, id, published: !!id, left: left(user), post: id ? present(q.post.get(id), user, new Map()) : null };
+      return { ...withoutIdeas(result), id, published: !!id, left: left(user), post: id ? present(q.post.get(id), user, new Map()) : null };
     });
   };
 
@@ -732,7 +734,7 @@ export function createApp({
         result.confidence, JSON.stringify(result.items), baseJson(result), result.joke, JSON.stringify(result.ideas), meal.id);
       if (!saved.changes) throw new Fail(404, 'Нет такого фото.');
       logger(`food fix user ${user} meal ${meal.id} ${result.items.length} items ${result.kcal_min}-${result.kcal_max} kcal ${now() - started}ms cost ${cost ?? '?'}`);
-      return { ...result, id: meal.id, published: !!q.meal.get(meal.id)?.published, left: left(user), post: present(q.post.get(meal.id), user, winsById()) };
+      return { ...withoutIdeas(result), id: meal.id, published: !!q.meal.get(meal.id)?.published, left: left(user), post: present(q.post.get(meal.id), user, winsById()) };
     });
   };
 
