@@ -1,5 +1,7 @@
-import {createBallPhysics} from './BallPhysics.js?v=2026121306';
-import {movePlayer} from './PlayerController.js?v=2026121306';
+import {intercept,advanceIntercept} from './BallInterceptSystem.js?v=1';
+import {STAMINA,spend,updateStamina} from './StaminaSystem.js?v=1';
+import {createBallPhysics} from './BallPhysics.js?v=2026121401';
+import {movePlayer} from './PlayerController.js?v=2026121401';
 import {shotVelocity} from './ShotSystem.js?v=2026121306';
 export {shotVelocity};
 import {planBots,resetTactics} from './tactics.mjs?v=2026121306';
@@ -16,7 +18,7 @@ const spots=[[-3,7],[6,0],[0,24],[3,-7],[-6,0],[0,-24]];
 const unit=(x,z)=>{const d=Math.hypot(x,z)||1;return xy(x/d,z/d);};
 export function createMatch(practice=false){
   const players=spots.map(([x,z],i)=>({x,z,i,team:i<3?0:1,keeper:i%3===2,human:i===0,fx:0,fz:i<3?-1:1,vx:0,vz:0,cd:0,saveFx:0,down:0,guard:0,skillCD:0,feintLeft:0,effect:null,receivedAt:-9,active:!practice||i===0||i===5}));
-  const g={players,ball:{x:-3,z:4.5,y:FIELD.ball,vx:0,vy:0,vz:0,owner:null,last:null,free:0,spin:0,spinY:0,power:0,boardAt:-9},score:[0,0],time:MATCH_TIME,clock:0,practice,over:false,freeze:0,kickoff:0,stamina:1,ego:.3,flow:0,charge:0,charging:false,chargeEffort:false,chargeStance:false,pendingShot:null,passFx:null,goals:0,shots:0,passes:0,skills:0,knockdowns:0,requestUntil:0,events:[]};
+  const g={players,ball:{x:-3,z:4.5,y:FIELD.ball,vx:0,vy:0,vz:0,owner:null,last:null,free:0,spin:0,spinY:0,power:0,boardAt:-9},score:[0,0],time:MATCH_TIME,clock:0,practice,over:false,freeze:0,kickoff:0,stamina:100,isExhausted:false,ego:.3,flow:0,charge:0,charging:false,chargeEffort:false,chargeStance:false,pendingShot:null,passFx:null,goals:0,shots:0,passes:0,skills:0,knockdowns:0,requestUntil:0,events:[]};
   if(practice){g.ball.z=2;players[0].z=4;}
   liveWorlds.set(g,createBallPhysics(FIELD));
   return g;
@@ -44,9 +46,21 @@ function strike(g,p,d,speed,lift,type,spin=0,spinY=0,power=0,reach=1.36){
   p.cd=.28;face(p,dir);event(g,type,{who:p.i,power});
   return true;
 }
+function reachBall(g,receive){
+  if(g.ball.owner||g.ball.last===g.players[0]&&g.ball.free>0)return;
+  if(canKick(g)){
+    if(receive){
+      if(isVolley(g))event(g,'intercept',{who:0,kind:g.ball.y>1.55?'Dive':'VolleyKick',duration:.1});
+      control(g,g.players[0]);
+    }
+    return;
+  }
+  previewWorld??=createBallPhysics(FIELD);
+  intercept(g,receive,previewWorld);
+}
 export function beginShot(g,stance=false){
   if(canPlay(g)&&g.players[0].down<=0&&!g.charging){
-    g.pendingShot=null;g.charging=true;g.charge=0;
+    reachBall(g,false);g.pendingShot=null;g.charging=true;g.charge=0;
     g.chargeEffort=(g.effort??0)>0;g.chargeStance=stance;
   }
 }
@@ -56,6 +70,8 @@ function kickShot(g,k){
   const volley=isVolley(g), type=k.flow?'special':volley?'volley':k.effort?'effortShot':Math.abs(k.spin)>.12?'curl':'shot';
   const lift=!volley&&g.ball.y<=FIELD.ball+.05?Math.max(0,k.lift):k.lift;
   if(!strike(g,g.players[0],k,k.speed,lift,k.flow?'special':type,k.spin,k.spinY,k.power+(k.effort?.25:0),volley?1.50:1.36))return false;
+  const player=g.players[0];
+  if(player.intercept){player.vx*=.35;player.vz*=.35;player.intercept=null;}
   g.shots++;g.ego=clamp(g.ego+.12,0,1);g.pendingShot=null;
   return true;
 }
@@ -64,7 +80,8 @@ export function endShot(g,aim){
   const k=shotVelocity(g,aim,g.charge),b=g.ball,p=g.players[0];
   cancelShot(g);if(!canPlay(g)||p.down>0)return false;
   if(kickShot(g,k))return true;
-  // A tiny, local first-time buffer, not a snap toward a remote ball.
+  if(!p.intercept)reachBall(g,false);
+  if(p.intercept){g.pendingShot={k,expires:p.intercept.until};return false;}
   if(!b.owner&&dist(b,p)<3.15&&Math.hypot(b.vx,b.vz)>2.0){g.pendingShot={k,expires:g.clock+.13};}
   return false;
 }
@@ -84,10 +101,10 @@ function motion(p,kind,dir,duration,speed,side=1){
 }
 export function feint(g,kind,aim,intent={x:0,z:0},p=g.players[0]){
   if(!canPlay(g)||p.down>0||p.skillCD>0||p.effect?.kind==='slide'||g.ball.owner!==p||!Object.hasOwn(skillLabels,kind))return false;
-  const cost=kind==='rainbow'?.18:kind==='roulette'?.14:.11;
-  if(p.human&&g.stamina<cost)return false;
+  const cost=kind==='rainbow'?18:kind==='roulette'?14:11;
+  if(p.human&&!spend(g,cost))return false;
   if(p.human){
-    g.stamina-=cost;g.skills++;g.ego=clamp(g.ego+.10,0,1);cancelShot(g);
+    g.skills++;g.ego=clamp(g.ego+.10,0,1);cancelShot(g);
   }
   const f=unit(aim.x,aim.z),right=xy(-f.z,f.x);
   const lateral=intent.x*right.x+intent.z*right.z;
@@ -139,16 +156,16 @@ function tackleContact(g,p,dir,slide){
 export function tackle(g,aim,slide=false,p=g.players[0]){
   if(!canPlay(g)||p.cd>0||p.down>0||p.feintLeft>0||g.ball.owner===p)return false;
   const dir=unit(aim.x,aim.z);
-  slide=!!slide&&(!p.human||g.stamina>=.20);
+  slide=!!slide&&(!p.human||spend(g,20));
   p.cd=slide?(p.human?1.28:2.55):p.human?.73:1.7;
-  if(p.human){cancelShot(g);if(slide)g.stamina-=.20;}
+  if(p.human){cancelShot(g);p.intercept=null;}
   if(slide)motion(p,'slide',dir,.56,10.9);
   else motion(p,'poke',dir,.22,7.15);
   p.effect.hit=tackleContact(g,p,dir,slide);
   if(!p.effect.hit&&p.human)event(g,slide?'slide':'lunge');
   return p.effect.hit||slide;
 }
-export function activate(g){if(!canPlay(g)||g.players[0].down>0||g.ego<.999||g.flow>0)return false;g.ego=0;g.flow=6;g.stamina=1;event(g,'flow');return true;}
+export function activate(g){if(!canPlay(g)||g.players[0].down>0||g.ego<.999||g.flow>0)return false;g.ego=0;g.flow=6;if(!g.isExhausted)g.stamina=100;event(g,'flow');return true;}
 function run(p,target,speed,dt,stop=.5){
   const d=dist(p,target);
   const dir=d>stop?unit(target.x-p.x,target.z-p.z):xy(0,0);
@@ -214,7 +231,7 @@ function overrideMovement(g,p,dt){
 
 function reset(g){
   g.players.forEach((p,i)=>{[p.x,p.z]=spots[i];p.vx=p.vz=p.fx=0;p.fz=p.team===0?-1:1;p.cd=p.saveFx=p.down=p.guard=p.skillCD=p.feintLeft=0;p.effect=null;p.receivedAt=-9;});
-  resetTactics(g);g.requestUntil=0;g.lastPass=null;g.lastDuel=null;
+  g.players[0].intercept=null;resetTactics(g);g.requestUntil=0;g.lastPass=null;g.lastDuel=null;
   let x=-3,z=2;
   if(g.practice){g.players[0].z=4;}
   else {
@@ -261,6 +278,11 @@ function ballStep(g,dt){
   const contact=liveWorlds.get(g).advance(b,dt);
   if(contact==='blueGoal'||contact==='redGoal'){score(g,contact==='blueGoal'?0:1);return;}
   if(contact){event(g,contact);if(contact==='board'||contact==='woodwork')b.boardAt=g.clock;}
+  const human=g.players[0];
+  if(human.intercept&&g.clock<=human.intercept.until&&canKick(g)){
+    if(g.pendingShot&&g.clock<=g.pendingShot.expires&&kickShot(g,g.pendingShot.k))return;
+    if(human.intercept.receive){human.intercept=null;human.vx*=.35;human.vz*=.35;control(g,human);return;}
+  }
   // Fast shots can be parried; slow passes can be controlled on the first touch.
   let best=null, nearest=Infinity;
   const speed=Math.hypot(b.vx,b.vz);
@@ -302,23 +324,23 @@ export function step(g,dt,input={x:0,z:0,sprint:false}){
   if(g.practice)g.ego=Math.min(1,g.ego+dt*.11);
   if(g.charging)g.charge=Math.min(1,g.charge+dt*1.66);
   const length=Math.hypot(input.x,input.z),p=g.players[0];
-  const sprint=input.sprint&&g.stamina>.04&&length>.05&&p.down<=0;
-  g.stamina=clamp(g.stamina+dt*(sprint?-.31:.25),0,1);
-  if(sprint&&!g.wasSprint&&g.stamina>.23&&(g.burstCD??0)<=0){g.burst=.34;g.effort=.78;g.burstCD=.95;g.stamina-=.045;}
-  g.wasSprint=sprint;g.effort=Math.max(0,(g.effort??0)-dt);g.burst=Math.max(0,(g.burst??0)-dt);g.burstCD=Math.max(0,(g.burstCD??0)-dt);
-  const speed=g.flow>0?13.0:sprint?(g.burst>0?12.4:10.45):7.12;
+  if(input.stance&&!g.wasStance&&!g.charging&&!g.pendingShot&&p.down<=0)reachBall(g,true);
+  g.wasStance=!!input.stance;
+  const sprint=updateStamina(g,dt,!!input.sprint&&length>.05&&p.down<=0&&!p.intercept&&!p.effect&&!g.charging);
+  const speed=g.isExhausted?7.12*STAMINA.exhaustedSpeed:g.flow>0?13.0:sprint?(g.burst>0?12.4:10.45):7.12;
   for(const a of g.players){
     for(const k of ['cd','saveFx','guard','down','skillCD','feintLeft'])a[k]=Math.max(0,a[k]-dt);
     if(a.effect){a.effect.left-=dt;if(a.effect.left<=0)a.effect=null;}
   }
   const plans=planBots(g,FIELD);
-  if(!overrideMovement(g,p,dt)){
+  if(!advanceIntercept(g,p,dt,FIELD)&&!overrideMovement(g,p,dt)){
     if(g.charging){
       // Keep approach momentum; do not steer ball/player with the spin gesture.
       const k=Math.exp(-dt*1.4);
       p.vx*=k;p.vz*=k;p.x=clamp(p.x+p.vx*dt,-FIELD.x+.52,FIELD.x-.52);p.z=clamp(p.z+p.vz*dt,-FIELD.z+.38,FIELD.z-.38);
     }else move(p,{x:input.x/Math.max(1,length),z:input.z/Math.max(1,length)},speed*(input.stance&&!sprint?.72:1),dt);
   }
+  if(input.stance&&input.facing&&!p.effect&&!p.down&&!p.intercept)face(p,input.facing);
   for(const a of g.players.slice(1))if(a.active&&!overrideMovement(g,a,dt)){
     if(a.keeper)ai(g,a,dt);
     else executePlan(g,a,plans.get(a.i),dt);

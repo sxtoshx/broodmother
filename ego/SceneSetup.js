@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.min.js';
-import {FIELD,shotPreview} from './core.mjs?v=2026121306';
+import {FIELD,shotPreview} from './core.mjs?v=2026121401';
 import {createSupporters} from './spectacle.mjs?v=2026121306';
 import {GLTFLoader,cloneSkeleton} from './vendor/three-gltf.mjs';
-import {AnimatedPlayer} from './PlayerController.js?v=2026121309';
+import {AnimatedPlayer} from './PlayerController.js?v=2026121401';
 import {CameraRig} from './CameraRig.js?v=2026121309';
 import {shotHitAmount} from './ShotSystem.js?v=2026121306';
 const modelFiles={
@@ -175,8 +175,12 @@ export async function createView(where){
   where.dataset.rendererRevision=T.REVISION; where.dataset.shadowFilter='pcf-soft';
   where.dataset.quality=cinema?'cinema':'light';
   return {render,setKit(color){return avatars[0].setTeamTint(color);},snap(){rig.snap();},action(e){
-    if(['shot','curl','special','effortShot','volley','botShot','pass','botPass','clear','lift'].includes(e.type)){
-      avatars[e.who]?.trigger('kick',e.type==='pass'?.27:.40);
+    if(e.type==='intercept'){
+      avatars[e.who].trigger(e.kind,e.duration+.26);
+    }else if(['shot','curl','special','effortShot','volley','botShot','pass','botPass','clear','lift'].includes(e.type)){
+      const avatar=avatars[e.who];
+      if(!['Dive','SlideTackle','VolleyKick'].includes(avatar?.animation.forced?.name))
+        avatar?.trigger(e.type==='volley'?'VolleyKick':'kick',e.type==='pass'?.27:.40);
       if(e.who===0)rig.hit(shotHitAmount(e.type,e.power));
     }else if(['slide','lunge','steal','botTackle'].includes(e.type))avatars[e.who??0]?.trigger('tackle',.35);
   },

@@ -1,6 +1,7 @@
+import {ARENA,buildArena} from './ArenaPhysics.js?v=1';
 /** A small, autonomous Rapier world for the free football and static arena. */
 let engine=null, initializing=null, defaultField=null;
-const rate=1/120, gravity=12, post=.075;
+const rate=1/120, gravity=ARENA.gravity, post=.075;
 const bpClamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 
 export async function initializeBallPhysics(RAPIER, field) {
@@ -25,37 +26,10 @@ export function createBallPhysics(field=defaultField){
     .setLinearDamping(0).setAngularDamping(.025));
   const combine=R.CoefficientCombineRule.Max;
   const coll=world.createCollider(R.ColliderDesc.ball(radius)
-    .setMass(.43).setFriction(.34).setRestitution(0).setRestitutionCombineRule(combine)
+    .setMass(ARENA.mass).setFriction(.34).setRestitution(0).setRestitutionCombineRule(combine)
     .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),ball);
   const eventQueue=new R.EventQueue(true), types=new Map();
-  function fixed(desc,type,x,y,z,friction,restitution){
-    const c=world.createCollider(desc.setTranslation(x,y,z).setFriction(friction)
-      .setRestitution(restitution).setRestitutionCombineRule(combine));
-    types.set(c.handle,type);
-  }
-  function board(x,y,z,hx,hy,hz){
-    fixed(R.ColliderDesc.cuboid(hx,hy,hz),'board',x,y,z,.06,.76);
-  }
-  fixed(R.ColliderDesc.cuboid(edgeX+7,.24,edgeZ+7),'ground',0,-.24,0,.37,.45);
-  // Walls are closed above each goal and interrupted only by the actual mouth.
-  // Lip height exceeds the highest legal ball flight; the play surface is enclosed.
-  const tall=20,thickness=.18,top=bar+.04;
-  for(const s of [-1,1]){
-    board(s*(edgeX+thickness),tall/2,0,thickness,tall/2,edgeZ+1);
-    const sideWidth=(edgeX+.025-goal)*.5;
-    for(const xSign of [-1,1]){
-      board(xSign*(goal+sideWidth),tall/2,s*(edgeZ+thickness),sideWidth,tall/2,thickness);
-      fixed(R.ColliderDesc.cylinder(bar*.5,post),'woodwork',xSign*goal,bar*.5,s*edgeZ,.13,.77);
-    }
-    board(0,(tall+top)*.5,s*(edgeZ+thickness),goal,(tall-top)*.5,thickness);
-    // Crossbar is a cylinder along X; its length joins the upright cylinders.
-    const rot={x:0,y:0,z:Math.SQRT1_2,w:Math.SQRT1_2};
-    fixed(R.ColliderDesc.cylinder(goal,post).setRotation(rot),'woodwork',0,bar,s*edgeZ,.13,.77);
-    // Containment behind the line is also geometric; gameplay resets after a goal.
-    board(0,bar*.54,s*(edgeZ+2.35),goal,bar*.54,.12);
-    for(const xSign of [-1,1])board(xSign*(goal+.1),bar*.54,s*(edgeZ+1.23),.10,bar*.54,1.23);
-  }
-
+  buildArena(R,world,field,types);
   let state=null, disposed=false;
   const mirrored={x:NaN,y:NaN,z:NaN,vx:NaN,vy:NaN,vz:NaN};
   function advance(b,dt=rate){
@@ -107,8 +81,7 @@ export function createBallPhysics(field=defaultField){
       const nearBar=Math.abs(p.y-bar)<radius+.18&&Math.abs(p.x)<goal+.13;
       impact=Math.abs(p.z)>=edgeZ-radius-.24&&(nearPost||nearBar)?'woodwork':'board';
     }
-    if(impact==='board')b.spin*=-.55;
-    else if(impact==='woodwork')b.spin*=.64;
+    if(impact==='woodwork')b.spin*=.64;
     else if(impact==='ground'){b.spin*=.72;b.spinY*=.56;}
     if(grounded&&Math.hypot(v.x,v.z)<.13&&Math.abs(v.y)<.22){
       b.spin=0;b.spinY=0;
@@ -132,5 +105,5 @@ export function createBallPhysics(field=defaultField){
   function dispose(){
     if(disposed)return;disposed=true;eventQueue.free();world.free();
   }
-  return {advance,dispose};
+  return {advance,dispose,angularVelocity:()=>ball.angvel()};
 }

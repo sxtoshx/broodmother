@@ -1,8 +1,8 @@
 import {mountArenaConsole} from './ArenaConsole.js?v=1';
 import {ArenaRadio} from './ArenaRadio.js?v=2026121307';
-import {createMatch,disposeMatch,step,beginShot,endShot,cancelShot,pass,tackle,activate,drain,dist,clamp,FIELD,canKick,isVolley,feint} from './core.mjs?v=2026121306';
-import {createView} from './SceneSetup.js?v=2026121309';
-import {initializeBallPhysics} from './BallPhysics.js?v=2026121306';
+import {createMatch,disposeMatch,step,beginShot,endShot,cancelShot,pass,tackle,activate,drain,dist,clamp,FIELD,canKick,isVolley,feint} from './core.mjs?v=2026121401';
+import {createView} from './SceneSetup.js?v=2026121401';
+import {initializeBallPhysics} from './BallPhysics.js?v=2026121401';
 import * as RAPIER from './vendor/rapier.mjs';
 const $=id=>document.getElementById(id);
 const ui=Object.fromEntries(['arena','pitch','pause','quality','mute','mapframe','radar','cross','flash','chant','matchhud','stamText','egoText','stamina','ego','shotMeter','power','bend','hint','skillState','radioPanel','radioStatus','radioTitle','radioPrev','radioToggle','radioNext','radioVolume','touch','stick','overlay','serial','title','intro','start','practice','manual','foot','home','away','clock'].map(id=>[id,$(id)]));
@@ -116,7 +116,7 @@ function playerInput(){
   const has=k=>keys.has(k)?1:0,a=aim();
   const axis=i=>{const x=pad?.axes?.[i]??0;return Math.abs(x)>.16?Math.sign(x)*(Math.abs(x)-.16)/.84:0;};
   const l=has('KeyD')-has('KeyA')+touchInput.x+axis(0),f=has('KeyW')-has('KeyS')-touchInput.z-axis(1);
-  return {x:a.x*f-a.z*l,z:a.z*f+a.x*l,sprint:!!(has('ShiftLeft')||has('ShiftRight')||touchInput.sprint||pad?.buttons?.[5]?.pressed),stance:!!(has('KeyG')||touchInput.stance||pad?.buttons?.[4]?.pressed)};
+  return {facing:a,x:a.x*f-a.z*l,z:a.z*f+a.x*l,sprint:!!(has('ShiftLeft')||has('ShiftRight')||touchInput.sprint||pad?.buttons?.[5]?.pressed),stance:!!(has('KeyG')||touchInput.stance||pad?.buttons?.[4]?.pressed)};
 }
 function movementPass(){
   const v=playerInput(),n=Math.hypot(v.x,v.z);
@@ -282,10 +282,11 @@ window.addEventListener('blur',()=>{if(mode==='playing')pause();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='playing')pause();});
 
 function hud(){
+  ui.arena.classList.toggle('exhausted',game.isExhausted);
   ops?.sample(game.players[0].x,game.players[0].z);
   label(ui.home,game.score[0]);label(ui.away,game.score[1]);
   const secs=Math.ceil(game.time);label(ui.clock,game.practice?'ТРЕН':`${Math.floor(secs/60)}:${String(secs%60).padStart(2,'0')}`);
-  ui.stamina.style.transform=`scaleX(${game.stamina})`;ui.stamText.textContent=`${Math.round(game.stamina*100)}%`;
+  ui.stamina.style.transform=`scaleX(${game.stamina/100})`;ui.stamText.textContent=`${Math.round(game.stamina)}%`;
   ui.ego.style.transform=`scaleX(${game.flow>0?game.flow/6:game.ego})`;ui.egoText.textContent=game.flow>0?'АКТИВНО':game.ego>=.999?'E · ГОТОВО':`${Math.floor(game.ego*100)}%`;
   ui.shotMeter.hidden=!game.charging;ui.power.style.transform=`scaleX(${game.charge})`;
   const bend=game.charging?currentCurve():0;
@@ -314,6 +315,8 @@ function paintRadar(){
   dot(game.ball,2.4,'#fff');
 }
 function action(e){
+  if(e.type==='exhausted')say('ВЫДОХСЯ · ПЕРЕДОХНИ',.9);
+  if(e.type==='recovered')say('ДЫХАНИЕ ВОССТАНОВЛЕНО',.7);
   beep(e.type);view?.action(e);
   if(e.type==='goal'){say(e.team===0?'ГОООЛ!':'КРАСНЫЕ ЗАБИЛИ',1.45);chant();}
   if(e.type==='spiderSave')say('СЕЙВ BROODMOTHER',.72);
