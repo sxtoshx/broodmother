@@ -16,7 +16,8 @@
 
   let strands, held, frame, lastFrame, voice;
   let attack = [];
-  let nextJump = 0;
+  let nextTearAt = 0;
+  const tearChance = .05, tearCooldown = 60000;
   const moving = new Set();
   const mendAfter = 2500, mendDuration = 1100;
   const available = () => !document.hidden && root.matches('.web:not(.web-in,.section-open,.serious,.fx-muted)');
@@ -83,8 +84,8 @@
       web.append(tip);
       return tip;
     });
-    s.tear = {time:now, x:(b.x-a.x)/length, y:(b.y-a.y)/length, tips, summon:now >= nextJump};
-    if (s.tear.summon) nextJump = now + 18000;
+    s.tear = {time:now, x:(b.x-a.x)/length, y:(b.y-a.y)/length, tips, summon:true};
+    nextTearAt = now + tearCooldown;
     s.path.classList.add('web-torn');
   }
 
@@ -200,10 +201,14 @@
       if (distance > limit) {
         held.dx = held.tx;
         held.dy = held.ty;
-        held.vx = 220 * dx / distance;
-        held.vy = 220 * dy / distance;
-        tear(held);
+        if (performance.now() >= nextTearAt && Math.random() < tearChance) {
+          held.vx = 220 * dx / distance;
+          held.vy = 220 * dy / distance;
+          tear(held);
+        }
         held = null;
+        wake();
+        return;
       }
     }
     if (!held) {
