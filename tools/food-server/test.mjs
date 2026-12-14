@@ -1534,7 +1534,7 @@ test('everyone sees grams, calories per dish and macros, unless the author hides
   assert.deepEqual([theirs.dishes, theirs.macros, theirs.detail], [[{ name: 'Борщ', grams: 300, kcal: 180 }], { protein: 8, fat: 9, carbs: 15 }, undefined]);
   await settle(app, ann, { hide_kcal: true });
   const hidden = (await app.feed(bob))[0], own = (await app.feed(ann))[0];
-  assert.deepEqual([hidden.dishes, hidden.macros, hidden.items], [undefined, undefined, ['Борщ']]);
+  assert.deepEqual([hidden.dishes, hidden.macros, hidden.items], [null, null, ['Борщ']]);
   assert.deepEqual([own.dishes, own.macros], [[{ name: 'Борщ', grams: 300, kcal: 180 }], { protein: 8, fat: 9, carbs: 15 }]);
 });
 

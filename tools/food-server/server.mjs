@@ -844,7 +844,8 @@ export function createApp({
     joke: m.joke || '', ...social(m.id, user), comments: q.commentCount.get(m.id, user).n, wins: wins.get(m.id) || [],
     newcomer: q.earlierPlates.get(m.user, m.id).n < NEWCOMER_PLATES,
     ideas: m.user === user ? [] : JSON.parse(m.ideas),
-    ...(kcalHidden(m, user) ? {} : { dishes: JSON.parse(m.items).map(({ name, grams, kcal }) => ({ name, grams, kcal })), macros: { protein: m.protein, fat: m.fat, carbs: m.carbs } }),
+    dishes: kcalHidden(m, user) ? null : JSON.parse(m.items).map(({ name, grams, kcal }) => ({ name, grams, kcal })),
+    macros: kcalHidden(m, user) ? null : { protein: m.protein, fat: m.fat, carbs: m.carbs },
     ...(m.user === user ? { detail: detail(m) } : {}),
   });
 

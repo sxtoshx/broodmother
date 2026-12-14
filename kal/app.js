@@ -33,7 +33,8 @@ const WIN_WORDS = { day: 'блюдо дня', week: 'блюдо недели', m
 
 let session = localStorage.getItem(SESSION_KEY) || '', clientId = null, vapidKey = null, scriptReady = null;
 let scriptFailed = false, botSecret = '';
-let pendingLink = /^#(p\d+|board|inbox)$/.test(location.hash) ? location.hash : '';
+const linkIn = (hash) => (/^#(p\d+|board|inbox)$/.test(hash) ? hash : '');
+let pendingLink = linkIn(location.hash);
 let state = {
   phase: session ? 'app' : 'boot',
   gate: { text: '', recheck: false, note: '' },
@@ -1589,7 +1590,12 @@ function App() {
 
 addEventListener('popstate', (e) => {
   leaving = false;
-  popTo(e.state && e.state.kal ? e.state.depth : 0);
+  const ours = !!(e.state && e.state.kal), pasted = ours ? '' : linkIn(location.hash);
+  popTo(ours ? e.state.depth : 0);
+  if (!pasted) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (state.me) openLink(pasted);
+  else pendingLink = pasted;
 });
 addEventListener('pagehide', () => { flushEdit(true); finishToast(); });
 function live() {
