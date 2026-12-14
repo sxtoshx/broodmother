@@ -206,6 +206,8 @@ dialog::backdrop{background:rgba(8,5,4,.78);-webkit-backdrop-filter:blur(6px);ba
 .ribbons{position:absolute;top:12px;left:12px;z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 .ribbons .ribbon{position:static}
 .who-row{display:flex;align-items:center;gap:10px;padding:12px var(--pad) 4px}
+.newbie{display:inline-flex;align-items:center;gap:3px;margin-left:6px;padding:1px 7px 1px 5px;border-radius:999px;background:color-mix(in srgb,var(--cheese) 15%,transparent);color:var(--cheese);font:700 11px/1.5 var(--ui);vertical-align:2px;white-space:nowrap}
+.newbie .ic{width:12px;height:12px}
 .who{display:flex;flex:1;align-items:center;gap:10px;min-width:0;padding:0;border:0;background:none;text-align:left}
 .who .ava{width:38px;height:38px}
 .who>span:not(.ava){min-width:0;overflow:hidden}
@@ -438,3 +440,7 @@ dialog::backdrop{background:rgba(8,5,4,.78);-webkit-backdrop-filter:blur(6px);ba
 .inbox-row.wait i{display:block;height:12px;margin-top:6px;border-radius:6px;background:var(--card)}
 .inbox-row.wait i:first-child{width:70%}
 .inbox-row.wait i:last-child{width:45%}
+html.festive :is(.logo,.gate-logo) b{position:relative}
+html.festive :is(.logo,.gate-logo) b::before{content:"";position:absolute;left:-.2em;top:-.4em;width:.62em;height:.5em;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 32'%3E%3Cpath d='M5 25C9 12 19 4 33 5c-6 4-6 12-3 20z' fill='%23D93226'/%3E%3Cpath d='M5 25C9 12 19 4 33 5c-3 2-5 4-6 7C20 11 13 16 10 25z' fill='%23C21D5A' opacity='.4'/%3E%3Crect x='2' y='22' width='31' height='8' rx='4' fill='%23FFF3E0'/%3E%3Ccircle cx='34' cy='6' r='4.5' fill='%23FFF3E0'/%3E%3C/svg%3E") no-repeat center/contain;transform:rotate(-14deg);pointer-events:none}
+html.festive .bar::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.55;background-image:radial-gradient(circle,rgba(255,243,224,.8) 1.2px,transparent 1.7px),radial-gradient(circle,rgba(255,243,224,.5) .9px,transparent 1.3px);background-size:46px 46px,29px 29px;background-position:0 0,13px 7px;animation:snow 14s linear infinite}
+@keyframes snow{to{background-position:46px 460px,-29px 290px}}

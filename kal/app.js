@@ -4,7 +4,7 @@ const ORIGIN = 'https://broodmother.nouten.ru', API = ORIGIN + '/api/food';
 const LOGIN_SCRIPT = 'https://oauth.telegram.org/js/telegram-login.js?6';
 const SESSION_KEY = 'bmFoodSession', SEEN_KEY = 'kalSeen';
 const CHANNEL = '«Добрянка RolePlay»';
-const SIDE = 1024, SHAWARMA_KCAL = 650, RUN_KCAL_PER_MIN = 10;
+const SIDE = 1024, SHAWARMA_KCAL = 650, TANGERINE_KCAL = 40, RUN_KCAL_PER_MIN = 10;
 const DOUBLE_TAP_MS = 320, TAP_MS = 280, SWIPE_PX = 60, DAY_MS = 864e5, ZONE = 'Asia/Yekaterinburg', ZONE_MS = 5 * 36e5;
 const UNDO_POST_MS = 10000, UNDO_DELETE_MS = 5000, EDIT_DEBOUNCE_MS = 350, FEED_POLL_MS = 20000, COMMENT_POLL_MS = 5000, MAX_COMMENT = 300, TOP_PX = 40;
 const GHOST_TILES = 6, GHOST_PERSON = 3, GHOST_PEOPLE = 4, GHOST_ROWS = 4, GHOST_INBOX = 4, GHOST_COMMENTS = 4, EXIT_MS = 200, BLANK = '\u00a0';
@@ -426,6 +426,12 @@ function openInboxItem(item) {
   set({ highlight: item.comment || null });
   showPostById(item.meal);
 }
+const permDate = (t) => new Date(t + ZONE_MS);
+const festive = (t) => {
+  const d = permDate(t), month = d.getUTCMonth(), day = d.getUTCDate();
+  return (month === 11 && day >= 14) || (month === 0 && day <= 12);
+};
+const newYearsEve = (t) => permDate(t).getUTCMonth() === 11 && permDate(t).getUTCDate() === 31;
 function openPost(id) {
   set({ viewing: { id }, picking: null });
   if (topKind() !== 'post') openLayer('post');
@@ -953,7 +959,7 @@ function Feed() {
   return html`<div id="feed">${groups.map((g) => {
     const stats = home.days.find((d) => dayKey(d.start) === g.key);
     return html`<section key=${g.key} class="day">
-      <div class="sec"><h2>${dayName(g.t)}</h2>${stats ? html`<${DayMeta} stats=${stats} />` : null}</div>
+      <div class="sec"><h2>${newYearsEve(g.t) ? 'Последний ужин года' : dayName(g.t)}</h2>${stats ? html`<${DayMeta} stats=${stats} />` : null}</div>
       <div class="grid">
         ${state.pending && g.key === today ? html`<div key="pending" class="tile mine"><img class="preview" src=${state.pending.preview} alt="Твоя еда" /><span class="tile-wait">Нейросеть считает…</span>${state.pending.count > 1 ? html`<span class="tile-count">×${state.pending.count}</span>` : null}</div>` : null}
         ${g.ids.map((id) => html`<${Tile} key=${id} id=${id} withAuthor=${true} />`)}
@@ -1165,6 +1171,12 @@ function Comments({ meal }) {
     <button type="button" class="write" onClick=${() => openSay(meal.id)}><span>Написать комментарий…</span><${Icon} name="send" /></button>
   </section>`;
 }
+function jokeOf(kcal, minutes) {
+  const run = minutes + ' ' + plural(minutes, 'минута', 'минуты', 'минут');
+  if (!festive(Date.now())) return 'Это ≈ ' + decimal(kcal / SHAWARMA_KCAL) + ' шаурмы. Или ' + run + ' убегать от МВД Добрянки.';
+  const tangerines = Math.max(1, Math.round(kcal / TANGERINE_KCAL));
+  return 'Это ≈ ' + number(tangerines) + ' ' + plural(tangerines, 'мандарин', 'мандарина', 'мандаринов') + '. Или ' + run + ' водить хоровод вокруг ёлки.';
+}
 function PostCard() {
   const id = state.viewing.id, meal = state.known[id];
   const swipe = useRef(null), lastTap = useRef(0), strip = useRef(null), dragged = useRef(false);
@@ -1250,7 +1262,7 @@ function PostCard() {
       ${burst ? html`<span key=${burst} class="burst"><${Icon} name="heart" /></span>` : null}
     </div>
     <div class="who-row">
-      <button type="button" class="who" onClick=${() => openPerson(meal.author)}><${Avatar} name=${meal.name} src=${meal.avatar} crowned=${isMayor(meal.author)} /><span><b>${meal.name}</b><small>${when(meal.at)}</small></span></button>
+      <button type="button" class="who" onClick=${() => openPerson(meal.author)}><${Avatar} name=${meal.name} src=${meal.avatar} crowned=${isMayor(meal.author)} /><span><b>${meal.name}${meal.newcomer ? html`<span class="newbie"><${Icon} name="sprout" />новичок</span>` : null}</b><small>${when(meal.at)}</small></span></button>
       ${meal.mine ? html`<span class="own">
         ${meal.detail && Date.now() < meal.detail.until ? html`<button type="button" class="btn main icon" aria-label="Изменить" title="Изменить" onClick=${() => openEdit(id)}><${Icon} name="pencil" /></button>` : null}
         <button type="button" class="btn danger icon" aria-label="Удалить пост" title="Удалить пост" onClick=${() => removePost(id)}><${Icon} name="trash-2" /></button>
@@ -1267,7 +1279,7 @@ function PostCard() {
     <//>
     ${likers ? html`<p class="likers">${likers}</p>` : null}
     ${meal.joke ? html`<p class="ai-joke">${meal.joke}</p>` : null}
-    ${hiddenKcal ? null : html`<p class="joke">Это ≈ ${decimal(mid / SHAWARMA_KCAL)} шаурмы. Или ${minutes} ${plural(minutes, 'минута', 'минуты', 'минут')} убегать от МВД Добрянки.</p>`}
+    ${hiddenKcal ? null : html`<p class="joke">${jokeOf(mid, minutes)}</p>`}
     <${Comments} meal=${meal} />
   </article>`;
 }
@@ -1519,6 +1531,7 @@ function App() {
     scrollTo(0, subKey ? 0 : savedScroll);
   }, [subKey]);
   useLayoutEffect(() => { document.body.classList.toggle('gated', state.phase === 'gate'); });
+  useLayoutEffect(() => { document.documentElement.classList.toggle('festive', festive(Date.now())); });
   if (state.phase === 'boot') return html`<${Bar} />`;
   if (state.phase === 'gate') return html`<${Bar} /><main><${Gate} /></main>`;
   const pick = () => { if (!state.pending && fileRef.current) fileRef.current.click(); };
