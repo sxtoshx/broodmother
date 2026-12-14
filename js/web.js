@@ -149,7 +149,7 @@
       .filter(function (d, i, all) { return all.indexOf(d) === i; }).sort(byNumber);
     var ends = angles.map(function (d) { return edge(c, d, screen); });
     var px = function (v) { return v.toFixed(1); };
-    var threads = ends.map(function (e, i) { return '<line pathLength="1" style="--weave-delay:' + (i % 7 * 18) + 'ms" x1="' + px(c.x) + '" y1="' + px(c.y) + '" x2="' + px(e.x) + '" y2="' + px(e.y) + '"/>'; }).join('');
+    var threads = ends.map(function (e, i) { return '<path class="web-spoke" pathLength="1" style="--weave-delay:' + (i % 7 * 18) + 'ms" d="M' + px(c.x) + ' ' + px(c.y) + 'L' + px(e.x) + ' ' + px(e.y) + '"/>'; }).join('');
     var rings = [0.18, 0.34, 0.52, 0.72, 0.94].map(function (f, i) {
       var pts = ends.map(function (e) { return { x: c.x + (e.x - c.x) * f, y: c.y + (e.y - c.y) * f }; });
       var d = 'M' + px(pts[0].x) + ' ' + px(pts[0].y);
@@ -161,7 +161,7 @@
     }).join('');
     layer.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     var markup = threads + rings;
-    if (markup !== lastDrawing) { layer.innerHTML = markup; lastDrawing = markup; }
+    if (markup !== lastDrawing) { layer.innerHTML = markup; lastDrawing = markup; layer.dispatchEvent(new Event('weave')); }
     window.bmWeb = { x: c.x, y: c.y, paths: mids.concat(corners).map(function (d) { return edge(c, d, screen); }) };
   }
 

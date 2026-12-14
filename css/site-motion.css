@@ -228,14 +228,19 @@ html.web.home-visible:not(.web-in,.section-open,.serious,.fx-muted) .web-layer {
   animation:home-web-breathe 12s ease-in-out infinite alternate;
 }
 @keyframes home-web-breathe { from { opacity:1 } to { opacity:.68; transform:scale(1.007) } }
-html.web.home-visible:not(.section-open,.serious,.fx-muted) .hero::after {
-  content:""; position:absolute; z-index:-1; pointer-events:none; left:var(--brood-x); top:var(--brood-y);
+.web-layer .web-spoke { stroke-opacity:.22 }
+.web-layer .web-pulled { stroke:#bbcfeb; stroke-opacity:.55 }
+.brood-visitor { display:none }
+html.web.home-visible:not(.section-open,.serious,.fx-muted) .brood-visitor {
+  display:block; position:fixed; z-index:0; pointer-events:none; left:var(--brood-x); top:var(--brood-y);
   width:var(--brood-width); aspect-ratio:656/424;
-  background:url("../img/brood-shadow.webp") center/contain no-repeat;
+  background:url("../img/brood-cutout.webp") center/contain no-repeat;
+  transform-origin:50% 70%;
   opacity:0; animation:brood-in-shadow 72s 9s ease-in-out infinite;
 }
 @keyframes brood-in-shadow {
-  0% { opacity:0; transform:translate(9px,-5px) }
-  5%,8% { opacity:.55; transform:translate(0,0) }
-  15%,100% { opacity:0; transform:translate(-5px,3px) }
+  0% { opacity:0; transform:translate(10%, -14%) rotate(-6deg) scale(.7) }
+  4% { opacity:.48; transform:translate(4%, -6%) rotate(2deg) scale(.85) }
+  7%,9% { opacity:.64; transform:rotate(-1deg) scale(.95) }
+  15%,100% { opacity:0; transform:translate(6%,-10%) scale(.78) }
 }
