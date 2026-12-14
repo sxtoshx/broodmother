@@ -8,7 +8,7 @@ const SIDE = 1024, SHAWARMA_KCAL = 650, RUN_KCAL_PER_MIN = 10;
 const DOUBLE_TAP_MS = 320, TAP_MS = 280, SWIPE_PX = 60, DAY_MS = 864e5, ZONE = 'Asia/Yekaterinburg', ZONE_MS = 5 * 36e5;
 const UNDO_POST_MS = 10000, UNDO_DELETE_MS = 5000, EDIT_DEBOUNCE_MS = 350, FEED_POLL_MS = 20000, COMMENT_POLL_MS = 5000, MAX_COMMENT = 300, TOP_PX = 40;
 const GHOST_TILES = 6, GHOST_PERSON = 3, GHOST_PEOPLE = 4, GHOST_ROWS = 4, GHOST_INBOX = 4, GHOST_COMMENTS = 4, EXIT_MS = 200, BLANK = '\u00a0';
-const MAX_SHOTS = 4, LIT_MS = 1800, MENTION_ROWS = 5, MENTION_QUERY = 24, DRAG_START_PX = 8, EDGE_PULL = 0.35;
+const MAX_SHOTS = 4, LIT_MS = 1800, MENTION_ROWS = 5, MENTION_QUERY = 24, DRAG_START_PX = 8, RUBBER = 0.55, DECELERATION = 0.998, TRAIL = 5;
 const PORTIONS = [[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']];
 const UNREADABLE = 'Не получилось открыть фото. Попробуй другое.';
 const RUBRICS = [
@@ -38,7 +38,7 @@ let state = {
   phase: session ? 'app' : 'boot',
   gate: { text: '', recheck: false, note: '' },
   me: null, home: null, known: {}, who: {}, hidden: {}, pending: null,
-  layers: [], viewing: { ids: [], at: 0 }, editing: null, people: {}, board: null, period: 'week',
+  layers: [], viewing: { id: 0 }, editing: null, people: {}, board: null, period: 'week',
   story: null, toast: null, loadingMore: false, picking: null, threads: {}, saying: null, incoming: [], unread: null, inbox: null, highlight: null,
   settings: null, push: 'checking', forgetting: false, forgetNote: '',
   bot: '', botLink: '', botBusy: false,
@@ -426,16 +426,16 @@ function openInboxItem(item) {
   set({ highlight: item.comment || null });
   showPostById(item.meal);
 }
-function openPost(id, ids) {
-  const list = ids && ids.includes(id) ? ids : [id];
-  set({ viewing: { ids: list, at: list.indexOf(id) }, picking: null });
+function openPost(id) {
+  set({ viewing: { id }, picking: null });
   if (topKind() !== 'post') openLayer('post');
 }
-function stepPost(delta) {
-  const v = state.viewing, next = v.at + delta;
-  if (next < 0 || next >= v.ids.length) return;
-  set({ viewing: { ids: v.ids, at: next }, picking: null });
-}
+const rubberband = (over, size) => (over * size * RUBBER) / (size + RUBBER * Math.abs(over));
+const projected = (velocity) => ((velocity / 1000) * DECELERATION) / (1 - DECELERATION);
+const shownOffset = (el) => {
+  const t = getComputedStyle(el).transform;
+  return t && t !== 'none' ? new DOMMatrixReadOnly(t).m41 : 0;
+};
 
 function react(id, kind) {
   const meal = state.known[id];
@@ -809,13 +809,13 @@ function Avatar({ name, src, crowned }) {
   return html`<span class="ava">${letter}${src && broken !== src ? html`<${AvatarImg} src=${ORIGIN + src} onBroken=${() => setBroken(src)} />` : null}${crowned ? html`<${Icon} name="crown" cls="crown" />` : null}</span>`;
 }
 
-function Tile({ id, list, withAuthor, label }) {
+function Tile({ id, withAuthor, label }) {
   const meal = state.known[id];
   const shots = (meal.photos || []).length;
   const aria = meal.name + ', ' + kcalText(meal) + ', ' + meal.items.join(', ') + (shots > 1 ? ', фото: ' + shots : '') + (meal.likes ? ', реакций: ' + meal.likes : '') + (meal.comments ? ', комментариев: ' + meal.comments : '');
   const pin = label ? html`<span class="tile-label"><${Icon} name="pin" /><span>${label}</span></span>`
     : (meal.wins || []).length ? html`<span class="tile-pin"><${Icon} name="pin" /></span>` : null;
-  return html`<button type="button" class=${'tile' + (meal.mine ? ' mine' : '')} aria-label=${label ? label + ': ' + aria : aria} onClick=${() => openPost(id, list())}>
+  return html`<button type="button" class=${'tile' + (meal.mine ? ' mine' : '')} aria-label=${label ? label + ': ' + aria : aria} onClick=${() => openPost(id)}>
     ${meal.preview ? html`<img class="preview" src=${meal.preview} alt="" />` : null}
     <${Photo} src=${ORIGIN + meal.photo} lazy=${true} />
     ${withAuthor ? html`<${Avatar} name=${meal.name} src=${meal.avatar} crowned=${isMayor(meal.author)} />` : null}
@@ -923,7 +923,6 @@ function Stories({ pick }) {
 }
 function Pins() {
   const home = state.home;
-  const ids = () => RUBRICS.map((r) => state.home.pins[r.kind] && state.home.pins[r.kind].meal).filter((id) => id && !state.hidden[id] && state.known[id]);
   return html`<section class="pins" aria-labelledby="pinsTitle">
     <div class="sec"><h2 id="pinsTitle"><${Icon} name="pin" />Лучшие</h2></div>
     <div id="pins" class="grid">${RUBRICS.map((r) => {
@@ -932,7 +931,7 @@ function Pins() {
       if (!id || state.hidden[id] || !state.known[id]) {
         return html`<div key=${r.kind} class="pin-empty"><span><${Icon} name="pin" /><b>${r.title}</b>${pin ? revealText(r.kind, pin) : ''}</span></div>`;
       }
-      return html`<${Tile} key=${r.kind} id=${id} list=${ids} label=${r.title} />`;
+      return html`<${Tile} key=${r.kind} id=${id} label=${r.title} />`;
     })}</div>
   </section>`;
 }
@@ -943,9 +942,9 @@ function DayMeta({ stats }) {
 function Feed() {
   const home = state.home;
   if (!home) return html`<div id="feed"><section class="day"><div class="sec"><h2>Сегодня</h2></div><${Ghosts} count=${GHOST_TILES} /></section></div>`;
-  const list = () => visibleIds(state.home.meals), groups = [], byKey = {}, today = dayKey(Date.now());
+  const groups = [], byKey = {}, today = dayKey(Date.now());
   if (state.pending) byKey[today] = groups[groups.push({ key: today, t: Date.now(), ids: [] }) - 1];
-  list().forEach((id) => {
+  visibleIds(state.home.meals).forEach((id) => {
     const key = dayKey(state.known[id].at);
     if (!byKey[key]) byKey[key] = groups[groups.push({ key, t: state.known[id].at, ids: [] }) - 1];
     byKey[key].ids.push(id);
@@ -957,7 +956,7 @@ function Feed() {
       <div class="sec"><h2>${dayName(g.t)}</h2>${stats ? html`<${DayMeta} stats=${stats} />` : null}</div>
       <div class="grid">
         ${state.pending && g.key === today ? html`<div key="pending" class="tile mine"><img class="preview" src=${state.pending.preview} alt="Твоя еда" /><span class="tile-wait">Нейросеть считает…</span>${state.pending.count > 1 ? html`<span class="tile-count">×${state.pending.count}</span>` : null}</div>` : null}
-        ${g.ids.map((id) => html`<${Tile} key=${id} id=${id} list=${list} withAuthor=${true} />`)}
+        ${g.ids.map((id) => html`<${Tile} key=${id} id=${id} withAuthor=${true} />`)}
       </div>
     </section>`;
   })}</div>`;
@@ -989,7 +988,7 @@ function Person({ id }) {
   else if (!loaded) grid = html`<${Ghosts} count=${GHOST_PERSON} />`;
   else {
     const ids = list();
-    grid = ids.length ? html`<div class="grid">${ids.map((mid) => html`<${Tile} key=${mid} id=${mid} list=${list} />`)}</div>`
+    grid = ids.length ? html`<div class="grid">${ids.map((mid) => html`<${Tile} key=${mid} id=${mid} />`)}</div>`
       : html`<p class="empty">Тарелок пока нет.</p>`;
   }
   const status = (mayor ? 'Мэр Добрянки' : 'Житель Добрянки') + (loaded && p.last ? ', ел ' + when(p.last) : '');
@@ -1167,17 +1166,17 @@ function Comments({ meal }) {
   </section>`;
 }
 function PostCard() {
-  const v = state.viewing, id = v.ids[v.at], meal = state.known[id];
+  const id = state.viewing.id, meal = state.known[id];
   const swipe = useRef(null), lastTap = useRef(0), strip = useRef(null), dragged = useRef(false);
   const [burst, setBurst] = useState(0);
   const [view, setView] = useState({ id: 0, shot: 0 });
   const shots = meal && meal.photos && meal.photos.length > 1 ? meal.photos : meal ? [meal.photo] : [];
   const shot = view.id === id ? Math.min(view.shot, shots.length - 1) : 0;
-  const place = (dx) => { if (strip.current) strip.current.style.transform = 'translateX(calc(' + (-shot * 100) + '% + ' + (dx || 0) + 'px))'; };
+  const place = (px) => { if (strip.current) strip.current.style.transform = px === undefined ? 'translateX(' + (-shot * 100) + '%)' : 'translateX(' + px + 'px)'; };
   useLayoutEffect(() => {
     if (!strip.current) return;
     strip.current.classList.remove('drag');
-    place(0);
+    place();
   }, [id, shot, shots.length]);
   useEffect(() => {
     if (!id) return undefined;
@@ -1202,39 +1201,45 @@ function PostCard() {
   };
   const settle = () => {
     if (strip.current) strip.current.classList.remove('drag');
-    place(0);
+    place();
+  };
+  const show = (next) => {
+    const to = Math.max(0, Math.min(shots.length - 1, next));
+    if (to === shot) return settle();
+    if (strip.current) strip.current.classList.remove('drag');
+    setView({ id, shot: to });
+  };
+  const onDown = (e) => {
+    const many = shots.length > 1 && strip.current;
+    swipe.current = { x: e.clientX, y: e.clientY, from: many ? shownOffset(strip.current) : 0, moved: false, trail: [{ x: e.clientX, t: e.timeStamp }] };
+    if (many && e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
   };
   const onMove = (e) => {
     const start = swipe.current;
     if (!start || shots.length < 2) return;
     const dx = e.clientX - start.x, dy = e.clientY - start.y;
     if (!start.moved && (Math.abs(dx) < DRAG_START_PX || Math.abs(dx) < Math.abs(dy))) return;
-    start.moved = true;
-    strip.current.classList.add('drag');
-    place((shot === 0 && dx > 0) || (shot === shots.length - 1 && dx < 0) ? dx * EDGE_PULL : dx);
+    if (!start.moved) { start.moved = true; strip.current.classList.add('drag'); }
+    start.trail.push({ x: e.clientX, t: e.timeStamp });
+    if (start.trail.length > TRAIL) start.trail.shift();
+    const width = strip.current.parentElement.clientWidth, end = -(shots.length - 1) * width, at = start.from + dx;
+    place(at > 0 ? rubberband(at, width) : at < end ? end - rubberband(end - at, width) : at);
   };
   const onUp = (e) => {
     const start = swipe.current;
     swipe.current = null;
     if (!start) return;
-    const dx = e.clientX - start.x, dy = e.clientY - start.y;
-    if (start.moved) { dragged.current = true; lastTap.current = 0; }
-    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) {
-      dragged.current = true;
-      const next = shot + (dx < 0 ? 1 : -1);
-      if (next >= 0 && next < shots.length) {
-        strip.current.classList.remove('drag');
-        setView({ id, shot: next });
-        return;
-      }
-      settle();
-      stepPost(dx < 0 ? 1 : -1);
-      return;
-    }
-    settle();
+    if (!start.moved) return settle();
+    dragged.current = true;
+    lastTap.current = 0;
+    const first = start.trail[0], last = start.trail[start.trail.length - 1];
+    const velocity = last.t > first.t ? ((last.x - first.x) / (last.t - first.t)) * 1000 : 0;
+    const width = strip.current.parentElement.clientWidth;
+    const landing = start.from + (e.clientX - start.x) + projected(velocity);
+    show(Math.max(shot - 1, Math.min(shot + 1, Math.round(-landing / width))));
   };
-  return html`<article class="card" tabindex="-1" autofocus onKeyDown=${(e) => { if (e.key === 'ArrowLeft') stepPost(-1); if (e.key === 'ArrowRight') stepPost(1); }}>
-    <div class="photo" onPointerDown=${(e) => { swipe.current = { x: e.clientX, y: e.clientY, moved: false }; if (shots.length > 1 && e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId); }}
+  return html`<article class="card" tabindex="-1" autofocus onKeyDown=${(e) => { if (e.key === 'ArrowLeft') show(shot - 1); if (e.key === 'ArrowRight') show(shot + 1); }}>
+    <div class="photo" onPointerDown=${onDown}
       onPointerMove=${onMove} onPointerUp=${onUp} onPointerCancel=${() => { swipe.current = null; settle(); }} onClick=${onTap}>
       <div ref=${strip} class="shots">${shots.map((src, k) => html`<div key=${id + ':' + k} class="shot">
         ${k === 0 && meal.preview ? html`<img class="preview" src=${meal.preview} alt="" />` : null}
@@ -1242,7 +1247,6 @@ function PostCard() {
       </div>`)}</div>
       ${shots.length > 1 ? html`<span class="dots" role="img" aria-label=${'Фото ' + (shot + 1) + ' из ' + shots.length}>${shots.map((_, k) => html`<i key=${k} class=${k === shot ? 'on' : ''}></i>`)}</span>` : null}
       ${(meal.wins || []).length ? html`<div class="ribbons">${meal.wins.map((w) => (rubric(w.kind) ? html`<span key=${w.kind + w.start} class="ribbon"><${Icon} name="pin" /><span>${rubric(w.kind).title}, ${periodLabel(w.kind, w.start)}</span></span>` : null))}</div>` : null}
-      ${v.ids.length > 1 ? html`<span class="counter">${v.at + 1} / ${v.ids.length}</span>` : null}
       ${burst ? html`<span key=${burst} class="burst"><${Icon} name="heart" /></span>` : null}
     </div>
     <div class="who-row">
