@@ -182,6 +182,13 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
   - The mayor is the top kcal eater of last week.
   - Daily limits are counted from `attempts`.
   - Gram edits rescale the first estimate (`meals.base`, `scale()`) without calling the model.
+- **Newcomer and holiday:**
+  - «новичок» marks a person's first 3 published plates; `present()` derives it from the plates that still exist.
+  - The holiday twist runs every year from 14 December to 12 January (UTC+5) and switches itself off. Its pieces:
+    - the client sets `html.festive` from the date: a hat on «КАЛ», snow in the top bar, tangerine jokes, «Последний ужин года» on 31 December;
+    - the server adds `HOLIDAY` to the model prompt.
+  - Both sides define `festive` with the same dates; change them together.
+- **Post viewer gestures:** a horizontal swipe on the photo only changes photos. It rubber-bands at the ends and never moves to another plate (owner's request, Apple's carousel convention). Don't bring back post-to-post swiping.
 - **Short limit for abusers:** Telegram ids in `FOOD_LIMITED_USERS` (comma-separated, compose env only, never in git) get `FOOD_LIMITED_LIMIT` estimates a day (default 3, fixes included) instead of `FOOD_USER_LIMIT`. Swapping their model saves nothing: no image model on the OpenCode gateway is cheaper than Haiku 5.5.
 - **Model calls cost real money:** `/estimate` and `/fix` each make one paid call. Never send them to production from tests or checks.
 - **Layout shift:**
