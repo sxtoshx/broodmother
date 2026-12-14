@@ -252,7 +252,6 @@ dialog::backdrop{background:rgba(8,5,4,.78);-webkit-backdrop-filter:blur(6px);ba
 .cmt-btn .ic{width:21px;height:21px}
 .share-btn{display:grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--card);color:var(--text)}
 .share-btn .ic{width:19px;height:19px}
-.ai-joke{margin:12px var(--pad) 0;color:var(--cheese);font-size:14.5px;font-weight:600;line-height:1.4}
 .comments{margin:14px var(--pad) 0;padding-top:4px;border-top:1px solid var(--line)}
 .cm{--lit:color-mix(in srgb,var(--cheese) 16%,transparent);display:flex;gap:10px;padding:7px 0;border-radius:12px}
 .cm.reply{margin-left:40px}

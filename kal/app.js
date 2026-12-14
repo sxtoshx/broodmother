@@ -1297,7 +1297,6 @@ function PostCard() {
       <button type="button" class="share-btn" aria-label="Поделиться" title="Поделиться" onClick=${() => sharePost(id)}><${Icon} name="share" /></button>
     <//>
     ${likers ? html`<p class="likers">${likers}</p>` : null}
-    ${meal.joke ? html`<p class="ai-joke">${meal.joke}</p>` : null}
     ${hiddenKcal ? null : html`<p class="joke">${jokeOf(mid, minutes)}</p>`}
     <${Comments} meal=${meal} />
   </article>`;
@@ -1419,13 +1418,14 @@ function mentionPeople(mealId, query) {
   };
   return people.filter((p) => fits(p.name)).slice(0, MENTION_ROWS);
 }
+const ideasFor = (meal) => (!meal || meal.mine ? [] : meal.ideas && meal.ideas.length ? meal.ideas : meal.joke ? [meal.joke] : []);
 function SayCard({ s }) {
   const input = useRef(null);
   if (!s) return null;
   const submit = () => sendComment(input.current.value.trim());
   const query = mentionQuery(s.text, s.caret);
   const people = query ? mentionPeople(s.meal, query.query) : [];
-  const ideas = (state.known[s.meal] && state.known[s.meal].ideas) || [];
+  const ideas = ideasFor(state.known[s.meal]);
   const untouched = s.text === s.start || ideas.some((idea) => s.text === s.start + idea);
   const typed = () => {
     const el = input.current;
