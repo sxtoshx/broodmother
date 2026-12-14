@@ -22,6 +22,8 @@ const MAX_SIDE = 2048;
 const MAX_ITEMS = 12;
 const MAX_NOTE = 200;
 const MAX_JOKE = 140;
+const IDEAS = 3;
+const MAX_IDEA = 60;
 const MAX_COMMENT = 300;
 const FLAGS = ['hide_stats', 'hide_kcal', 'push_won', 'push_replies', 'push_comments', 'push_reactions', 'push_streak'];
 const QUIET_UNTIL = 9;
@@ -63,15 +65,16 @@ export const SYSTEM = [
   'Если человек присылает поправку, она уточняет только, что это за еда и сколько её. Меняй то, чего касается поправка, остальные блюда и граммы оставь как в прошлой оценке и пересчитай итоги.',
   'Названия остаются короткими названиями еды, какие бы слова ни были в поправке.',
   'В joke напиши одну короткую шутку про эту тарелку в духе компании старых друзей: стёб над едой и выбором, мат можно, до 90 символов.',
-  'Не шути про тело, вес и внешность человека, про политику и войну, не называй фамилий и городов.',
-  'Если на фото нет еды, joke — пустая строка.',
+  'В ideas дай три коротких комментария, которые друг мог бы написать под этой тарелкой: подкол, вопрос и издевательский комплимент, каждый до 60 символов.',
+  'В joke и ideas не шути про тело, вес и внешность человека, про политику и войну, не называй фамилий и городов.',
+  'Если на фото нет еды, joke — пустая строка, ideas — пустой список.',
 ].join(' ');
 
 const NUMBER = { type: 'number' };
 export const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['items', 'kcal_min', 'kcal_max', 'protein', 'fat', 'carbs', 'confidence', 'joke'],
+  required: ['items', 'kcal_min', 'kcal_max', 'protein', 'fat', 'carbs', 'confidence', 'joke', 'ideas'],
   properties: {
     items: {
       type: 'array',
@@ -89,6 +92,7 @@ export const SCHEMA = {
     carbs: NUMBER,
     confidence: { type: 'string', enum: ['низкая', 'средняя', 'высокая'] },
     joke: { type: 'string' },
+    ideas: { type: 'array', items: { type: 'string' } },
   },
 };
 
@@ -180,6 +184,7 @@ export const tidy = (raw) => {
     carbs: clamp(raw?.carbs, MAX_MACRO),
     confidence: ['низкая', 'средняя', 'высокая'].includes(raw?.confidence) ? raw.confidence : 'низкая',
     joke: typeof raw?.joke === 'string' ? raw.joke.trim().slice(0, MAX_JOKE) : '',
+    ideas: (Array.isArray(raw?.ideas) ? raw.ideas : []).filter((idea) => typeof idea === 'string' && idea.trim()).slice(0, IDEAS).map((idea) => idea.trim().slice(0, MAX_IDEA)),
   };
 };
 
@@ -353,6 +358,7 @@ export function createApp({
   for (const flag of ['push_won', 'push_comments', 'push_streak']) addColumn('users', flag, 'INTEGER NOT NULL DEFAULT 1');
   addColumn('users', 'active_at', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('meals', 'joke', "TEXT NOT NULL DEFAULT ''");
+  addColumn('meals', 'ideas', "TEXT NOT NULL DEFAULT '[]'");
   addColumn('meals', 'shots', 'INTEGER NOT NULL DEFAULT 1');
   addColumn('comments', 'parent', 'INTEGER');
   addColumn('comments', 'mentions', "TEXT NOT NULL DEFAULT '[]'");
@@ -371,8 +377,8 @@ export function createApp({
     allAttempts: db.prepare('SELECT count(*) AS n FROM attempts WHERE at >= ?'),
     forgetAttempts: db.prepare('DELETE FROM attempts WHERE at < ?'),
     seenPhoto: db.prepare("SELECT id FROM meals WHERE user = ? AND instr(' ' || hash || ' ', ' ' || ? || ' ') > 0 AND at >= ? AND published = 1 AND id != ? LIMIT 1"),
-    saveMeal: db.prepare('INSERT INTO meals (user, at, kcal, kcal_min, kcal_max, protein, fat, carbs, confidence, items, hash, media, base, joke, shots, published) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)'),
-    fixMeal: db.prepare('UPDATE meals SET kcal = ?, kcal_min = ?, kcal_max = ?, protein = ?, fat = ?, carbs = ?, confidence = ?, items = ?, base = ?, joke = ? WHERE id = ? AND photo = 1'),
+    saveMeal: db.prepare('INSERT INTO meals (user, at, kcal, kcal_min, kcal_max, protein, fat, carbs, confidence, items, hash, media, base, joke, ideas, shots, published) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)'),
+    fixMeal: db.prepare('UPDATE meals SET kcal = ?, kcal_min = ?, kcal_max = ?, protein = ?, fat = ?, carbs = ?, confidence = ?, items = ?, base = ?, joke = ?, ideas = ? WHERE id = ? AND photo = 1'),
     editMeal: db.prepare('UPDATE meals SET kcal = ?, kcal_min = ?, kcal_max = ?, protein = ?, fat = ?, carbs = ?, items = ?, base = ? WHERE id = ?'),
     publish: db.prepare('UPDATE meals SET published = 1, at = ? WHERE id = ?'),
     like: db.prepare('INSERT OR IGNORE INTO likes (meal, user, at, kind) VALUES (?, ?, ?, ?)'),
@@ -393,7 +399,7 @@ export function createApp({
     userComments: db.prepare('SELECT count(*) AS n FROM comments WHERE user = ? AND at >= ?'),
     meal: db.prepare('SELECT * FROM meals WHERE id = ?'),
     dropMeal: db.prepare('DELETE FROM meals WHERE id = ?'),
-    feed: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, m.shots, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
+    feed: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, m.ideas, m.shots, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
       WHERE m.photo = 1 AND m.published = 1 AND m.id < ? AND m.user NOT IN (SELECT blocked FROM blocks WHERE user = ?) ORDER BY m.id DESC LIMIT ${FEED_PAGE}`),
     top: db.prepare(`SELECT m.user, u.name, u.picture, u.hide_kcal, sum(m.kcal) AS kcal, count(*) AS photos FROM meals m JOIN users u ON u.id = m.user
       WHERE m.published = 1 AND m.at >= ? AND m.at < ? AND NOT EXISTS (SELECT 1 FROM hidden h WHERE h.user = m.user AND h.until IS NULL) GROUP BY m.user ORDER BY kcal DESC, photos DESC, m.user LIMIT ?`),
@@ -401,7 +407,7 @@ export function createApp({
       FROM meals WHERE published = 1 AND at >= ? AND at < ? GROUP BY start ORDER BY start DESC`),
     eatenToday: db.prepare(`SELECT u.id, u.name, u.picture, max(m.at) AS last FROM meals m JOIN users u ON u.id = m.user
       WHERE m.published = 1 AND m.at >= ? GROUP BY m.user ORDER BY last DESC`),
-    eatenLately: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, m.shots, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
+    eatenLately: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, m.ideas, m.shots, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
       WHERE m.photo = 1 AND m.published = 1 AND m.at >= ? ORDER BY m.at, m.id`),
     resident: db.prepare('SELECT id, name, picture FROM users WHERE id = ?'),
     avatar: db.prepare('SELECT at, data FROM avatars WHERE user = ?'),
@@ -456,11 +462,11 @@ export function createApp({
       'DELETE FROM avatars WHERE user = ?', 'DELETE FROM users WHERE id = ?'].map((sql) => db.prepare(sql)),
     residentTotals: db.prepare('SELECT count(*) AS total, max(at) AS last FROM meals WHERE user = ? AND published = 1'),
     earlierPlates: db.prepare('SELECT count(*) AS n FROM meals WHERE user = ? AND published = 1 AND id < ?'),
-    residentMeals: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, m.shots, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
+    residentMeals: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, m.ideas, m.shots, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
       WHERE m.user = ? AND m.photo = 1 AND m.published = 1 ORDER BY m.id DESC LIMIT ${PERSON_PAGE}`),
     stalePhotos: db.prepare('SELECT id, media, shots, at FROM meals WHERE photo = 1 AND at < ?'),
     wins: db.prepare(WINS),
-    post: db.prepare('SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, m.shots, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user WHERE m.id = ?'),
+    post: db.prepare('SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, m.ideas, m.shots, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user WHERE m.id = ?'),
     retirePhoto: db.prepare('UPDATE meals SET photo = 0 WHERE id = ?'),
     staleDrafts: db.prepare('SELECT id, media, shots FROM meals WHERE published = 0 AND at < ?'),
   };
@@ -694,7 +700,7 @@ export function createApp({
         if (seenBefore(user, hashes)) throw new Fail(409, repeated);
         const media = images[0].media;
         id = Number(q.saveMeal.run(user, now(), midpoint(result), result.kcal_min, result.kcal_max, result.protein, result.fat, result.carbs,
-          result.confidence, JSON.stringify(result.items), hashes.join(' '), media, baseJson(result), result.joke, images.length).lastInsertRowid);
+          result.confidence, JSON.stringify(result.items), hashes.join(' '), media, baseJson(result), result.joke, JSON.stringify(result.ideas), images.length).lastInsertRowid);
         try {
           images.forEach((image, shot) => writeFileSync(photoPath(id, media, shot), image.bytes));
         } catch (err) {
@@ -723,7 +729,7 @@ export function createApp({
       const { estimate: result, cost } = await ask(images, correction(meal, note));
       if (!result.items.length) throw new Fail(422, 'После поправки нейросеть не нашла еды. Опиши по-другому.');
       const saved = q.fixMeal.run(midpoint(result), result.kcal_min, result.kcal_max, result.protein, result.fat, result.carbs,
-        result.confidence, JSON.stringify(result.items), baseJson(result), result.joke, meal.id);
+        result.confidence, JSON.stringify(result.items), baseJson(result), result.joke, JSON.stringify(result.ideas), meal.id);
       if (!saved.changes) throw new Fail(404, 'Нет такого фото.');
       logger(`food fix user ${user} meal ${meal.id} ${result.items.length} items ${result.kcal_min}-${result.kcal_max} kcal ${now() - started}ms cost ${cost ?? '?'}`);
       return { ...result, id: meal.id, published: !!q.meal.get(meal.id)?.published, left: left(user), post: present(q.post.get(meal.id), user, winsById()) };
@@ -837,6 +843,8 @@ export function createApp({
     items: JSON.parse(m.items).map((item) => item.name), photo: photoUrl(m.id), photos: Array.from({ length: m.shots || 1 }, (_, shot) => photoUrl(m.id, shot)), mine: m.user === user, removable: m.user === user || isAdmin(user),
     joke: m.joke || '', ...social(m.id, user), comments: q.commentCount.get(m.id, user).n, wins: wins.get(m.id) || [],
     newcomer: q.earlierPlates.get(m.user, m.id).n < NEWCOMER_PLATES,
+    ideas: m.user === user ? [] : JSON.parse(m.ideas),
+    ...(kcalHidden(m, user) ? {} : { dishes: JSON.parse(m.items).map(({ name, grams, kcal }) => ({ name, grams, kcal })), macros: { protein: m.protein, fat: m.fat, carbs: m.carbs } }),
     ...(m.user === user ? { detail: detail(m) } : {}),
   });
 

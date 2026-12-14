@@ -139,7 +139,7 @@ test('an estimated photo is stored, shown in the feed through a signed link, and
   const res = await app.upload(ann, jpeg());
   const { post, ...result } = await res.json();
   assert.equal(res.status, 200);
-  assert.deepEqual({ ...result, id: undefined }, { ...ESTIMATE, joke: '', id: undefined, published: true, left: 9 });
+  assert.deepEqual({ ...result, id: undefined }, { ...ESTIMATE, joke: '', ideas: [], id: undefined, published: true, left: 9 });
   assert.deepEqual([post.id, post.mine, post.author, post.kcal_min], [result.id, true, 101, 150]);
   assert.equal(calls[0].url, 'https://opencode.ai/inference/anthropic/v1/messages');
   assert.equal(calls[0].init.headers.authorization, 'Bearer test-key');
@@ -369,7 +369,7 @@ test('a fix recounts the stored photo with the note and the previous items, and 
   const res = await app.fix(ann, id);
   assert.equal(res.status, 200);
   const { post, ...body } = await res.json();
-  assert.deepEqual(body, { ...CHICKEN, joke: '', id, published: true, left: 8 });
+  assert.deepEqual(body, { ...CHICKEN, joke: '', ideas: [], id, published: true, left: 8 });
   assert.deepEqual([post.id, post.kcal_min, post.detail.base], [id, 400, CHICKEN.items]);
   const [picture, prompt] = sent[1].messages[0].content;
   assert.deepEqual([picture.source.media_type, picture.source.data], ['image/jpeg', shot(6, { meta: false }).toString('base64')]);
@@ -1498,6 +1498,44 @@ test('the prompt roasts the food and never the person', () => {
   assert.match(SYSTEM, /не шути про тело, вес и внешность/i);
   assert.match(SYSTEM, /политик/);
   assert.deepEqual(SCHEMA.properties.joke, { type: 'string' });
+});
+
+test('comment ideas are three short lines at most, and anything else is dropped', () => {
+  assert.deepEqual(tidy({ ...ESTIMATE, ideas: ['  Банан для приличия?  ', 42, '   ', 'х'.repeat(100), 'третья', 'четвёртая'] }).ideas, ['Банан для приличия?', 'х'.repeat(60), 'третья']);
+  assert.deepEqual(tidy({ ...ESTIMATE, ideas: 'не список' }).ideas, []);
+  assert.deepEqual(tidy(ESTIMATE).ideas, []);
+});
+
+test('the same model answer carries the comment ideas', () => {
+  assert.match(SYSTEM, /ideas/);
+  assert.deepEqual(SCHEMA.properties.ideas, { type: 'array', items: { type: 'string' } });
+  assert.equal(SCHEMA.required.includes('ideas'), true);
+});
+
+test('friends get the plate\'s comment ideas, the author does not, and a fix writes new ones', async (t) => {
+  const answers = [{ ...ESTIMATE, ideas: ['Борщ без сметаны?', 'Где хлеб?', 'Красиво налил'] }, { ...CHICKEN, ideas: ['Курица или свинина, решись'] }, ESTIMATE];
+  let turn = 0;
+  const app = await serve(t, { fetcher: async () => reply(answers[turn++])() });
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  const id = await app.post(ann);
+  assert.deepEqual((await app.feed(bob))[0].ideas, ['Борщ без сметаны?', 'Где хлеб?', 'Красиво налил']);
+  assert.deepEqual((await app.feed(ann))[0].ideas, []);
+  assert.equal((await app.fix(ann, id)).status, 200);
+  assert.deepEqual((await (await app.call(`/api/food/post?id=${id}`, { session: bob })).json()).ideas, ['Курица или свинина, решись']);
+  await app.post(ann, jpeg(8));
+  assert.deepEqual((await app.feed(bob))[0].ideas, []);
+});
+
+test('everyone sees grams, calories per dish and macros, unless the author hides calories', async (t) => {
+  const app = await serve(t);
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  await app.post(ann);
+  const theirs = (await app.feed(bob))[0];
+  assert.deepEqual([theirs.dishes, theirs.macros, theirs.detail], [[{ name: 'Борщ', grams: 300, kcal: 180 }], { protein: 8, fat: 9, carbs: 15 }, undefined]);
+  await settle(app, ann, { hide_kcal: true });
+  const hidden = (await app.feed(bob))[0], own = (await app.feed(ann))[0];
+  assert.deepEqual([hidden.dishes, hidden.macros, hidden.items], [undefined, undefined, ['Борщ']]);
+  assert.deepEqual([own.dishes, own.macros], [[{ name: 'Борщ', grams: 300, kcal: 180 }], { protein: 8, fat: 9, carbs: 15 }]);
 });
 
 test('hidden calories also hide the week chart and the heavyweight badge from others', async (t) => {
