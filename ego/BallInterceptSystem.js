@@ -1,7 +1,8 @@
-import {spend,STAMINA} from './StaminaSystem.js?v=1';
+import {PHYSICS_STEP as dt} from './BallPhysics.js?v=2026121405';
+import {spend,STAMINA} from './StaminaSystem.js?v=2';
 
 export const REACH=Object.freeze({radius:2.8,horizon:.25,deltaV:9,cooldown:.55});
-const dt=1/120;
+
 
 // Sample the same Rapier integrator as the match, including rebounds and spin.
 // Choose the earliest feasible contact instead of chasing a point behind the ball.

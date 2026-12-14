@@ -1,8 +1,8 @@
-import {AnimationController} from './AnimationController.js?v=1';
+import {AnimationController} from './AnimationController.js?v=2026121405';
 const motionLimit=(n,a,b)=>Math.max(a,Math.min(b,n));
 /** Arcade acceleration/deceleration (SI coordinates); a stationary input does not snap velocity to zero. */
 export function movePlayer(p,dir,speed,dt,field){
-  const k=1-Math.exp(-dt*(p.human?9.5:8));
+  const k=1-Math.exp(-dt*(p.human ? 22 : 8));
   p.vx+=(dir.x*speed-p.vx)*k;
   p.vz+=(dir.z*speed-p.vz)*k;
   p.x=motionLimit(p.x+p.vx*dt,-field.x+.52,field.x-.52);
@@ -36,7 +36,7 @@ export class AnimatedPlayer {
     this.root.visible=!!p.active;if(!p.active)return;
     this.root.position.set(p.x,0,p.z);
     const faced=Math.atan2(p.fx,p.fz),delta=faced-this.heading;
-    const turn=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*(p.intercept?34:18)));
+    const turn=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*(p.intercept||p.aerial?34:p.human?29:18)));
     this.heading+=turn;
     this.root.rotation.y=this.heading;
     this.animation.update(p,this.pose,dt,dt?turn/dt:0);

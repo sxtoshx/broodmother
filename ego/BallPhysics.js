@@ -1,8 +1,10 @@
+import * as THREE from './vendor/three.module.min.js';
+import {applyBallKick,spinVector,MAGNUS_STRENGTH} from './ShotSystem.js?v=2026121405';
 import {ARENA,buildArena} from './ArenaPhysics.js?v=1';
 /** A small, autonomous Rapier world for the free football and static arena. */
 let engine=null, initializing=null, defaultField=null;
-const rate=1/120, gravity=ARENA.gravity, post=.075;
-const bpClamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+export const PHYSICS_STEP=1/60;
+const rate=PHYSICS_STEP, gravity=ARENA.gravity, post=.075;
 
 export async function initializeBallPhysics(RAPIER, field) {
   const pkg=RAPIER?.World?RAPIER:RAPIER?.default;
@@ -32,6 +34,15 @@ export function createBallPhysics(field=defaultField){
   buildArena(R,world,field,types);
   let state=null, disposed=false;
   const mirrored={x:NaN,y:NaN,z:NaN,vx:NaN,vy:NaN,vz:NaN};
+  const magnusForce=new THREE.Vector3();
+  function kick(b,k){
+    ball.setTranslation({x:b.x,y:b.y,z:b.z},true);
+    b.ballSpin=applyBallKick(ball,k.cameraDir,k.power,k.spinOffset,k.multiplier);
+    const v=ball.linvel();
+    b.vx=v.x;b.vy=v.y;b.vz=v.z;
+    state=b;
+    for(const key of Object.keys(mirrored))mirrored[key]=b[key];
+  }
   function advance(b,dt=rate){
     if(disposed)throw new Error('BallPhysics already disposed');
     if(!Number.isFinite(dt)||dt<=0)return null;
@@ -42,25 +53,20 @@ export function createBallPhysics(field=defaultField){
     if(moved||velocity){
       ball.setLinvel({x:v0x,y:v0y,z:v0z},true);
       // A set-piece, first preview sample, ball capture or kick starts a new spin state.
-      ball.setAngvel({x:-v0z/radius*.23,y:(b.spin??0)*25,z:v0x/radius*.23},true);
+      ball.setAngvel(b.ballSpin??spinVector(v0x,v0z,{x:b.spin,y:b.spinY}),true);
     }
     state=b;
     const grounded=py<=radius+.009&&Math.abs(v0y)<.22;
     const speed=Math.hypot(v0x,v0z),spin=b.spin??0,spinY=b.spinY??0;
-    const bend=spin*(grounded?.19:1.10)*bpClamp(speed/13,0,1.22)*dt;
-    const c=Math.cos(bend),s=Math.sin(bend);
-    const drag=Math.exp(-dt*(grounded?.49:.105));
-    let vx=(v0x*c-v0z*s)*drag,vz=(v0x*s+v0z*c)*drag;
-    if(grounded&&speed<.13){vx=0;vz=0;}
-    const rise=grounded?0:bpClamp(spinY*4.4*speed/20,-5.7,5.7);
-    // Rotate the travel velocity through a perpendicular Magnus impulse. The
-    // cosine/sine form removes the numerical energy gain of a linear Euler kick.
-    const mass=ball.mass();
-    if(vx!==v0x||vz!==v0z||rise!==0)
-      ball.applyImpulse({x:(vx-v0x)*mass,y:rise*dt*mass,z:(vz-v0z)*mass},true);
-    b.spin=spin*Math.exp(-dt*(grounded?1.32:.48));
-    b.spinY=spinY*Math.exp(-dt*(grounded?1.7:.72));
-
+    const drag=grounded&&speed<.13?0:Math.exp(-dt*(grounded?.49:.105));
+    ball.setLinvel({x:v0x*drag,y:v0y,z:v0z*drag},true);
+    // Rapier retains user forces between steps. Remove last tick's contribution.
+    ball.resetForces(true);
+    const angvel=ball.angvel(),linvel=ball.linvel();
+    magnusForce.crossVectors(angvel,linvel).multiplyScalar(MAGNUS_STRENGTH);
+    // Suppress artificial lift from rolling contact with the turf.
+    if(grounded)magnusForce.set(0,0,0);
+    ball.addForce(magnusForce,true);
     world.timestep=dt;
     world.step(eventQueue);
     const p=ball.translation(), v=ball.linvel();
@@ -81,11 +87,18 @@ export function createBallPhysics(field=defaultField){
       const nearBar=Math.abs(p.y-bar)<radius+.18&&Math.abs(p.x)<goal+.13;
       impact=Math.abs(p.z)>=edgeZ-radius-.24&&(nearPost||nearBar)?'woodwork':'board';
     }
+    b.spin=spin*Math.exp(-dt*(grounded?1.32:.48));
+    b.spinY=spinY*Math.exp(-dt*(grounded?1.7:.72));
     if(impact==='woodwork')b.spin*=.64;
     else if(impact==='ground'){b.spin*=.72;b.spinY*=.56;}
     if(grounded&&Math.hypot(v.x,v.z)<.13&&Math.abs(v.y)<.22){
       b.spin=0;b.spinY=0;
     }
+    // Do not feed contact-generated rolling speeds back into the flight model.
+    if(grounded||impact==='ground'||impact==='woodwork'){
+      ball.setAngvel(spinVector(v.x,v.z,{x:b.spin,y:b.spinY}),true);
+    }
+    b.ballSpin=ball.angvel();
     b.x=p.x;b.y=p.y;b.z=p.z;b.vx=v.x;b.vy=v.y;b.vz=v.z;
     mirrored.x=b.x;mirrored.y=b.y;mirrored.z=b.z;
     mirrored.vx=b.vx;mirrored.vy=b.vy;mirrored.vz=b.vz;
@@ -105,5 +118,5 @@ export function createBallPhysics(field=defaultField){
   function dispose(){
     if(disposed)return;disposed=true;eventQueue.free();world.free();
   }
-  return {advance,dispose,angularVelocity:()=>ball.angvel()};
+  return {advance,kick,dispose,angularVelocity:()=>ball.angvel()};
 }

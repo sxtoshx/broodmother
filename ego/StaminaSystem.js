@@ -20,14 +20,14 @@ export function spend(g,cost){
   set(g,g.stamina-cost);
   return true;
 }
-export function updateStamina(g,dt,wantsSprint){
+export function updateStamina(g,dt,wantsSprint,held=wantsSprint){
   for(const key of ['effort','burst','burstCD'])g[key]=Math.max(0,(g[key]??0)-dt);
   const sprint=wantsSprint&&!g.isExhausted;
-  if(sprint&&!g.wasSprint&&!g.burstCD&&g.stamina>STAMINA.effort){
+  if(sprint&&!g.sprintHeld&&!g.burstCD&&g.stamina>STAMINA.effort){
     spend(g,STAMINA.effort);
     g.burst=.34;g.effort=.78;g.burstCD=.95;
   }
   set(g,g.stamina+dt*(sprint?-STAMINA.sprint:STAMINA.recovery));
-  g.wasSprint=sprint&&!g.isExhausted;
-  return g.wasSprint;
+  g.sprintHeld=held;
+  return sprint&&!g.isExhausted;
 }

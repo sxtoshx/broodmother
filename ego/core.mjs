@@ -1,15 +1,18 @@
-import {intercept,advanceIntercept} from './BallInterceptSystem.js?v=1';
-import {STAMINA,spend,updateStamina} from './StaminaSystem.js?v=1';
-import {createBallPhysics} from './BallPhysics.js?v=2026121401';
-import {movePlayer} from './PlayerController.js?v=2026121401';
-import {shotVelocity} from './ShotSystem.js?v=2026121306';
+import {VolleyDetector} from './VolleyDetector.js?v=2026121405';
+import {bufferAir,clearBuffer,resetAir,prepareAir,advanceAir,resolveAir} from './AerialActionController.js?v=2026121405';
+import {lobPass,rainbowFlick} from './LobAndFlickSystem.js?v=1';
+import {intercept,advanceIntercept} from './BallInterceptSystem.js?v=2026121405';
+import {STAMINA,spend,updateStamina} from './StaminaSystem.js?v=2';
+import {createBallPhysics,PHYSICS_STEP} from './BallPhysics.js?v=2026121405';
+import {movePlayer} from './PlayerController.js?v=2026121405';
+import {shotVelocity} from './ShotSystem.js?v=2026121405';
 export {shotVelocity};
 import {planBots,resetTactics} from './tactics.mjs?v=2026121306';
 export const FIELD = Object.freeze({ x:17, z:27, goal:4.7, bar:3.05, ball:.32 });
 export const MATCH_TIME=150;
 const POST_RADIUS=.075;
 const liveWorlds=new WeakMap();let previewWorld=null;
-export function disposeMatch(g){liveWorlds.get(g)?.dispose();liveWorlds.delete(g);}
+export function disposeMatch(g){g.detector?.dispose();liveWorlds.get(g)?.dispose();liveWorlds.delete(g);}
 export const shotCurve=(yawOffset)=>Math.sign(yawOffset)*clamp((Math.abs(yawOffset)-.035)*2.8,0,1);
 export const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 export const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -20,6 +23,7 @@ export function createMatch(practice=false){
   const players=spots.map(([x,z],i)=>({x,z,i,team:i<3?0:1,keeper:i%3===2,human:i===0,fx:0,fz:i<3?-1:1,vx:0,vz:0,cd:0,saveFx:0,down:0,guard:0,skillCD:0,feintLeft:0,effect:null,receivedAt:-9,active:!practice||i===0||i===5}));
   const g={players,ball:{x:-3,z:4.5,y:FIELD.ball,vx:0,vy:0,vz:0,owner:null,last:null,free:0,spin:0,spinY:0,power:0,boardAt:-9},score:[0,0],time:MATCH_TIME,clock:0,practice,over:false,freeze:0,kickoff:0,stamina:100,isExhausted:false,ego:.3,flow:0,charge:0,charging:false,chargeEffort:false,chargeStance:false,pendingShot:null,passFx:null,goals:0,shots:0,passes:0,skills:0,knockdowns:0,requestUntil:0,events:[]};
   if(practice){g.ball.z=2;players[0].z=4;}
+  g.spinOffset={x:0,y:0};resetAir(g);g.detector=new VolleyDetector(FIELD);
   liveWorlds.set(g,createBallPhysics(FIELD));
   return g;
 }
@@ -27,7 +31,7 @@ function event(g,type,extra={}){g.events.push({type,...extra});}
 export function drain(g){return g.events.splice(0);}
 export function canPlay(g){return !g.over&&g.freeze<=0;}
 function face(p,d){if(Math.abs(d.x)+Math.abs(d.z)>.001){p.fx=d.x;p.fz=d.z;}}
-function control(g,p){const b=g.ball; if(b.owner===p)return; b.owner=p;b.last=p;p.receivedAt=g.clock;p.guard=Math.max(p.guard,p.human?.55:.80);b.vx=b.vy=b.vz=b.spin=b.spinY=b.power=0;b.y=FIELD.ball;if(p.human)event(g,'control');}
+function control(g,p){const b=g.ball; if(b.owner===p)return; b.owner=p;b.last=p;b.ballSpin=null;p.receivedAt=g.clock;p.guard=Math.max(p.guard,p.human?.55:.80);b.vx=b.vy=b.vz=b.spin=b.spinY=b.power=0;b.y=FIELD.ball;if(p.human)event(g,'control');}
 export function isVolley(g){
   const b=g.ball,p=g.players[0];
   return !b.owner&&(b.y>FIELD.ball+.13||g.clock-b.boardAt<.4)&&b.y<=2.16&&dist(b,p)<1.50;
@@ -37,11 +41,13 @@ export function canKick(g){
   return p.down<=0&&(b.owner===p||(!b.owner&&dist(b,p)<1.36&&b.y<1.38)||isVolley(g));
 }
 function strike(g,p,d,speed,lift,type,spin=0,spinY=0,power=0,reach=1.36){
-  const b=g.ball,freeContact=b.owner===null&&dist(b,p)<reach&&b.y<=(reach>1.36?2.16:1.38);
+  const b=g.ball,freeContact=b.owner===null&&dist(b,p)<reach&&b.y<=(type==='airContact'?3.8:reach>1.36?2.16:1.38);
   if(p.down>0||b.owner!==p&&!freeContact)return false;
   const dir=unit(d.x,d.z);
   b.owner=null;b.x=clamp(b.x,-FIELD.x+FIELD.ball,FIELD.x-FIELD.ball);b.z=clamp(b.z,-FIELD.z+.12,FIELD.z-.12);b.y=Math.max(FIELD.ball,b.y);
-  b.vx=dir.x*speed;b.vz=dir.z*speed;b.vy=lift;b.free=.24;b.last=p;
+  if(d.cameraDir)liveWorlds.get(g).kick(b,d);
+  else{b.ballSpin=null;b.vx=dir.x*speed;b.vz=dir.z*speed;b.vy=lift;}
+  b.free=.24;b.last=p;
   b.spin=spin;b.spinY=spinY;b.power=power;b.boardAt=-9;
   p.cd=.28;face(p,dir);event(g,type,{who:p.i,power});
   return true;
@@ -58,18 +64,22 @@ function reachBall(g,receive){
   previewWorld??=createBallPhysics(FIELD);
   intercept(g,receive,previewWorld);
 }
-export function beginShot(g,stance=false){
+export function beginShot(g,stance=false,aim=null){
   if(canPlay(g)&&g.players[0].down<=0&&!g.charging){
-    reachBall(g,false);g.pendingShot=null;g.charging=true;g.charge=0;
+    const p=g.players[0];
+    if(p.aerial)return;
+    g.pendingShot=null;g.charging=true;g.charge=0;
+    g.spinOffset={x:aim?.curve??0,y:aim?.vertical??0};
     g.chargeEffort=(g.effort??0)>0;g.chargeStance=stance;
+    if(!bufferAir(g,'shot',aim??{x:p.fx,z:p.fz}))reachBall(g,false);
   }
 }
-export function cancelShot(g){g.charging=false;g.charge=0;g.pendingShot=null;}
+export function cancelShot(g){clearBuffer(g);g.charging=false;g.charge=0;g.pendingShot=null;}
 function kickShot(g,k){
   if(!canKick(g))return false;
   const volley=isVolley(g), type=k.flow?'special':volley?'volley':k.effort?'effortShot':Math.abs(k.spin)>.12?'curl':'shot';
   const lift=!volley&&g.ball.y<=FIELD.ball+.05?Math.max(0,k.lift):k.lift;
-  if(!strike(g,g.players[0],k,k.speed,lift,k.flow?'special':type,k.spin,k.spinY,k.power+(k.effort?.25:0),volley?1.50:1.36))return false;
+  if(!strike(g,g.players[0],k,k.speed,lift,k.flow?'special':type,k.spin,k.spinY,k.power,volley?1.50:1.36))return false;
   const player=g.players[0];
   if(player.intercept){player.vx*=.35;player.vz*=.35;player.intercept=null;}
   g.shots++;g.ego=clamp(g.ego+.12,0,1);g.pendingShot=null;
@@ -77,6 +87,14 @@ function kickShot(g,k){
 }
 export function endShot(g,aim){
   if(!g.charging)return false;
+  const command=g.players[0].aerial?.input??g.airInput;
+  if(command?.button==='shot'){
+    command.charge=g.charge;
+    command.aim={...command.aim,curve:aim.curve??g.spinOffset.x,vertical:aim.vertical??g.spinOffset.y};
+    g.charging=false;
+    return true;
+  }
+  if(bufferAir(g,'shot',aim)){g.charging=false;return true;}
   const k=shotVelocity(g,aim,g.charge),b=g.ball,p=g.players[0];
   cancelShot(g);if(!canPlay(g)||p.down>0)return false;
   if(kickShot(g,k))return true;
@@ -85,13 +103,16 @@ export function endShot(g,aim){
   if(!b.owner&&dist(b,p)<3.15&&Math.hypot(b.vx,b.vz)>2.0){g.pendingShot={k,expires:g.clock+.13};}
   return false;
 }
-export function pass(g,aim){
+export function pass(g,aim,camera=aim,lob=false){
   if(!canPlay(g))return false;
   const p=g.players[0];
   if(p.down>0)return false;
+  if(p.aerial)return false;
+  if(bufferAir(g,'pass',{...aim,lift:camera.lift},camera))return true;
   if(g.ball.owner&&g.ball.owner!==p&&g.ball.owner.team===0&&!g.ball.owner.keeper){g.requestUntil=g.clock+2;event(g,'askPass');return true;}
-  const dir=unit(aim.x,aim.z);
-  if(Math.abs(dir.x)+Math.abs(dir.z)<.001||!strike(g,p,dir,17,.60,'pass'))return false;
+  const launch=lob?lobPass(g,unit(aim.x,aim.z)):{dir:unit(aim.x,aim.z),speed:17,lift:.60};
+  const {dir,speed,lift}=launch;
+  if(Math.abs(dir.x)+Math.abs(dir.z)<.001||!strike(g,p,dir,speed,lift,'pass'))return false;
   g.passFx={x:g.ball.x,z:g.ball.z,dx:dir.x,dz:dir.z,until:g.clock+.5};
   g.passes++;g.ego=clamp(g.ego+.09,0,1);return true;
 }
@@ -115,8 +136,10 @@ export function feint(g,kind,aim,intent={x:0,z:0},p=g.players[0]){
   p.guard=Math.max(p.guard,kind==='fake'?.50:.59);
   p.feintLeft=kind==='rainbow'?.59:.51;
   if(kind==='rainbow'){
-    motion(p,kind,f,.59,10.6,side);
-    strike(g,p,f,8.0,6.45,'lift',0);g.ball.free=.48;
+    const flick=rainbowFlick(g.ball,intent,f);
+    strike(g,p,flick.dir,flick.speed,flick.lift,'lift',0);
+    g.ball.free=.25;p.flick=true;p.feintLeft=.18;
+    motion(p,kind,flick.dir,.14,7.4,side);
   }else if(kind==='roulette'){
     motion(p,kind,unit(f.x*.95+right.x*side*.73,f.z*.95+right.z*side*.73),.52,10.9,side);
   }else{
@@ -154,7 +177,7 @@ function tackleContact(g,p,dir,slide){
   return true;
 }
 export function tackle(g,aim,slide=false,p=g.players[0]){
-  if(!canPlay(g)||p.cd>0||p.down>0||p.feintLeft>0||g.ball.owner===p)return false;
+  if(!canPlay(g)||p.aerial||p.cd>0||p.down>0||p.feintLeft>0||g.ball.owner===p)return false;
   const dir=unit(aim.x,aim.z);
   slide=!!slide&&(!p.human||spend(g,20));
   p.cd=slide?(p.human?1.28:2.55):p.human?.73:1.7;
@@ -200,7 +223,8 @@ function executePlan(g,p,plan,dt){
   if(action==='shot'&&owner===p&&p.cd<=0){
     const body=plan.aim??unit(-p.x,side*(FIELD.z+.5)-p.z);
     const power=clamp(plan.power??.7,.45,1);
-    strike(g,p,body,20+power*7,2.1+power*1.28,'botShot',(p.i%2?1:-1)*.08);
+    const kick=shotVelocity(g,{...body,lift:.24,curve:(p.i%2?1:-1)*.08},(4+power*7)/22);
+    strike(g,p,kick,kick.speed,kick.lift,'botShot',kick.spin,0,kick.power);
   }else if(action==='pass'&&owner===p&&p.cd<=0){
     const to=g.players[plan.receiver];
     if(to?.active&&to.down<=0&&to.team===p.team&&to!==p){
@@ -230,6 +254,7 @@ function overrideMovement(g,p,dt){
 }
 
 function reset(g){
+  resetAir(g);
   g.players.forEach((p,i)=>{[p.x,p.z]=spots[i];p.vx=p.vz=p.fx=0;p.fz=p.team===0?-1:1;p.cd=p.saveFx=p.down=p.guard=p.skillCD=p.feintLeft=0;p.effect=null;p.receivedAt=-9;});
   g.players[0].intercept=null;resetTactics(g);g.requestUntil=0;g.lastPass=null;g.lastDuel=null;
   let x=-3,z=2;
@@ -241,24 +266,25 @@ function reset(g){
     receiver.x=g.kickoff===0?3:-3;receiver.z=g.kickoff===0?4:-4;
     x=receiver.x;z=receiver.z+receiver.fz*.91;
   }
-  Object.assign(g.ball,{x,z,y:FIELD.ball,vx:0,vy:0,vz:0,owner:null,last:null,free:0,spin:0,spinY:0,power:0,boardAt:-9});
+  Object.assign(g.ball,{x,z,ballSpin:null,y:FIELD.ball,vx:0,vy:0,vz:0,owner:null,last:null,free:0,spin:0,spinY:0,power:0,boardAt:-9});
   if(!g.practice){const receiver=g.players[g.kickoff===0?1:3];control(g,receiver);receiver.guard=1.12;}
   cancelShot(g);
 }
 function score(g,team){
+  resetAir(g);
   g.score[team]++;g.freeze=1.65;g.kickoff=1-team;
   if(team===0){g.ego=clamp(g.ego+.4,0,1);if(g.ball.last?.human)g.goals++;}
   else g.ego=clamp(g.ego+.12,0,1);
   event(g,'goal',{team});
 }
 export function shotPreview(g,aim){
-  if(!g.charging||!canKick(g))return [];
-  const k=shotVelocity(g,aim,g.charge),b={...g.ball,vx:k.x*k.speed,vz:k.z*k.speed,vy:g.ball.y<=FIELD.ball+.05?Math.max(0,k.lift):k.lift,spin:k.spin,spinY:k.spinY};
+  if(!g.charging||g.airInput||g.players[0].aerial||!canKick(g))return [];
+  const k=shotVelocity(g,aim,g.charge),b={...g.ball,vx:k.x*k.speed,vz:k.z*k.speed,vy:g.ball.y<=FIELD.ball+.05?Math.max(0,k.lift):k.lift,spin:k.spin,spinY:k.spinY,ballSpin:k.ballSpin};
   const out=[];
   previewWorld??=createBallPhysics(FIELD);
-  for(let i=0;i<80;i++){
-    const c=previewWorld.advance(b,1/120);
-    if(i%7===6)out.push({x:b.x,z:b.z,y:b.y});
+  for(let i=0;i<40;i++){
+    const c=previewWorld.advance(b,PHYSICS_STEP);
+    if(i%4===3)out.push({x:b.x,z:b.z,y:b.y});
     if(c==='board'||c==='woodwork'||c==='blueGoal'||c==='redGoal')break;
   }
   return out;
@@ -278,6 +304,7 @@ function ballStep(g,dt){
   const contact=liveWorlds.get(g).advance(b,dt);
   if(contact==='blueGoal'||contact==='redGoal'){score(g,contact==='blueGoal'?0:1);return;}
   if(contact){event(g,contact);if(contact==='board'||contact==='woodwork')b.boardAt=g.clock;}
+  if(resolveAir(g,strike))return;
   const human=g.players[0];
   if(human.intercept&&g.clock<=human.intercept.until&&canKick(g)){
     if(g.pendingShot&&g.clock<=g.pendingShot.expires&&kickShot(g,g.pendingShot.k))return;
@@ -287,7 +314,7 @@ function ballStep(g,dt){
   let best=null, nearest=Infinity;
   const speed=Math.hypot(b.vx,b.vz);
   for(const p of g.players){
-    if(!p.active||p.down>0||(b.free>0&&p===b.last))continue;
+    if(!p.active||p.aerial||p.down>0||(b.free>0&&p===b.last))continue;
     if(p.keeper){
       const threatening=b.vz*(p.team===0?1:-1)>2;
       const spider=p.i===5, reach=spider?1.27:1.04, height=spider?1.8:1.62;
@@ -297,7 +324,7 @@ function ballStep(g,dt){
         // A clean hit on the keeper's body sends the ball back into play.
         const side=Math.abs(xd)>.14?Math.sign(xd):Math.sign(b.vx||1);
         b.vx=b.vx*.24+side*(4.4+speed*.16);b.vz=-b.vz*.52;
-        b.vy=Math.max(1.7,-b.vy*.24);b.spin*=.45;b.spinY*=.22;b.power=0;b.last=p;b.free=.28;p.cd=.62;p.saveFx=.55;
+        b.vy=Math.max(1.7,-b.vy*.24);b.ballSpin=null;b.spin*=.45;b.spinY*=.22;b.power=0;b.last=p;b.free=.28;p.cd=.62;p.saveFx=.55;
         if(spider)event(g,'spiderSave');else event(g,'save');
         return;
       }
@@ -305,7 +332,7 @@ function ballStep(g,dt){
       if(p.team!==b.last?.team&&p!==b.last&&b.power>=.73&&speed>20&&b.y<1.72&&dist(b,p)<.64){
         // A hard shot glances off a nearby defender instead of auto-controlling.
         const n=unit(b.x-p.x,b.z-p.z),dot=b.vx*n.x+b.vz*n.z;
-        if(dot<-.05){b.vx-=1.65*dot*n.x;b.vz-=1.65*dot*n.z;b.vx*=.78;b.vz*=.78;b.vy=Math.max(1.6,b.vy);b.spin*=.4;b.spinY*=.25;b.power=0;b.last=p;b.free=.20;event(g,'deflect');return;}
+        if(dot<-.05){b.vx-=1.65*dot*n.x;b.vz-=1.65*dot*n.z;b.vx*=.78;b.vz*=.78;b.vy=Math.max(1.6,b.vy);b.ballSpin=null;b.spin*=.4;b.spinY*=.25;b.power=0;b.last=p;b.free=.20;event(g,'deflect');return;}
       }
       if(b.y>1.18)continue;
     }
@@ -324,28 +351,38 @@ export function step(g,dt,input={x:0,z:0,sprint:false}){
   if(g.practice)g.ego=Math.min(1,g.ego+dt*.11);
   if(g.charging)g.charge=Math.min(1,g.charge+dt*1.66);
   const length=Math.hypot(input.x,input.z),p=g.players[0];
-  if(input.stance&&!g.wasStance&&!g.charging&&!g.pendingShot&&p.down<=0)reachBall(g,true);
+  if(g.ball.last!==p||g.ball.owner||g.ball.y<.4&&g.ball.vy<=0)p.flick=false;
+  if(g.charging&&input.spinOffset)g.spinOffset=input.spinOffset;
+  g.sprinting=!!input.sprint&&length>.05&&!g.isExhausted&&p.down<=0;
+  prepareAir(g,g.detector,dt);
+  if(input.stance&&!p.aerial&&!g.airInput&&!g.wasStance&&!g.charging&&!g.pendingShot&&p.down<=0)reachBall(g,true);
   g.wasStance=!!input.stance;
-  const sprint=updateStamina(g,dt,!!input.sprint&&length>.05&&p.down<=0&&!p.intercept&&!p.effect&&!g.charging);
+  const sprint=updateStamina(g,dt,!!input.sprint&&length>.05&&p.down<=0&&!p.aerial&&!p.intercept&&(!p.effect||p.flick)&&(!g.charging||!!g.airInput),!!input.sprint);
   const speed=g.isExhausted?7.12*STAMINA.exhaustedSpeed:g.flow>0?13.0:sprint?(g.burst>0?12.4:10.45):7.12;
   for(const a of g.players){
     for(const k of ['cd','saveFx','guard','down','skillCD','feintLeft'])a[k]=Math.max(0,a[k]-dt);
     if(a.effect){a.effect.left-=dt;if(a.effect.left<=0)a.effect=null;}
   }
   const plans=planBots(g,FIELD);
-  if(!advanceIntercept(g,p,dt,FIELD)&&!overrideMovement(g,p,dt)){
-    if(g.charging){
-      // Keep approach momentum; do not steer ball/player with the spin gesture.
-      const k=Math.exp(-dt*1.4);
-      p.vx*=k;p.vz*=k;p.x=clamp(p.x+p.vx*dt,-FIELD.x+.52,FIELD.x-.52);p.z=clamp(p.z+p.vz*dt,-FIELD.z+.38,FIELD.z-.38);
-    }else move(p,{x:input.x/Math.max(1,length),z:input.z/Math.max(1,length)},speed*(input.stance&&!sprint?.72:1),dt);
+  if(!advanceAir(g,p,dt,FIELD)&&!advanceIntercept(g,p,dt,FIELD)&&!overrideMovement(g,p,dt)){
+    const dir={x:input.x/Math.max(1,length),z:input.z/Math.max(1,length)};
+    if(g.charging&&!g.airInput){
+      // Keep the locked shot direction independent from movement and spin.
+      const k=length>.05 ? 1-Math.exp(-dt*12) : 1-Math.exp(-dt*1.4);
+      p.vx+=(dir.x*speed*.82-p.vx)*k;
+      p.vz+=(dir.z*speed*.82-p.vz)*k;
+      p.x=clamp(p.x+p.vx*dt,-FIELD.x+.52,FIELD.x-.52);
+      p.z=clamp(p.z+p.vz*dt,-FIELD.z+.38,FIELD.z-.38);
+    }else move(p,dir,speed*(input.stance&&!sprint?.72:1),dt);
   }
-  if(input.stance&&input.facing&&!p.effect&&!p.down&&!p.intercept)face(p,input.facing);
-  for(const a of g.players.slice(1))if(a.active&&!overrideMovement(g,a,dt)){
+  if(!p.aerial&&input.stance&&input.facing&&!p.effect&&!p.down&&!p.intercept)face(p,input.facing);
+  for(const a of g.players.slice(1))if(a.active&&!advanceAir(g,a,dt,FIELD)&&!overrideMovement(g,a,dt)){
     if(a.keeper)ai(g,a,dt);
     else executePlan(g,a,plans.get(a.i),dt);
   }
   ballStep(g,dt);
+  if(g.ball.owner){g.canVolley=false;g.contest=null;clearBuffer(g);}
+
   if(g.pendingShot){const t=g.pendingShot;
     if(g.clock>t.expires||!canPlay(g)||p.down>0)g.pendingShot=null;
     else if(canKick(g))kickShot(g,t.k);

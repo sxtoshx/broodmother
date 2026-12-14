@@ -1,10 +1,10 @@
 import * as T from './vendor/three.module.min.js';
-import {FIELD,shotPreview} from './core.mjs?v=2026121401';
+import {FIELD,shotPreview} from './core.mjs?v=2026121405';
 import {createSupporters} from './spectacle.mjs?v=2026121306';
 import {GLTFLoader,cloneSkeleton} from './vendor/three-gltf.mjs';
-import {AnimatedPlayer} from './PlayerController.js?v=2026121401';
-import {CameraRig} from './CameraRig.js?v=2026121309';
-import {shotHitAmount} from './ShotSystem.js?v=2026121306';
+import {AnimatedPlayer} from './PlayerController.js?v=2026121405';
+import {CameraRig} from './CameraRig.js?v=2026121402';
+import {shotHitAmount} from './ShotSystem.js?v=2026121405';
 const modelFiles={
   stadium:new URL('./assets/stadium.glb',import.meta.url).href,
   player:new URL('./assets/player.glb',import.meta.url).href,
@@ -130,6 +130,13 @@ export async function createView(where){
     v.rotation.x=-Math.PI/2;return v;
   });
   const orb=football(scene,lookMat),supporters=createSupporters(T,scene),rig=new CameraRig(T,camera,FIELD);
+  const marker=new T.Group();
+  scene.add(marker);
+  for(const [width,opacity] of [[.028,1],[.09,.29],[.15,.12]]){
+    const material=basic(0xffffff,opacity);
+    material.toneMapped=false;
+    marker.add(new T.Mesh(new T.RingGeometry(.54-width,.54+width,4),material));
+  }
   const dots=Array.from({length:12},(_,i)=>msh(scene,new T.SphereGeometry(.055+i*.005,6,5),basic(0xd9ff4f,1-i*.035)));
   const moveFX=Array.from({length:20},(_,i)=>msh(scene,new T.BoxGeometry(.045,.044,.18+i*.012),basic(0xffffff,.75)));
   const moveRing=new T.Mesh(new T.RingGeometry(.87,1.02,36),new T.MeshBasicMaterial({color:0xc881ff,transparent:true,opacity:.65,side:T.DoubleSide,depthWrite:false}));
@@ -151,7 +158,10 @@ export async function createView(where){
     if(!chargingAim)previewPoints=[];
     else if(previewBeat>=1/16||!previewPoints.length){previewBeat=0;previewPoints=shotPreview(g,chargingAim);}
     dots.forEach((v,i)=>{const a=previewPoints[i];v.visible=!!a;if(a){v.position.set(a.x,a.y,a.z);v.material.color.setHex(Math.hypot(chargingAim.curve,chargingAim.vertical??0)>.12?0xff94be:0xe6ff80);}});
-    for(const a of g.players) avatars[a.i].update(a,t,mode==='playing'||mode==='menu'?dt:0);
+    for(const a of g.players){
+      avatars[a.i].update(a,t,mode==='playing'||mode==='menu'?dt:0);
+      contacts[a.i].material.opacity=(a.i===5?.73:.82)/(1+(a.y||0));
+    }
     const e=p.effect, boosting=g.burst>0&&!p.down, active=e&&['rainbow','roulette','fake','slide'].includes(e.kind);
     const color=e?.kind==='rainbow'?0xffdf55:e?.kind==='roulette'?0x82eafc:e?.kind==='fake'?0xff91d9:e?.kind==='slide'?0xb3d6ff:0xd9ff4f;
     const fx=e?.x??p.fx,fz=e?.z??p.fz,fade=active?e.left/e.duration:boosting?g.burst/.34:0;
@@ -164,8 +174,24 @@ export async function createView(where){
       v.position.set(p.x-fx*length-fz*side,.10+(i%4)*.085,p.z-fz*length+fx*side);
       v.rotation.y=Math.atan2(fx,fz);v.material.color.setHex(color);v.material.opacity=fade*(.37+(i%4)*.12);
     });
+    const armed=g.airInput?.button==='shot'||p.aerial?.input.button==='shot'&&!p.aerial.released;
+    marker.visible=(g.canVolley||!!(armed&&p.aerial))&&mode==='playing';
+    if(marker.visible){
+      for(const mesh of marker.children)mesh.material.color.setHex(armed?0xc8ff00:0xffffff);
+      marker.position.set(b.x,b.y,b.z);
+      marker.quaternion.copy(camera.quaternion);
+      marker.scale.setScalar(1+.055*Math.sin(t*12));
+    }
     orb.ball.position.set(b.x,b.y,b.z);orb.shadow.position.set(b.x,.017,b.z);orb.shadow.scale.setScalar(1+Math.min(1.7,(b.y-.32)*.45));orb.shadow.material.opacity=Math.max(.18,.85-(b.y-.32)*.24);orb.marker.position.set(b.x,0,b.z);
-    const diff=Math.max(0,Math.min(.04,t-lastClock));orb.ball.rotation.x+=b.vz*diff/Math.max(.35,b.y);orb.ball.rotation.z-=b.vx*diff/Math.max(.35,b.y);orb.ball.rotation.y+=b.spin*diff*9;lastClock=t;
+    const diff=Math.max(0,Math.min(.04,t-lastClock));if(b.ballSpin&&!b.owner&&b.y>FIELD.ball+.01){
+      orb.ball.rotation.x+=b.ballSpin.x*diff;
+      orb.ball.rotation.y+=b.ballSpin.y*diff;
+      orb.ball.rotation.z+=b.ballSpin.z*diff;
+    }else{
+      orb.ball.rotation.x+=b.vz*diff/Math.max(.35,b.y);
+      orb.ball.rotation.z-=b.vx*diff/Math.max(.35,b.y);
+    }
+    lastClock=t;
     orb.marker.scale.setScalar(1+Math.sin(t*6)*.1);
     trailDelay+=dt;
     if(trailDelay>.018){trailDelay=0; if(!b.owner&&(Math.hypot(b.vx,b.vz)>17||p.effect?.kind==='rainbow')&&g.freeze<=0){trailPts.unshift([b.x,b.y,b.z]);if(trailPts.length>trail.length)trailPts.pop();}else trailPts.pop();}
@@ -175,7 +201,11 @@ export async function createView(where){
   where.dataset.rendererRevision=T.REVISION; where.dataset.shadowFilter='pcf-soft';
   where.dataset.quality=cinema?'cinema':'light';
   return {render,setKit(color){return avatars[0].setTeamTint(color);},snap(){rig.snap();},action(e){
-    if(e.type==='intercept'){
+    if(e.type==='aerial'){
+      avatars[e.who].trigger(e.kind,e.duration);
+    }else if(e.type==='airHit'&&e.who===0){
+      rig.hit(.12);
+    }else if(e.type==='intercept'){
       avatars[e.who].trigger(e.kind,e.duration+.26);
     }else if(['shot','curl','special','effortShot','volley','botShot','pass','botPass','clear','lift'].includes(e.type)){
       const avatar=avatars[e.who];

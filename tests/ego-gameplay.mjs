@@ -1,9 +1,9 @@
 import * as R from '../ego/vendor/rapier.mjs';
 import * as T from '../ego/vendor/three.module.min.js';
 import {GLTFLoader,cloneSkeleton} from '../ego/vendor/three-gltf.mjs';
-import {AnimatedPlayer} from '../ego/PlayerController.js?v=2026121401';
-import {initializeBallPhysics,createBallPhysics} from '../ego/BallPhysics.js?v=2026121401';
-import {FIELD,createMatch,step,beginShot,endShot,disposeMatch,drain} from '../ego/core.mjs?v=2026121401';
+import {AnimatedPlayer} from '../ego/PlayerController.js?v=2026121405';
+import {initializeBallPhysics,createBallPhysics} from '../ego/BallPhysics.js?v=2026121405';
+import {FIELD,createMatch,step,beginShot,endShot,disposeMatch,drain} from '../ego/core.mjs?v=2026121405';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 await initializeBallPhysics(R,FIELD);
@@ -18,7 +18,7 @@ const sprint={x:1,z:0,sprint:true};
   beginShot(g);
   assert.equal(g.chargeEffort,true);
   endShot(g,{x:0,z:-1});
-  for(let i=0;i<500&&!g.isExhausted;i++)step(g,dt,sprint);
+  for(let i=0;i<600&&!g.isExhausted;i++)step(g,dt,sprint);
   assert.equal(g.stamina,0);
   assert.equal(g.burst,0);
   tick(g,119,sprint);
@@ -27,6 +27,9 @@ const sprint={x:1,z:0,sprint:true};
   tick(g,1,sprint);
   assert.equal(g.stamina,25);
   assert.equal(g.isExhausted,false);
+  tick(g,1,sprint);
+  assert.equal(g.burst,0);
+  assert.ok(g.stamina>24);
   assert.deepEqual(drain(g).map(e=>e.type).filter(t=>['exhausted','recovered'].includes(t)),['exhausted','recovered']);
   disposeMatch(g);
 }
@@ -36,9 +39,14 @@ for(const [height,kind] of [[.32,'SlideTackle'],[1.4,'VolleyKick'],[1.95,'Dive']
     Object.assign(g.ball,{x:-.6,z:4,y:height,vz:3});
     if(receive)step(g,dt,{x:0,z:0,stance:true});
     else{beginShot(g);endShot(g,{x:0,z:-1});}
-    assert.equal(p.intercept?.kind,kind);
-    assert.ok(Math.hypot(p.vx,p.vz)<=9.001);
-    tick(g,35);
+    if(receive||height===.32){
+      assert.equal(p.intercept?.kind,kind);
+      assert.ok(Math.hypot(p.vx,p.vz)<=9.001);
+    }else{
+      assert.equal(g.airInput.button,'shot');
+      assert.equal(g.volleyBufferTimer,.8);
+    }
+    tick(g,44);
     if(receive)assert.equal(g.ball.owner,p);
     else assert.ok(g.shots===1&&g.ball.vz<0);
     disposeMatch(g);
@@ -59,7 +67,7 @@ for(const axis of ['x','y','z']){
   for(let i=0;i<40&&!c;i++)c=w.advance(b,dt);
   assert.equal(c,'board');
   assert.ok(b['v'+axis]<-90&&b['v'+axis]>-100);
-  assert.ok(w.angularVelocity().y>7.3&&b.spin>.24);
+  assert.ok(Math.abs(w.angularVelocity().y+.495)<.01&&b.spin>.24);
   if(axis==='x'){
     const vz=b.vz;
     w.advance(b,dt);
@@ -103,6 +111,18 @@ for(const file of ['player','broodkeeper']){
     for(const obj of [g.ball,...g.players])assert.ok(Number.isFinite(obj.x+obj.z+obj.vx+obj.vz));
     drain(g);
   }
+  disposeMatch(g);
+}
+{
+  const g=createMatch(true),p=g.players[0];
+  const right={x:1,z:0};
+  tick(g,6,right);
+  assert.ok(p.vx>7.12*.6);
+  tick(g,6,{x:-1,z:0});
+  assert.ok(p.vx<0);
+  beginShot(g);
+  tick(g,10,right);
+  assert.ok(p.vx>0);
   disposeMatch(g);
 }
 console.log('EGO Arena OK');

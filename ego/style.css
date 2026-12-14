@@ -71,8 +71,8 @@ body.touch .meters{bottom:134px}body.touch #hint{bottom:8px;font-size:.59rem}bod
 @view-transition { navigation: auto; }
 
 #breathFx{position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;background:radial-gradient(ellipse at center,transparent 52%,rgba(160,34,13,.64));transition:opacity .25s}
-body:has(#arena.exhausted[data-mode="playing"]) #breathFx{opacity:.68}
+#arena.exhausted[data-mode="playing"] ~ #breathFx{opacity:.68}
 @media(prefers-reduced-motion:no-preference){
-  body:has(#arena.exhausted[data-mode="playing"]) #breathFx{animation:breathPulse .82s ease-in-out infinite alternate}
+  #arena.exhausted[data-mode="playing"] ~ #breathFx{animation:breathPulse .82s ease-in-out infinite alternate}
   @keyframes breathPulse{from{opacity:.32}to{opacity:.92}}
 }
