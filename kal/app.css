@@ -228,12 +228,15 @@ dialog::backdrop{background:rgba(8,5,4,.78);-webkit-backdrop-filter:blur(6px);ba
 .dish-share small{flex:none;min-width:46px;font-size:inherit;font-variant-numeric:tabular-nums}
 .dish-share span{flex:1}
 .dish-share i{display:block;min-width:4px;height:4px;border-radius:2px;background:var(--ketchup)}
+.dishes .dish-more{display:block;padding:0}
+.dish-more button{display:flex;align-items:center;gap:6px;width:100%;min-height:46px;padding:0;border:0;background:none;color:var(--text);font:700 15px/1 var(--ui);text-align:left}
+.dish-more .ic{width:18px;height:18px;color:var(--muted)}
+.dish-more button[aria-expanded=true] .ic{transform:rotate(180deg)}
 .like{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:10px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);font:750 15px/1 var(--display);font-variant-numeric:tabular-nums}
 .like .ic{width:20px;height:20px}
 .like[aria-pressed=true]{border-color:transparent;background:var(--fill);color:#fff}
 .like[aria-pressed=true] .ic{fill:currentColor}
 .like:disabled{opacity:1;color:var(--muted)}
-.joke{margin:14px var(--pad) 0;color:var(--muted);font-size:13px}
 .react-row{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:14px var(--pad) 0}
 .rchip{display:inline-flex;align-items:center;gap:5px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:20px;background:var(--card);color:var(--text);font:750 14px/1 var(--display);font-variant-numeric:tabular-nums}
 .rchip .e{font-size:18px;line-height:1}

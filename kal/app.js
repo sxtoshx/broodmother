@@ -4,7 +4,7 @@ const ORIGIN = 'https://broodmother.nouten.ru', API = ORIGIN + '/api/food';
 const LOGIN_SCRIPT = 'https://oauth.telegram.org/js/telegram-login.js?6';
 const SESSION_KEY = 'bmFoodSession', SEEN_KEY = 'kalSeen';
 const CHANNEL = '«Добрянка RolePlay»';
-const SIDE = 1024, SHAWARMA_KCAL = 650, TANGERINE_KCAL = 40, RUN_KCAL_PER_MIN = 10;
+const SIDE = 1024;
 const DOUBLE_TAP_MS = 320, TAP_MS = 280, SWIPE_PX = 60, DAY_MS = 864e5, ZONE = 'Asia/Yekaterinburg', ZONE_MS = 5 * 36e5;
 const UNDO_POST_MS = 10000, UNDO_DELETE_MS = 5000, EDIT_DEBOUNCE_MS = 350, FEED_POLL_MS = 20000, COMMENT_POLL_MS = 5000, MAX_COMMENT = 300, TOP_PX = 40;
 const GHOST_TILES = 6, GHOST_PERSON = 3, GHOST_PEOPLE = 4, GHOST_ROWS = 4, GHOST_INBOX = 4, GHOST_COMMENTS = 4, EXIT_MS = 200, BLANK = '\u00a0';
@@ -58,7 +58,6 @@ function plural(n, one, few, many) {
   const a = n % 10, b = n % 100;
   return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? few : many;
 }
-const decimal = (n) => (Math.round(n * 10) / 10).toString().replace('.', ',');
 const number = (n) => Number(n).toLocaleString('ru-RU');
 const dateIn = (t, options) => new Date(t).toLocaleDateString('ru-RU', Object.assign({ timeZone: ZONE }, options));
 const dayKey = (t) => dateIn(t, { year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -1180,20 +1179,18 @@ function Comments({ meal }) {
     <button type="button" class="write" onClick=${() => openSay(meal.id)}><span>Написать комментарий…</span><${Icon} name="send" /></button>
   </section>`;
 }
-function jokeOf(kcal, minutes) {
-  const run = minutes + ' ' + plural(minutes, 'минута', 'минуты', 'минут');
-  if (!festive(Date.now())) return 'Это ≈ ' + decimal(kcal / SHAWARMA_KCAL) + ' шаурмы. Или ' + run + ' убегать от МВД Добрянки.';
-  const tangerines = Math.max(1, Math.round(kcal / TANGERINE_KCAL));
-  return 'Это ≈ ' + number(tangerines) + ' ' + plural(tangerines, 'мандарин', 'мандарина', 'мандаринов') + '. Или ' + run + ' водить хоровод вокруг ёлки.';
-}
 const MACROS = [['protein', 'белки'], ['fat', 'жиры'], ['carbs', 'углеводы']];
+const FOLD_FROM = 5, FOLDED_ROWS = 3;
 function Dishes({ meal }) {
-  if (!meal.dishes) return html`<ul class="dishes">${meal.items.map((name, k) => html`<li key=${k}><span>${name}</span></li>`)}</ul>`;
-  const total = meal.dishes.reduce((sum, d) => sum + d.kcal, 0) || 1;
-  return html`<ul class="dishes">${meal.dishes.map((d, k) => html`<li key=${k}>
-    <span>${d.name}</span><b>${number(d.kcal)} ккал</b>
-    <span class="dish-share"><small>${d.grams ? number(d.grams) + ' г' : BLANK}</small>${meal.dishes.length > 1 ? html`<span><i style=${'width:' + (100 * d.kcal) / total + '%'}></i></span>` : null}</span>
-  </li>`)}</ul>`;
+  const [open, setOpen] = useState(false);
+  const rows = meal.dishes ? meal.dishes.slice().sort((a, b) => b.kcal - a.kcal) : meal.items.map((name) => ({ name }));
+  const foldable = rows.length >= FOLD_FROM, rest = rows.length - FOLDED_ROWS;
+  const total = rows.reduce((sum, d) => sum + (d.kcal || 0), 0) || 1;
+  return html`<ul class="dishes">${(foldable && !open ? rows.slice(0, FOLDED_ROWS) : rows).map((d, k) => html`<li key=${k}>
+    <span>${d.name}</span>${meal.dishes ? html`<b>${number(d.kcal)} ккал</b>
+    <span class="dish-share"><small>${d.grams ? number(d.grams) + ' г' : BLANK}</small>${rows.length > 1 ? html`<span><i style=${'width:' + (100 * d.kcal) / total + '%'}></i></span>` : null}</span>` : null}
+  </li>`)}${foldable ? html`<li class="dish-more"><button type="button" aria-expanded=${String(open)} onClick=${() => setOpen(!open)}>
+    ${open ? 'Свернуть' : 'Ещё ' + rest + ' ' + plural(rest, 'блюдо', 'блюда', 'блюд')}<${Icon} name="chevron-down" /></button></li>` : null}</ul>`;
 }
 function PostCard() {
   const id = state.viewing.id, meal = state.known[id];
@@ -1215,7 +1212,7 @@ function PostCard() {
     return () => clearInterval(timer);
   }, [id]);
   if (!meal || state.hidden[id]) return null;
-  const hiddenKcal = kcalHidden(meal), mid = hiddenKcal ? 0 : middle(meal), minutes = Math.round(mid / RUN_KCAL_PER_MIN);
+  const hiddenKcal = kcalHidden(meal), mid = hiddenKcal ? 0 : middle(meal);
   const likers = likersText(meal);
   const onTap = () => {
     if (dragged.current) { dragged.current = false; return; }
@@ -1290,14 +1287,13 @@ function PostCard() {
     </div>
     <p class="kcal-big">${hiddenKcal ? 'Калории скрыты' : '~' + number(mid) + ' ккал'}</p>
     ${meal.macros ? html`<div class="macros">${MACROS.map(([key, label]) => html`<div key=${key}><b>${number(meal.macros[key])} г</b><span>${label}</span></div>`)}</div>` : null}
-    <${Dishes} meal=${meal} />
+    <${Dishes} key=${id} meal=${meal} />
     <${Reactions} meal=${meal}>
       <button type="button" class="cmt-btn" aria-label=${'Комментарии: ' + (meal.comments || 0)} onClick=${() => { const box = document.getElementById('comments'); if (box) box.scrollIntoView({ block: 'start', behavior: 'smooth' }); }}>
         <${Icon} name="message-circle" /><span class="num">${number(meal.comments || 0)}</span></button>
       <button type="button" class="share-btn" aria-label="Поделиться" title="Поделиться" onClick=${() => sharePost(id)}><${Icon} name="share" /></button>
     <//>
     ${likers ? html`<p class="likers">${likers}</p>` : null}
-    ${hiddenKcal ? null : html`<p class="joke">${jokeOf(mid, minutes)}</p>`}
     <${Comments} meal=${meal} />
   </article>`;
 }
