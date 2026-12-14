@@ -8,7 +8,7 @@ const SIDE = 1024, SHAWARMA_KCAL = 650, TANGERINE_KCAL = 40, RUN_KCAL_PER_MIN = 
 const DOUBLE_TAP_MS = 320, TAP_MS = 280, SWIPE_PX = 60, DAY_MS = 864e5, ZONE = 'Asia/Yekaterinburg', ZONE_MS = 5 * 36e5;
 const UNDO_POST_MS = 10000, UNDO_DELETE_MS = 5000, EDIT_DEBOUNCE_MS = 350, FEED_POLL_MS = 20000, COMMENT_POLL_MS = 5000, MAX_COMMENT = 300, TOP_PX = 40;
 const GHOST_TILES = 6, GHOST_PERSON = 3, GHOST_PEOPLE = 4, GHOST_ROWS = 4, GHOST_INBOX = 4, GHOST_COMMENTS = 4, EXIT_MS = 200, BLANK = '\u00a0';
-const MAX_SHOTS = 4, LIT_MS = 1800, MENTION_ROWS = 5, MENTION_QUERY = 24, DRAG_START_PX = 8, RUBBER = 0.55, DECELERATION = 0.998, TRAIL = 5;
+const MAX_SHOTS = 4, LIT_MS = 1800, MENTION_ROWS = 5, MENTION_QUERY = 24, DRAG_START_PX = 8, RUBBER = 0.55, DECELERATION = 0.998, TRAIL = 5, VELOCITY_MS = 100;
 const PORTIONS = [[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']];
 const UNREADABLE = 'Не получилось открыть фото. Попробуй другое.';
 const RUBRICS = [
@@ -1223,7 +1223,9 @@ function PostCard() {
   };
   const onDown = (e) => {
     const many = shots.length > 1 && strip.current;
-    swipe.current = { x: e.clientX, y: e.clientY, from: many ? shownOffset(strip.current) : 0, moved: false, trail: [{ x: e.clientX, t: e.timeStamp }] };
+    const from = many ? shownOffset(strip.current) : 0;
+    if (many && Math.abs(from + shot * strip.current.parentElement.clientWidth) > 0.5) { strip.current.classList.add('drag'); place(from); }
+    swipe.current = { x: e.clientX, y: e.clientY, from, moved: false, trail: [{ x: e.clientX, t: e.timeStamp }] };
     if (many && e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
   };
   const onMove = (e) => {
@@ -1244,7 +1246,8 @@ function PostCard() {
     if (!start.moved) return settle();
     dragged.current = true;
     lastTap.current = 0;
-    const first = start.trail[0], last = start.trail[start.trail.length - 1];
+    const recent = start.trail.concat({ x: e.clientX, t: e.timeStamp }).filter((point) => e.timeStamp - point.t <= VELOCITY_MS);
+    const first = recent[0], last = recent[recent.length - 1];
     const velocity = last.t > first.t ? ((last.x - first.x) / (last.t - first.t)) * 1000 : 0;
     const width = strip.current.parentElement.clientWidth;
     const landing = start.from + (e.clientX - start.x) + projected(velocity);
@@ -1262,7 +1265,7 @@ function PostCard() {
       ${burst ? html`<span key=${burst} class="burst"><${Icon} name="heart" /></span>` : null}
     </div>
     <div class="who-row">
-      <button type="button" class="who" onClick=${() => openPerson(meal.author)}><${Avatar} name=${meal.name} src=${meal.avatar} crowned=${isMayor(meal.author)} /><span><b>${meal.name}${meal.newcomer ? html`<span class="newbie"><${Icon} name="sprout" />новичок</span>` : null}</b><small>${when(meal.at)}</small></span></button>
+      <button type="button" class="who" onClick=${() => openPerson(meal.author)}><${Avatar} name=${meal.name} src=${meal.avatar} crowned=${isMayor(meal.author)} /><span><span class="who-name"><b>${meal.name}</b>${meal.newcomer ? html`<span class="newbie"><${Icon} name="sprout" />новичок</span>` : null}</span><small>${when(meal.at)}</small></span></button>
       ${meal.mine ? html`<span class="own">
         ${meal.detail && Date.now() < meal.detail.until ? html`<button type="button" class="btn main icon" aria-label="Изменить" title="Изменить" onClick=${() => openEdit(id)}><${Icon} name="pencil" /></button>` : null}
         <button type="button" class="btn danger icon" aria-label="Удалить пост" title="Удалить пост" onClick=${() => removePost(id)}><${Icon} name="trash-2" /></button>
