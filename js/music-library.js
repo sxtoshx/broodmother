@@ -2,58 +2,45 @@
 (function () {
   'use strict';
   var media = window.BroodMedia, player = window.BMusic;
-  var view = document.getElementById('musicView');
+  var view = document.getElementById('btCatalogAdmin');
   if (!media || !player || !view) return;
 
   var bucket = 'brood-music', maxBytes = 20 * 1024 * 1024;
   var validPath = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.mp3$/;
-  var list = view.querySelector('#trackList'), catalogNote = view.querySelector('#trackCatalogNote');
+  var list = view.querySelector('#trackList'), manager = view.querySelector('#trackManage');
   var form = view.querySelector('#trackUpload'), titleInput = view.querySelector('#trackTitle');
   var fileInput = view.querySelector('#trackFile'), submit = form.querySelector('button');
   var login = view.querySelector('#trackLogin'), logout = view.querySelector('#trackLogout');
   var status = view.querySelector('#trackStatus');
+  var uploadButton = document.getElementById('btUploadTrack');
   var uploaded = [], fetchedAt = 0, pending = null, catalogReady = false, deleting = false;
   var started = false;
 
   function note(message) { status.textContent = message; }
   function canManage() { return media.role === 'admin' || media.role === 'bepis'; }
-  var trackRows = new Map(), currentRow = null;
-  function markTrack() {
-    var next = trackRows.get(player.playingSrc);
-    if (next === currentRow) return;
-    if (currentRow) currentRow.removeAttribute('aria-current');
-    if (next) next.setAttribute('aria-current', 'true');
-    currentRow = next;
-  }
-  addEventListener('bmusic:site-track', markTrack);
   function render() {
-    var admin = canManage();
-    form.hidden = !(admin && catalogReady);
+    var admin = canManage(), ready = admin && catalogReady;
+    form.hidden = !ready;
+    manager.hidden = !ready || !uploaded.length;
     login.hidden = admin;
     logout.hidden = !admin;
-    var uploadedBySrc = new Map(uploaded.map(function (t) { return [t.src, t]; }));
-    var rows = document.createDocumentFragment();
-    trackRows.clear();
-    player.tracks.forEach(function (t) {
+    if (!ready || !view.open) { list.replaceChildren(); return; }
+    var rows = document.createDocumentFragment(), focus = document.activeElement?.dataset.removeId;
+    uploaded.forEach(function (entry) {
       var row = document.createElement('li');
-      trackRows.set(t.src, row);
       var title = document.createElement('span');
-      title.textContent = t.title;
-      row.appendChild(title);
-      var entry = uploadedBySrc.get(t.src);
-      if (admin && catalogReady && entry) {
-        var remove = document.createElement('button');
-        remove.type = 'button'; remove.className = 'ui-btn';
-        remove.textContent = 'Удалить';
-        remove.setAttribute('aria-label', 'Удалить: ' + t.title);
-        remove.addEventListener('click', function () { deleteTrack(entry, remove); });
-        row.appendChild(remove);
-      }
+      title.textContent = entry.title;
+      var remove = document.createElement('button');
+      remove.type = 'button'; remove.className = 'ui-btn';
+      remove.textContent = 'Удалить';
+      remove.dataset.removeId = entry.id;
+      remove.setAttribute('aria-label', 'Удалить из каталога: ' + entry.title);
+      remove.addEventListener('click', function () { deleteTrack(entry, remove); });
+      row.append(title, remove);
       rows.appendChild(row);
     });
     list.replaceChildren(rows);
-    markTrack();
-    if (window.SiteMotion) window.SiteMotion.group(list, 'li');
+    if(focus) Array.from(list.querySelectorAll('button')).find(function(b){return b.dataset.removeId===focus;})?.focus({preventScroll:true});
   }
 
   function refresh(force) {
@@ -76,11 +63,9 @@
       });
       player.setUploadedTracks(uploaded);
       catalogReady = true;
-      catalogNote.textContent = uploaded.length ? '' : 'Загруженных треков пока нет. Ниже стандартный плейлист.';
       return true;
     }).catch(function () {
       catalogReady = false;
-      catalogNote.textContent = 'Не удалось получить загруженные треки. Стандартный плейлист доступен.';
       return false;
     }).finally(function () {
       fetchedAt = Date.now(); pending = null;
@@ -126,7 +111,7 @@
   });
 
   async function deleteTrack(track, button) {
-    if (!canManage() || deleting || !window.confirm('Удалить из плейлиста: «' + track.title + '»?')) return;
+    if (!canManage() || deleting || !window.confirm('Удалить «' + track.title + '» из общего каталога и хранилища MP3?')) return;
     deleting = true; button.disabled = true;
     try {
       var sb = await media.connect();
@@ -134,7 +119,7 @@
       if (dropped.error || !dropped.data) throw new Error('Не удалось удалить трек из каталога.');
       var gone = await sb.storage.from(bucket).remove([track.path]);
       await refresh(true);
-      note(gone.error ? 'Трек убран из плейлиста, но не удалось удалить MP3 из хранилища.' : 'Трек удалён.');
+      note(gone.error ? 'Трек убран из каталога, но не удалось удалить MP3 из хранилища.' : 'Трек удалён.');
     } catch (error) { note(error.message || 'Не удалось удалить трек.'); }
     finally { deleting = false; button.disabled = false; }
   }
@@ -144,12 +129,22 @@
   });
   login.addEventListener('click', function () { media.openLogin(); });
   logout.addEventListener('click', function () { media.logout(); });
+  uploadButton.addEventListener('click', function () {
+    view.open = !view.open;
+    if (!view.open) return;
+    if (!form.hidden) fileInput.focus();
+    else if (!login.hidden) login.focus();
+    else view.querySelector('summary').focus();
+  });
+  view.addEventListener('toggle', function () {
+    uploadButton.setAttribute('aria-expanded', String(view.open));
+    if (started) render();
+  });
   addEventListener('brood:media-role', function () { if (started) render(); });
   addEventListener('view:open', function (event) {
-    if (event.detail !== 'musicView') return;
+    if (event.detail !== 'broodtifyView') return;
     started = true;
     render();
-    refresh();
     media.connect().catch(function () { note('Вход администратора пока недоступен.'); });
   });
   window.BroodTracks = { refresh: refresh };

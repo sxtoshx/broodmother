@@ -11,24 +11,31 @@ const uploaded='12345678-2222-4333-8444-987654321abc';
  try{
  async function page(options){
   const p=await b.newPage({...options,reducedMotion:'reduce'});
+  const catalogRows=[{id:uploaded,title:'Арена тест',path:uploaded+'.mp3',created_at:'2026-12-14T00:00:00Z'}];
+  await p.exposeFunction('testMediaSaved',row=>{catalogRows.unshift({...row,id:row.path.slice(0,-4),created_at:'2026-12-15T00:00:00Z'});});
   await p.route('**/*',r=>{
    const u=new URL(r.request().url());
    if(u.origin===root)return r.continue();
-   if(u.pathname==='/rest/v1/music_tracks')return r.fulfill({json:[{id:uploaded,title:'Арена тест',path:uploaded+'.mp3',created_at:'2026-12-14T00:00:00Z'}]});
+   if(u.pathname==='/rest/v1/music_tracks')return r.fulfill({json:catalogRows,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'apikey'}});
    return r.abort();
   });
   await p.addInitScript(({uid})=>{
    localStorage.setItem('cookiesAccepted','1');
    const NativeAudio=window.Audio;
    window.Audio=function(...args){const media=new NativeAudio(...args);(window.testAudio??=[]).push(media);return media;};
-   const table={track_ratings:[],broodtify_playlists:[],feedback:[]};
+   const table={track_ratings:[],broodtify_playlists:[],feedback:[],music_tracks:[]};
    let session=null,listeners=[];
-   window.testBt={table,failFeedback:false,failRating:false,authChanges:[]};
+   window.testBt={table,failFeedback:false,failRating:false,authChanges:[],mp3:[]};
    window.supabase={createClient:()=>({
     auth:{getSession:async()=>({data:{session}}),
      onAuthStateChange:fn=>{listeners.push(fn);return {data:{subscription:{unsubscribe(){}}}};},
      signInAnonymously:async()=>{session={user:{id:uid,is_anonymous:true}};listeners.forEach(f=>f('SIGNED_IN',session));return {data:{session}};},
+     signInWithPassword:async()=>{session={user:{id:uid,is_anonymous:false}};listeners.forEach(f=>f('SIGNED_IN',session));return {data:{session}};},
      signOut:async()=>{testBt.authChanges.push('out');session=null;listeners.forEach(f=>f('SIGNED_OUT',null));return {};}},
+    storage:{from:bucket=>({
+      async upload(path,file){if(bucket!=='brood-music'||session?.user.is_anonymous!==false)throw Error('wrong upload permission');testBt.mp3.push({path,bytes:file.size});return {data:{path}};},
+      async remove(){throw Error('test must not delete any uploaded tracks');}
+    })},
     rpc:async(name,params)=>{
      const rows=table.track_ratings;
      if(name==='broodtify_my_rzt')return {data:rows.filter(r=>r.user_id===session?.user.id&&params.p_keys.includes(r.track_id))};
@@ -44,13 +51,13 @@ const uploaded='12345678-2222-4333-8444-987654321abc';
      return {data:params.p_keys.includes('builtin:01')?[{track_id:'builtin:01',votes:10,average:78.25}]:[]};
     },
     from:name=>{
-     if(name==='admins') return {select:()=>({eq:()=>({maybeSingle:async()=>({data:null})})})};
+     if(name==='admins') return {select:()=>({eq:()=>({maybeSingle:async()=>({data:session?.user.is_anonymous===false?{role:'admin'}:null})})})};
      if(name==='photos')return {select:()=>({order:async()=>({data:[]})})};
      if(!Object.hasOwn(table,name))throw Error('unexpected table '+name);
      return {
       select(){return {eq(_,id){const result={data:table[name].filter(x=>x.user_id===id)};return {limit:async()=>result,order:()=>({limit:async()=>result})};}};},
       async upsert(value){const a=table[name],i=a.findIndex(x=>name==='broodtify_playlists'?x.id===value.id:x.track_key===value.track_key&&x.user_id===value.user_id);if(i<0)a.push(value);else a[i]=value;return {data:null};},
-      async insert(value){if(name==='feedback'&&testBt.failFeedback)return {error:{code:'PGRST205'}};table[name].push(value);return {data:null};}
+      async insert(value){if(name==='feedback'&&testBt.failFeedback)return {error:{code:'PGRST205'}};table[name].push(value);if(name==='music_tracks')await window.testMediaSaved(value);return {data:null};}
      };
     }
    })};
@@ -62,6 +69,7 @@ const uploaded='12345678-2222-4333-8444-987654321abc';
  await p.goto(root+'/',{waitUntil:'domcontentloaded'});
  const homeCard=p.locator('#menu .menu-btn#broodtifyBtn');
  assert.equal(await homeCard.count(),1);
+ assert.equal(await p.locator('#musicView, #menu [data-view=musicView]').count(),0);
  assert.equal(await p.locator('.odin #broodtifyBtn').count(),0);
  await p.waitForFunction(()=>{const img=document.querySelector('#broodtifyBtn img');return img?.complete&&img.naturalWidth>0;});
  assert.equal(await homeCard.locator('img').getAttribute('src'),'avatar.webp');
@@ -249,8 +257,11 @@ const uploaded='12345678-2222-4333-8444-987654321abc';
  await m.goto(root+'/',{waitUntil:'domcontentloaded'});
  await m.waitForFunction(()=>!document.documentElement.classList.contains('web-pending'));
  const pre=await m.evaluate(()=>({web:document.documentElement.classList.contains('web'),w:innerWidth,scroll:document.scrollingElement.scrollHeight,h:innerHeight}));
- const phoneHomeCard=m.locator('#menu .menu-btn#broodtifyBtn');
- await phoneHomeCard.click();await m.locator('#btPlayer').waitFor();
+ await m.locator('.bm-m-open').click();
+ await m.locator('.bm-m-import').click();
+ await m.locator('#btPlayer').waitFor();
+ assert(await m.locator('#btCatalogAdmin').evaluate(e=>e.open));
+ await m.locator('#btCatalogAdmin summary').click();
  await m.waitForFunction(()=>{const r=document.getElementById('btPlayer').getBoundingClientRect();return r.right<=innerWidth+.01&&r.bottom<=innerHeight+.01&&r.top>0;});
  await m.locator('#btTracks article[data-src="music/04.mp3"] [data-bt=play]').click();
  const smallMore=m.locator('#btTracks [data-bt=track-menu]').first();
@@ -274,7 +285,30 @@ const uploaded='12345678-2222-4333-8444-987654321abc';
  await mmenu.locator('[data-bt=menu-add]').click();
  assert(await m.locator('#btNowView #btQueueToast').isVisible());
  await m.locator('#btNowView [data-dialog-close]').click();
+ const admin=await page({viewport:{width:1366,height:850}});
+ await admin.goto(root+'/#music',{waitUntil:'domcontentloaded'});
+ await admin.locator('#broodtifyView').waitFor();
+ assert(admin.url().endsWith('#broodtify'));
+ await admin.getByRole('button',{name:'Загрузить свой трек',exact:false}).click();
+ await admin.waitForFunction(()=>document.getElementById('btUploadTrack').getAttribute('aria-expanded')==='true');
+ assert(await admin.locator('#trackLogin').evaluate(e=>e===document.activeElement));
+ assert.equal(await admin.locator('#trackUpload').isVisible(),false);
+ await admin.locator('#trackLogin').click();
+ await admin.locator('#loginName').fill('local-test');
+ await admin.locator('#loginPass').fill('local-test-password');
+ await admin.locator('#loginForm [type=submit]').click();
+ await admin.locator('#trackUpload').waitFor();
+ assert.equal(await admin.locator('#trackList li').count(),1);
+ await admin.locator('#trackFile').setInputFiles({name:'Мок MP3.mp3',mimeType:'audio/mpeg',buffer:Buffer.from([73,68,51,3,0,0])});
+ await admin.locator('#trackUpload [type=submit]').click();
+ await admin.getByText('Добавлен: Мок MP3',{exact:true}).waitFor();
+ assert.equal(await admin.locator('#trackList li').count(),2);
+ assert.equal(await admin.locator('#btTracks article').count(),11);
+ assert.equal(await admin.evaluate(()=>testBt.mp3.length),1);
+ await admin.locator('#trackLogout').click();
+ await admin.locator('#trackUpload').waitFor({state:'hidden'});
+ assert.equal(await admin.locator('#btTracks article').count(),11);
  assert.deepEqual(errors,[]);
- console.log({pre,search:true,aggregateSort:true,rating:true,likedAfterReload:true,playbackPersists:true,playlistCover:true,addRemove:true,syncMock:true,feedbackErrorAndSuccess:true,spaceAndRowToggle:true,centeredDialogs:true,fullscreenPlayer:true,mobile:true,queueDuplicatesAndAutoRepeat:true,contextMenu:true,existingGames:true});
+ console.log({pre,search:true,aggregateSort:true,rating:true,likedAfterReload:true,playbackPersists:true,playlistCover:true,addRemove:true,syncMock:true,feedbackErrorAndSuccess:true,spaceAndRowToggle:true,centeredDialogs:true,fullscreenPlayer:true,mobile:true,queueDuplicatesAndAutoRepeat:true,contextMenu:true,existingGames:true,unifiedCatalog:true,mp3AdminMock:true,legacyMusicHash:true});
  }finally{await b.close()}
 })().catch(err=>{console.error(err);process.exit(1);});

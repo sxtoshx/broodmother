@@ -1,6 +1,5 @@
-.bm-m-mini, .bm-m-sheet, .bm-m-import-note { display:none }
+.bm-m-mini, .bm-m-sheet {display:none}
 @media (hover:none) and (pointer:coarse) and (max-width:950px) {
-  #trackUpload .bm-m-import-note {display:block;margin:0;color:#baacc9;font:500 13px/1.35 system-ui,sans-serif}
   .bm-player.bm-mobile-ready {padding:0;gap:0;display:block;width:min(330px,calc(100vw - var(--bm-m-reserve,185px)));background:#221a2d;border:1px solid #ffffff25;border-radius:13px;overflow:hidden}
   .bm-player.bm-mobile-ready > :not(.bm-m-mini) {display:none}
   .bm-m-mini {display:flex;align-items:center;min-height:54px;color:#faf7ff;position:relative;font:600 14px/1.2 system-ui,sans-serif}

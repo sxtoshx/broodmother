@@ -276,3 +276,13 @@ html.serious .bt-transport .bt-switch[aria-pressed=true],html.serious .bt-repeat
  .bt-player .bt-open-player{width:100%;overflow:hidden}
  .bt-player .bt-player-title{min-width:0}
 }
+
+.bt-catalog-admin{margin:6px 0 11px;color:var(--bone);font-size:.86rem}
+.bt-catalog-admin summary{width:fit-content;max-width:100%;margin:0;padding:7px 8px;cursor:pointer;color:var(--muted)}
+.bt-catalog-admin[open] summary,.bt-catalog-admin summary:hover{color:var(--glow)}
+.bt-catalog-panel{display:grid;gap:8px;max-width:640px;padding:12px;border:1px solid var(--bt-rule);border-radius:11px;background:var(--bg2)}
+.bt-catalog-panel .music-upload,.bt-catalog-panel .music-list{margin:0}
+.bt-catalog-panel .music-list{list-style:none;padding-inline-start:0}
+.bt-catalog-panel .up-status:empty{display:none}
+.bt-catalog-panel .music-list li:last-child{border-bottom:0}
+html.serious .bt-catalog-admin summary,html.serious .bt-catalog-panel{background:#fff;color:#111}

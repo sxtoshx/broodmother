@@ -48,7 +48,7 @@
   sheet.className = 'bm-m-sheet';
   sheet.setAttribute('aria-labelledby','bm-m-heading');
   sheet.innerHTML = '<header class="bm-m-head">' + button('close','Свернуть плеер','close') +
-    '<div><small>BROODMOTHER / MUSIC</small><h2 id="bm-m-heading">Добрянка FM</h2></div><a href="#music" class="bm-m-import" aria-label="Импорт MP3: раздел Музыка">Импорт <span aria-hidden="true">↗&#xfe0e;</span></a></header>' +
+    '<div><small>BROODMOTHER / MUSIC</small><h2 id="bm-m-heading">Добрянка FM</h2></div><a href="#broodtify" class="bm-m-import" aria-label="Импорт MP3 в BROODTIFY">Импорт <span aria-hidden="true">↗&#xfe0e;</span></a></header>' +
     '<section class="bm-m-now"><div class="bm-m-cover" aria-hidden="true"><div class="bm-m-disc"><i></i></div><span>ДОБРЯНКА<br>FM</span><small>BM / 01</small></div>' +
     '<div class="bm-m-track"><div><strong data-title>Выбери трек</strong><small>Библиотека Broodmother</small></div>' + button('like','В избранное','heart') + '</div>' +
     '<input class="bm-m-seek" aria-label="Позиция в треке" type="range" min="0" max="1000" value="0" disabled><div class="bm-m-time"><time data-elapsed>0:00</time><time data-duration>0:00</time></div>' +
@@ -61,7 +61,7 @@
   var bar = mini.querySelector('.bm-m-mini-progress i'), open = mini.querySelector('.bm-m-open');
   var like = sheet.querySelector('[data-music="like"]');
   var binder = [mini.querySelector('[data-music="toggle"]'),sheet.querySelector('[data-music="toggle"]')];
-  var lastTrack = null, lastState = null, scrubbing = false;
+  var lastTrack = null, lastState = null, scrubbing = false, goToCatalog = false;
 
   function format(n) { return Math.floor(n / 60) + ':' + String(Math.floor(n % 60)).padStart(2,'0'); }
   function mark(btn,src) {
@@ -158,7 +158,10 @@
   }
   mini.addEventListener('click',action);
   sheet.addEventListener('click',action);
-  sheet.querySelector('.bm-m-import').addEventListener('click',function () { sheet.close(); });
+  sheet.querySelector('.bm-m-import').addEventListener('click',function () {
+    var panel=document.getElementById('btCatalogAdmin');if(panel)panel.open=true;
+    goToCatalog=true;sheet.close();
+  });
   open.addEventListener('click',function () {
     if (!mobile.matches || sheet.open) return;
     sheet.showModal(); renderList();
@@ -171,6 +174,6 @@
   addEventListener('bmusic:time',time);
   addEventListener('bmusic:catalog',renderList);
   mobile.addEventListener('change',function () { if (!mobile.matches && sheet.open) sheet.close(); });
-  sheet.addEventListener('close',function () { if (mobile.matches) open.focus({preventScroll:true}); });
+  sheet.addEventListener('close',function () { if (mobile.matches&&!goToCatalog) open.focus({preventScroll:true});goToCatalog=false; });
   render();
 })();

@@ -71,16 +71,6 @@ html:not(.fx-muted):not(.serious) #lightbox.bm-photo-in img {
 @keyframes bm-photo-open {
   from { transform: translate(var(--photo-x), var(--photo-y)) scale(var(--photo-scale)); opacity: .78 }
 }
-#trackList li {
-  transition: background-color .16s ease, box-shadow .16s ease, color .16s ease;
-}
-#trackList li[aria-current="true"] {
-  background: color-mix(in srgb, currentColor 7%, transparent);
-  box-shadow: -2px 0 currentColor;
-  color: var(--glow);
-}
-html.serious #trackList li[aria-current="true"] { color: inherit }
-html.fx-muted #trackList li, html.serious #trackList li { transition: none }
 @keyframes bm-panel-in {
   from { opacity: .65; transform: translateY(7px) scale(.985) }
 }

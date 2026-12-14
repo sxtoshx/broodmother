@@ -456,7 +456,7 @@ html.winter:not(.serious) .winter-headline-sub::after{transform:scaleX(-1)}
 .music-upload button{justify-self:start}
 .music-list{margin-top:16px}
 .music-list li{display:flex;flex-flow:row wrap;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid rgba(241,227,200,.2)}
-.music-list li span{flex:1 1 200px;overflow-wrap:anywhere}
+.music-list li span{flex:1 1 140px;overflow-wrap:anywhere}
 .node-name,.sheet-bar,.web-layer{display:none}
 .web-inset{position:fixed;left:0;top:env(safe-area-inset-top,0px);width:0;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none}
 html.web-pending:not(.web) .hero main,html.web-pending:not(.web) .menu,html.web-pending:not(.web) footer,html.web-pending:not(.web) .down{opacity:0;animation:webReveal 0s 3s forwards}
@@ -492,8 +492,8 @@ html.web-in .web-layer{animation:webFade .9s ease both}
 @keyframes webFade{from{opacity:0}}
 html.web:not(.serious).sheet-open .hero,html.web:not(.serious).sheet-open .menu,html.web:not(.serious).sheet-open .web-layer,html.web:not(.serious).sheet-open footer{visibility:hidden}
 html.web:not(.serious).sheet-open #bgBeast{opacity:1}
-html.web:not(.serious) #heroesView:not([hidden]),html.web:not(.serious) #gamesView:not([hidden]),html.web:not(.serious) #musicView:not([hidden]),html.web:not(.serious) #photosView:not([hidden]),html.web:not(.serious) #voteView:not([hidden]){position:fixed;inset:0;z-index:40;max-width:none;margin:0;overflow-y:auto;overscroll-behavior:contain;padding-top:calc(64px + env(safe-area-inset-top,0px));padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
-html.web:not(.serious) #gamesView:not([hidden]),html.web:not(.serious) #musicView:not([hidden]),html.web:not(.serious) #photosView:not([hidden]),html.web:not(.serious) #voteView:not([hidden]){padding-left:max(20px,calc((100% - 940px) / 2));padding-right:max(20px,calc((100% - 940px) / 2))}
+html.web:not(.serious) #heroesView:not([hidden]),html.web:not(.serious) #gamesView:not([hidden]),html.web:not(.serious) #photosView:not([hidden]),html.web:not(.serious) #voteView:not([hidden]){position:fixed;inset:0;z-index:40;max-width:none;margin:0;overflow-y:auto;overscroll-behavior:contain;padding-top:calc(64px + env(safe-area-inset-top,0px));padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+html.web:not(.serious) #gamesView:not([hidden]),html.web:not(.serious) #photosView:not([hidden]),html.web:not(.serious) #voteView:not([hidden]){padding-left:max(20px,calc((100% - 940px) / 2));padding-right:max(20px,calc((100% - 940px) / 2))}
 html.web:not(.serious) .hero-panel{padding-top:16px}
 html.web:not(.serious) #heroesView [id]{scroll-margin-top:calc(76px + env(safe-area-inset-top,0px))}
 html.web:not(.serious).sheet-open .sheet-bar{position:fixed;left:0;right:0;top:0;z-index:41;display:flex;align-items:center;gap:12px;padding:calc(6px + env(safe-area-inset-top,0px)) 76px 6px 66px;background:color-mix(in srgb,var(--bg) 84%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid rgba(241,227,200,.1)}
@@ -531,11 +531,11 @@ html.serious .sheet-back{border-color:#777}
   html.web:not(.serious) footer>.valve{display:block;margin-bottom:2px}
 }
 </style>
-<link rel="stylesheet" href="css/motion.css?v=5">
-<link rel="stylesheet" href="css/site-motion.css?v=18">
-<link rel="stylesheet" href="css/music-mobile.css?v=1">
+<link rel="stylesheet" href="css/motion.css?v=6">
+<link rel="stylesheet" href="css/site-motion.css?v=19">
+<link rel="stylesheet" href="css/music-mobile.css?v=2">
 <link rel="stylesheet" href="css/broodtify.css?v=3">
-<link rel="stylesheet" href="css/broodtify-layout.css?v=3">
+<link rel="stylesheet" href="css/broodtify-layout.css?v=4">
 </head>
 <body>
 <div class="odin"><span class="odin-title"><b>1С</b>:Добрянка, редакция 8.3</span><button type="button" class="odin-btn odin-print" id="odinPrint">Печать</button><button type="button" class="odin-btn" id="odinBtn" aria-pressed="false">1С</button></div>
@@ -625,7 +625,6 @@ html.serious .sheet-back{border-color:#777}
     <button id="renameVoteButton" type="button" class="menu-btn" data-view="voteView" aria-controls="voteView" aria-expanded="false" hidden><img loading="lazy" decoding="async" src="img/ubil_troih.webp" alt=""><span><em class="node-name">Выборы</em><b>Открыть выборы названия</b><small>Предложить вариант или посмотреть сетку</small></span></button>
     <button type="button" class="menu-btn menu-games" data-view="gamesView" aria-controls="gamesView" aria-expanded="false"><img loading="lazy" decoding="async" src="img/item_brick.webp" alt=""><span><b>Игры</b><small>ДВИЖ, Угадай героя, GTA VI и Рошан</small></span></button>
     <button type="button" class="menu-btn" data-view="heroesView" aria-controls="heroesView" aria-expanded="false"><img loading="lazy" decoding="async" src="img/beastmaster.webp" alt=""><span><b>Герои</b><small>Способности и изменения патчей</small></span></button>
-    <button type="button" class="menu-btn" data-view="musicView" aria-controls="musicView" aria-expanded="false"><img src="img/menu-music.webp" width="72" height="72" loading="lazy" decoding="async" alt=""><span><b>Музыка</b><small>Плейлист сайта</small></span></button>
     <button type="button" id="broodtifyBtn" class="menu-btn" data-view="broodtifyView" aria-controls="broodtifyView" aria-expanded="false"><img src="avatar.webp" width="72" height="72" decoding="async" alt=""><span><b>BROODTIFY</b><small>Плейлисты и оценки РЗТ</small></span></button>
     <button type="button" class="menu-btn" data-view="photosView" aria-controls="photosView" aria-expanded="false"><img src="img/menu-photos.webp" width="72" height="72" loading="lazy" decoding="async" alt=""><span><b>Фото</b><small>Галерея, которую пополняют админы</small></span></button>
     <a class="menu-btn menu-food" href="kal/"><img src="img/menu-food.webp" width="72" height="72" loading="lazy" decoding="async" alt=""><span><b>КАЛории</b><small>Калории по фото и лента блюд</small></span></a>
@@ -2382,26 +2381,6 @@ html.serious .sheet-back{border-color:#777}
   <div class="gallery" id="gallery"></div>
 </section>
 
-<section class="view" id="musicView" aria-label="Музыка сайта" hidden>
-  <div class="ph-head">
-    <h2 class="sec">Музыка</h2>
-    <div class="who">
-      <button type="button" class="ui-btn" id="trackLogin">Войти как админ</button>
-      <button type="button" class="ui-btn" id="trackLogout" hidden>Выйти</button>
-    </div>
-  </div>
-  <form class="card music-upload" id="trackUpload" hidden>
-    <h3>Добавить трек</h3>
-    <p class="bm-m-import-note">Выбери MP3 из «Файлов». Загружай свои треки или те, на публикацию которых есть разрешение.</p>
-    <label>Файл MP3 до 20 МБ <input id="trackFile" type="file" accept=".mp3,audio/mpeg" required></label>
-    <label>Название <input id="trackTitle" type="text" maxlength="120" required></label>
-    <button class="ui-btn main" type="submit">Загрузить трек</button>
-  </form>
-  <p class="up-status" id="trackStatus" role="status"></p>
-  <p class="muted" id="trackCatalogNote">Загружаю плейлист…</p>
-  <ul id="trackList" class="music-list" aria-label="Плейлист"></ul>
-</section>
-
 <section class="view bt-view" id="broodtifyView" aria-label="BROODTIFY" hidden>
  <div class="bt-layout">
   <aside class="bt-sidebar" aria-label="Медиатека">
@@ -2426,8 +2405,28 @@ html.serious .sheet-back{border-color:#777}
     <div class="bt-hero-cover" aria-hidden="true" id="btHeroCover">♫</div>
     <div class="bt-hero-meta"><p class="bt-kicker" id="btHeroKicker">ДОБРЯНКА FM / МЕДИАТЕКА</p><h2 class="sec" id="btHeroTitle">BROODTIFY</h2><p id="btHeroText">Музыка сайта</p><p id="btHeroCount" class="bt-hero-count"></p></div>
    </div>
-   <div class="bt-main-actions"><button type="button" class="ui-btn" data-bt="sync" id="btSync">Синхронизировать</button><button type="button" class="ui-btn main" data-bt="play-shown" id="btPlayShown">▸ Слушать</button></div>
+   <div class="bt-main-actions"><button type="button" class="ui-btn" id="btUploadTrack" aria-controls="btCatalogAdmin" aria-expanded="false">＋ Загрузить свой трек</button><button type="button" class="ui-btn" data-bt="sync" id="btSync">Синхронизировать</button><button type="button" class="ui-btn main" data-bt="play-shown" id="btPlayShown">▸ Слушать</button></div>
    <p id="btStatus" role="status" class="bt-status">Личные данные пока в этом браузере.</p>
+   <details class="bt-catalog-admin" id="btCatalogAdmin">
+    <summary>Управление каталогом</summary>
+    <div class="bt-catalog-panel">
+     <div class="who">
+      <button type="button" class="ui-btn" id="trackLogin">Войти как админ</button>
+      <button type="button" class="ui-btn" id="trackLogout" hidden>Выйти</button>
+     </div>
+     <form class="card music-upload" id="trackUpload" hidden>
+      <h3>Добавить MP3</h3>
+      <p class="bt-note">Загружай свои треки или записи, на публикацию которых есть разрешение.</p>
+      <label>Файл MP3 до 20 МБ <input id="trackFile" type="file" accept=".mp3,audio/mpeg" required></label>
+      <label>Название <input id="trackTitle" type="text" maxlength="120" required></label>
+      <button class="ui-btn main" type="submit">Загрузить трек</button>
+     </form>
+     <p class="up-status" id="trackStatus" role="status"></p>
+     <section id="trackManage" aria-label="Загруженные MP3" hidden>
+      <h3>Загруженные MP3</h3><ul id="trackList" class="music-list"></ul>
+     </section>
+    </div>
+   </details>
    <section id="btAll" class="bt-panel" role="tabpanel" aria-labelledby="btTabAll"><div id="btTracks"></div></section>
    <section id="btLists" class="bt-panel" role="tabpanel" aria-labelledby="btTabLists" hidden>
     <button type="button" class="ui-btn main bt-create" data-bt="create">+ Создать плейлист</button><div class="bt-grid" id="btPlaylists"></div>
@@ -3116,7 +3115,7 @@ html.serious .sheet-back{border-color:#777}
 <div class="login-wrap" id="loginWrap" hidden>
   <form class="login" id="loginForm" role="dialog" aria-modal="true" aria-labelledby="loginTitle" novalidate>
     <h3 id="loginTitle">Вход для админов</h3>
-    <p>Войдите, чтобы добавлять и удалять фото.</p>
+    <p>Войдите, чтобы управлять фото и музыкальным каталогом.</p>
     <label>Логин<input id="loginName" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
     <label>Пароль<input id="loginPass" type="password" autocomplete="current-password"></label>
     <p class="err" id="loginErr" role="alert"></p>
@@ -3178,8 +3177,8 @@ html.serious .sheet-back{border-color:#777}
 <script src="js/photos.js?v=20261214-bt1" defer></script>
 <script src="js/vote.js?v=12" defer></script>
 <script src="js/music.js?v=20261214-bt4" defer></script>
-<script src="js/music-library.js?v=20261214-bt2" defer></script>
-<script src="js/music-mobile.js?v=1" defer></script>
+<script src="js/music-library.js?v=20261214-bt7" defer></script>
+<script src="js/music-mobile.js?v=2" defer></script>
 <script src="js/dobryanka-chant.js?v=1" defer></script>
 <script src="js/web.js?v=20261214-bt5" defer></script>
 <script src="js/web-touch.js?v=4" defer></script>
@@ -3188,6 +3187,6 @@ html.serious .sheet-back{border-color:#777}
 <script src="js/menu-silk.js?v=3" defer></script>
 <script src="js/broodtify.js?v=4" defer></script>
 <script src="js/brood-feedback.js?v=1" defer></script>
-<script src="js/sections.js?v=20261214-bt5" defer></script>
+<script src="js/sections.js?v=20261214-bt6" defer></script>
 </body>
 </html>
