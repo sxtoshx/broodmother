@@ -164,7 +164,7 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
   - `set(patch | fn)` replaces it and re-renders the whole `App`.
   - Non-render bookkeeping (timers, turn counters) lives in module-level `let`s.
 - **Navigation is a stack of history layers:**
-  - `state.layers` holds the kinds listed in `DIALOGS` (overlays) and `SCREENS` (sub-pages), each pushed with `history.pushState` as `#<kind>`.
+  - `state.layers` holds the kinds listed in `DIALOGS` (overlays) and `SCREENS` (sub-pages), each pushed with `history.pushState` as `#<kind>`. An open post is `#p<id>` instead, so the address bar holds its link; opening another post on top replaces that hash without a new history step.
   - Use `openLayer`, `swapLayer` and `closeLayer`. Back and Esc close exactly one step, via `popstate` → `popTo(depth)`.
   - Never call `dialog.close()` or `pushState` on your own. Any hash present on load is stripped.
 - **`Modal`:**
@@ -188,6 +188,9 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
     - the client sets `html.festive` from the date: a hat on «КАЛ», snow in the top bar, tangerine jokes, «Последний ужин года» on 31 December;
     - the server adds `HOLIDAY` to the model prompt.
   - Both sides define `festive` with the same dates; change them together.
+- **Post links and sharing:** a `#p<id>` link opens the plate on load, after login if needed (`pendingLink`; pushes use the same form). The share button in the reactions row calls `navigator.share({ url })` and falls back to copying the link («Ссылка скопирована»). Telegram previews stay the generic page: plates are for members only.
+- **Plate screen:** no kcal range anywhere (`kcalText` is `~middle`). Everyone gets `dishes` (name, grams, kcal) and `macros` from `present()`, shown as three tiles and dish rows with a share bar (only when there are 2+ dishes); both are absent when the author hides calories, and then only names show. `detail` stays the owner's edit data.
+- **Comment ideas:** the estimate schema has `ideas`, three lines up to 60 characters written in the same paid call as the estimate (a fix rewrites them), stored in `meals.ideas`. They go to everyone but the author; plates from before 2026-12-14 have none. The client shows them only in the comment window, under the field, while the text is just its start (empty or `@Name `) or that plus one idea; with ideas the placeholder is «Написать комментарий…».
 - **Post viewer gestures:** a horizontal swipe on the photo only changes photos. It rubber-bands at the ends and never moves to another plate (owner's request, Apple's carousel convention). Don't bring back post-to-post swiping.
 - **Short limit for abusers:** Telegram ids in `FOOD_LIMITED_USERS` (comma-separated, compose env only, never in git) get `FOOD_LIMITED_LIMIT` estimates a day (default 3, fixes included) instead of `FOOD_USER_LIMIT`. Swapping their model saves nothing: no image model on the OpenCode gateway is cheaper than Haiku 5.5.
 - **Model calls cost real money:** `/estimate` and `/fix` each make one paid call. Never send them to production from tests or checks.
