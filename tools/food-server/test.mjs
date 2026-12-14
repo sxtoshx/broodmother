@@ -6,7 +6,7 @@ import { createDecipheriv, createECDH, createHmac, hkdfSync, randomBytes } from 
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SYSTEM, SCHEMA, createApp, monthEnd, monthStart, readJpeg, scale, sniffImage, tidy, weekStart } from './server.mjs';
+import { SYSTEM, SCHEMA, createApp, festive, monthEnd, monthStart, readJpeg, scale, sniffImage, tidy, weekStart } from './server.mjs';
 import { challengeOf, signHandoff } from '../bot-login.mjs';
 
 const segment = (marker, payload) => Buffer.concat([Buffer.from([0xff, marker, (payload.length + 2) >> 8, (payload.length + 2) & 255]), Buffer.from(payload)]);
@@ -720,6 +720,33 @@ test('the inbox shows my wins from the end of their period and my week as mayor'
 });
 
 const perm = (s) => Date.parse(`${s}+05:00`);
+
+test('the first three plates of a person are marked newcomer, the fourth is not, and a deleted early plate moves the mark', async (t) => {
+  const app = await serve(t);
+  const ann = await app.login('token-ann'), bob = await app.login('token-bob');
+  const ids = [];
+  for (const seed of [41, 42, 43, 44]) ids.push(await app.post(ann, jpeg(seed)));
+  const mark = async () => new Map((await app.feed(bob)).map((m) => [m.id, m.newcomer]));
+  const before = await mark();
+  assert.deepEqual(ids.map((id) => before.get(id)), [true, true, true, false]);
+  assert.equal((await app.call('/api/food/delete', { body: { id: ids[0] }, session: ann })).status, 200);
+  const after = await mark();
+  assert.deepEqual(ids.slice(1).map((id) => after.get(id)), [true, true, true]);
+});
+
+test('the holiday runs from the fourteenth of December to the twelfth of January in Perm, and only then the jokes turn festive', async (t) => {
+  for (const time of ['2026-12-14T00:00:00', '2026-12-31T12:00:00', '2027-01-12T23:59:00']) assert.equal(festive(perm(time)), true, time);
+  for (const time of ['2026-12-13T23:59:00', '2027-01-13T00:00:00', '2026-07-01T12:00:00']) assert.equal(festive(perm(time)), false, time);
+  const prompts = [];
+  const clock = { now: perm('2026-12-20T12:00:00') };
+  const app = await serve(t, { clock, fetcher: async (url, init) => { prompts.push(JSON.parse(init.body).system); return reply(ESTIMATE)(); } });
+  const ann = await app.login('token-ann');
+  await app.upload(ann, jpeg(51));
+  clock.now = perm('2027-01-13T12:00:00');
+  await app.upload(ann, jpeg(52));
+  assert.match(prompts[0], /Новый год/);
+  assert.equal(prompts[1], SYSTEM);
+});
 const stories = async (app, session) => (await app.call('/api/food/stories', { session })).json();
 const winner = (story) => story.meal && story.meal.id;
 const scene = async (t, start, options = {}) => {

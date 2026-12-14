@@ -14,6 +14,7 @@ const MAX_BODY = 3_000_000;
 const MAX_SHOTS = 4;
 const ESTIMATE_BODY = 6_000_000;
 const MAX_MENTIONS = 10;
+const NEWCOMER_PLATES = 3;
 const INBOX_DAYS = 30;
 const INBOX_ROWS = 80;
 const MAX_PHOTO = 1_000_000;
@@ -89,6 +90,12 @@ export const SCHEMA = {
     confidence: { type: 'string', enum: ['низкая', 'средняя', 'высокая'] },
     joke: { type: 'string' },
   },
+};
+
+export const HOLIDAY = 'Сейчас новогодние праздники: если к месту, пошути про Новый год, оливье, мандарины или салют.';
+export const festive = (t) => {
+  const d = new Date(t + 5 * 3600_000), month = d.getUTCMonth(), day = d.getUTCDate();
+  return (month === 11 && day >= 14) || (month === 0 && day <= 12);
 };
 
 const EOI = Buffer.from([0xff, 0xd9]);
@@ -448,6 +455,7 @@ export function createApp({
       'DELETE FROM apns WHERE user = ?', 'DELETE FROM blocks WHERE user = ?', 'DELETE FROM reports WHERE user = ?',
       'DELETE FROM avatars WHERE user = ?', 'DELETE FROM users WHERE id = ?'].map((sql) => db.prepare(sql)),
     residentTotals: db.prepare('SELECT count(*) AS total, max(at) AS last FROM meals WHERE user = ? AND published = 1'),
+    earlierPlates: db.prepare('SELECT count(*) AS n FROM meals WHERE user = ? AND published = 1 AND id < ?'),
     residentMeals: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, m.shots, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
       WHERE m.user = ? AND m.photo = 1 AND m.published = 1 ORDER BY m.id DESC LIMIT ${PERSON_PAGE}`),
     stalePhotos: db.prepare('SELECT id, media, shots, at FROM meals WHERE photo = 1 AND at < ?'),
@@ -564,7 +572,7 @@ export function createApp({
   const request = (images, prompt) => JSON.stringify({
     model,
     max_tokens: 4000,
-    system: SYSTEM,
+    system: festive(now()) ? `${SYSTEM} ${HOLIDAY}` : SYSTEM,
     output_config: { effort, format: { type: 'json_schema', schema: SCHEMA } },
     messages: [{
       role: 'user',
@@ -828,6 +836,7 @@ export function createApp({
     kcal_min: kcalHidden(m, user) ? null : m.kcal_min, kcal_max: kcalHidden(m, user) ? null : m.kcal_max, ...(kcalHidden(m, user) ? { kcal_hidden: true } : {}),
     items: JSON.parse(m.items).map((item) => item.name), photo: photoUrl(m.id), photos: Array.from({ length: m.shots || 1 }, (_, shot) => photoUrl(m.id, shot)), mine: m.user === user, removable: m.user === user || isAdmin(user),
     joke: m.joke || '', ...social(m.id, user), comments: q.commentCount.get(m.id, user).n, wins: wins.get(m.id) || [],
+    newcomer: q.earlierPlates.get(m.user, m.id).n < NEWCOMER_PLATES,
     ...(m.user === user ? { detail: detail(m) } : {}),
   });
 
