@@ -21,6 +21,7 @@
   var TRACKS = BUILTIN_TRACKS.slice();
   var S = { site: 0, last: .5, mode: 'site', radio: false, gvol: .6, started: false, idx: -1, bag: [], back: [], forward: [], errors: 0, lastV: 0 };
   var audio, ctx, gain, analyser, bins, srcNode;
+  var mobileMusic = matchMedia("(hover:none) and (pointer:coarse) and (max-width:950px)");
 
   /* ---------- стили ---------- */
   var css = document.createElement('style');
@@ -66,7 +67,14 @@
     audio = new Audio();
     audio.crossOrigin = 'anonymous';
     audio.preload = 'auto';
-    audio.addEventListener('ended', function () { if (shouldPlay()) next(); });
+    audio.addEventListener('ended', function () {
+      if (!shouldPlay()) return;
+      if (S.mode === 'site' && mobileMusic.matches && TRACKS.length > 1) playIndex((S.idx + 1) % TRACKS.length);
+      else next();
+    });
+    ['timeupdate', 'durationchange', 'loadedmetadata', 'seeked'].forEach(function (name) {
+      audio.addEventListener(name, function () { if (mobileMusic.matches) dispatchEvent(new Event('bmusic:time')); });
+    });
     audio.addEventListener('error', function () {
       console.error('[music] не загрузился трек', audio.src, 'код', audio.error && audio.error.code);
       if (++S.errors > TRACKS.length) {
@@ -77,6 +85,8 @@
     });
     audio.addEventListener('playing', function () { S.errors = 0; emitSiteTrack(); });
     ['pause', 'emptied', 'ended', 'error'].forEach(function (name) { audio.addEventListener(name, emitSiteTrack); });
+    // Safari can keep ordinary media playback separate from the effects graph.
+    if (mobileMusic.matches) return;
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
       ctx = new AC();
@@ -165,6 +175,7 @@
       }
     }
     ui();
+    dispatchEvent(new Event('bmusic:catalog'));
   }
 
   function apply() {
@@ -336,6 +347,29 @@
     raf = requestAnimationFrame(frame);
   }
 
+  function playSiteTrack(src) {
+    var index = trackIndex(src);
+    if (S.mode !== 'site' || index < 0) return;
+    if (window.BroodTracks && !S.started) window.BroodTracks.refresh();
+    setup();
+    if (ctx && ctx.state === 'suspended') ctx.resume().catch(function () {});
+    S.site = S.site || S.last;
+    S.started = true;
+    S.errors = 0;
+    if (S.idx !== index || !audio.src) playIndex(index);
+    else if (audio.ended) audio.currentTime = 0;
+    apply();
+  }
+  function toggleSite() {
+    if (S.mode !== 'site' || !TRACKS.length) return;
+    if (audio && !audio.paused && !audio.ended && S.site > 0) {
+      S.site = 0;
+      apply();
+      return;
+    }
+    playSiteTrack((TRACKS[S.idx] || TRACKS[0]).src);
+  }
+
   /* ---------- API ---------- */
   window.BMusic = {
     /* для GTA: BMusic.game({on:true, radio:bool, vol:0..1}) / BMusic.game({on:false}) */
@@ -348,12 +382,16 @@
     },
     setUploadedTracks: setUploadedTracks,
     skip: skip,
+    playTrack: playSiteTrack,
+    toggleSite: toggleSite,
     seek: function (fraction) {
       if (canSeek() && fraction >= 0 && fraction <= 1) audio.currentTime = fraction * audio.duration;
     },
     get current() {
       return {
         title: TRACKS[S.idx] ? TRACKS[S.idx].title : '',
+        src: TRACKS[S.idx] ? TRACKS[S.idx].src : '',
+        playing: Boolean(S.mode === 'site' && audio && !audio.paused && !audio.ended && S.site > 0),
         canGoBack: canGoBack(),
         canSeek: canSeek(),
         failed: S.errors > TRACKS.length,
