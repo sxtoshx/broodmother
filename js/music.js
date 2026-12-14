@@ -50,7 +50,7 @@
   document.head.appendChild(css);
 
   /* ---------- громкость ---------- */
-  function eff() { return S.mode === 'game' ? (S.radio ? S.gvol : 0) : S.site; }
+  function eff() { return S.mode === 'game' ? (S.radio ? S.gvol : 0) : (siteMuted ? 0 : S.site); }
   function shouldPlay() { return S.mode === 'site' ? S.site > 0 : S.radio; }
 
   function pickNext() {
@@ -69,11 +69,22 @@
     audio.preload = 'auto';
     audio.addEventListener('ended', function () {
       if (!shouldPlay()) return;
+      var q = siteQueueCursor();
+      if (S.mode === 'site' && q >= 0 && siteQueue.length) {
+        if (siteRepeat === 'one') {audio.currentTime = 0; apply(); return;}
+        if (siteRepeat === 'off' && q === siteQueue.length - 1) { S.site = 0; apply(); return; }
+        for (var shift = 1; shift <= siteQueue.length; shift++) {
+          if (siteRepeat === 'off' && q + shift >= siteQueue.length) break;
+          var at = (q + shift) % siteQueue.length, j = trackIndex(siteQueue[at]);
+          if (j >= 0) { sitePosition = at; playIndex(j); return; }
+        }
+        S.site = 0; apply(); return;
+      }
       if (S.mode === 'site' && mobileMusic.matches && TRACKS.length > 1) playIndex((S.idx + 1) % TRACKS.length);
       else next();
     });
     ['timeupdate', 'durationchange', 'loadedmetadata', 'seeked'].forEach(function (name) {
-      audio.addEventListener(name, function () { if (mobileMusic.matches) dispatchEvent(new Event('bmusic:time')); });
+      audio.addEventListener(name, function () { if (mobileMusic.matches || document.documentElement.classList.contains('bt-open')) dispatchEvent(new Event('bmusic:time')); });
     });
     audio.addEventListener('error', function () {
       console.error('[music] не загрузился трек', audio.src, 'код', audio.error && audio.error.code);
@@ -191,6 +202,7 @@
       announce(TRACKS[S.idx].title);
     }
     if (audio) {
+      audio.muted = S.mode === 'site' && siteMuted;
       if (gain) gain.gain.setTargetAtTime(v * v, ctx.currentTime, .03);
       else audio.volume = v * v;
       if (S.started) {
@@ -239,8 +251,8 @@
   function ui() {
     if (!btn) return;
     var v = S.site;
-    btn.innerHTML = ICON.base + (v <= 0 ? ICON.x : (v > .05 ? ICON.w1 : '') + (v > .6 ? ICON.w2 : '')) + '</svg>';
-    btn.setAttribute('aria-label', v > 0 ? 'Выключить звук' : 'Включить звук');
+    btn.innerHTML = ICON.base + (v <= 0 || siteMuted ? ICON.x : (v > .05 ? ICON.w1 : '') + (v > .6 ? ICON.w2 : '')) + '</svg>';
+    btn.setAttribute('aria-label', v > 0 && !siteMuted ? 'Выключить звук' : 'Включить звук');
     if (+range.value !== v) range.value = v;
     nextBtn.disabled = S.mode !== 'site' || !shouldPlay() || !S.started;
     prevBtn.disabled = nextBtn.disabled || !canGoBack();
@@ -264,8 +276,8 @@
     var gl = document.createElement('div'); gl.id = 'bmGlitch'; gl.setAttribute('aria-hidden', 'true');
     document.body.append(fx, scan, gl, toast, box);
     if (window.loudBtn) { [btn, prevBtn, nextBtn].forEach(window.loudBtn); }
-    range.addEventListener('input', function () { S.site = +range.value; if (S.site > 0) S.last = S.site; apply(); });
-    btn.addEventListener('click', function () { S.site = S.site > 0 ? 0 : S.last; apply(); });
+    range.addEventListener('input', function () { siteMuted = false; S.site = +range.value; if (S.site > 0) S.last = S.site; apply(); });
+    btn.addEventListener('click', function () { if(siteMuted) {siteMuted=false;S.site=S.site||S.last;} else S.site = S.site > 0 ? 0 : S.last; apply(); });
     ui();
   }
 
@@ -347,7 +359,19 @@
     raf = requestAnimationFrame(frame);
   }
 
-  function playSiteTrack(src) {
+  var siteQueue = [], siteRepeat = null, siteMuted = false, sitePosition = -1;
+  function siteQueueCursor() {
+    var src = TRACKS[S.idx] && TRACKS[S.idx].src;
+    return siteQueue[sitePosition] === src && src ? sitePosition : siteQueue.indexOf(src);
+  }
+  function siteOrder(queue, repeat, position) {
+    // Preserve positions (including duplicates) when a catalogue entry goes offline.
+    siteQueue = Array.isArray(queue) ? queue.slice() : [];
+    sitePosition = Number.isInteger(position) && position >= 0 && position < siteQueue.length ? position : -1;
+    siteRepeat = ['off','all','one'].includes(repeat) ? repeat : null;
+  }
+  function playSiteTrack(src, queue, repeat, position, restart) {
+    siteOrder(queue,repeat,position);
     var index = trackIndex(src);
     if (S.mode !== 'site' || index < 0) return;
     if (window.BroodTracks && !S.started) window.BroodTracks.refresh();
@@ -357,7 +381,7 @@
     S.started = true;
     S.errors = 0;
     if (S.idx !== index || !audio.src) playIndex(index);
-    else if (audio.ended) audio.currentTime = 0;
+    else if (audio.ended || restart) audio.currentTime = 0;
     apply();
   }
   function toggleSite() {
@@ -367,7 +391,7 @@
       apply();
       return;
     }
-    playSiteTrack((TRACKS[S.idx] || TRACKS[0]).src);
+    playSiteTrack((TRACKS[S.idx] || TRACKS[0]).src, siteQueue, siteRepeat, siteQueueCursor());
   }
 
   /* ---------- API ---------- */
@@ -384,6 +408,20 @@
     skip: skip,
     playTrack: playSiteTrack,
     toggleSite: toggleSite,
+    setSiteOrder: siteOrder,
+    setSiteVolume: function (value) {
+      if (S.mode !== 'site' || !Number.isFinite(value)) return;
+      var v = Math.max(0, Math.min(1, value));
+      if (v > 0) { S.last=v; if(S.site > 0) S.site=v; }
+      siteMuted=v===0; apply();
+    },
+    toggleSiteMute: function () { if (S.mode === 'site') {siteMuted=!siteMuted;apply();} },
+    get siteControls() {return {volume:siteMuted?0:(S.site||S.last),muted:siteMuted};},
+    siteLevels: function () {
+      if(!analyser || !bins || !audio || audio.paused || S.mode!=='site')return null;
+      analyser.getByteFrequencyData(bins);
+      return [bins[2], (bins[5]+bins[8])/2, (bins[10]+bins[16])/2].map(function(v){return v/255;});
+    },
     seek: function (fraction) {
       if (canSeek() && fraction >= 0 && fraction <= 1) audio.currentTime = fraction * audio.duration;
     },
@@ -391,6 +429,7 @@
       return {
         title: TRACKS[S.idx] ? TRACKS[S.idx].title : '',
         src: TRACKS[S.idx] ? TRACKS[S.idx].src : '',
+        queueIndex: siteQueueCursor(),
         playing: Boolean(S.mode === 'site' && audio && !audio.paused && !audio.ended && S.site > 0),
         canGoBack: canGoBack(),
         canSeek: canSeek(),
@@ -400,7 +439,7 @@
       };
     },
     get playingSrc() { return siteTrack(); },
-    get tracks() { return TRACKS.map(function (t) { return { src: t.src, title: t.title, uploaded: !!t.uploaded }; }); },
+    get tracks() { return TRACKS.map(function (t) { return { src: t.src, title: t.title, uploaded: !!t.uploaded, id: t.id || null, createdAt: t.createdAt || null }; }); },
     get volume() { return eff(); }
   };
 

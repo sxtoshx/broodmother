@@ -272,6 +272,7 @@
   });
 
   function placeBar() {
+    root.classList.toggle('bt-open', !!active && active.id === 'broodtifyView');
     root.classList.toggle('section-open', !!active);
     root.classList.toggle('sheet-open', !!active && web());
     if (active && !web()) active.panel.before(bar);
@@ -315,7 +316,7 @@
     }
     if (next === active) return false;
     stopPortal(false);
-    if (!next && active && effects()) {
+    if (!next && active && active.id !== 'broodtifyView' && effects()) {
       var source = active.origin;
       if (!source || source.width !== innerWidth || source.height !== innerHeight) {
         source = measureButton(active.button);
@@ -324,7 +325,7 @@
       return true;
     }
     // Read before changing sheet-open or dispatching view:open clears hover.
-    var origin = next && openFromNode && effects() ? measureButton(next.button) : null;
+    var origin = next && next.id !== 'broodtifyView' && openFromNode && effects() ? measureButton(next.button) : null;
     prepareBackdrop(origin);
     applySection(next);
     if (next) next.origin = origin;

@@ -80,7 +80,8 @@
   async function applySession(session) {
     var revision = ++sessionRevision;
     role = null;
-    if (session) {
+    // Anonymous listeners can personalise BROODTIFY but never receive media-admin rights.
+    if (session && !session.user.is_anonymous) {
       var r = await sb.from('admins').select('role').eq('user_id', session.user.id).maybeSingle();
       if (revision !== sessionRevision) return;
       role = !r.error && r.data && Object.hasOwn(ROLE_NAME, r.data.role) ? r.data.role : null;

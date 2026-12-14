@@ -534,6 +534,8 @@ html.serious .sheet-back{border-color:#777}
 <link rel="stylesheet" href="css/motion.css?v=5">
 <link rel="stylesheet" href="css/site-motion.css?v=18">
 <link rel="stylesheet" href="css/music-mobile.css?v=1">
+<link rel="stylesheet" href="css/broodtify.css?v=3">
+<link rel="stylesheet" href="css/broodtify-layout.css?v=3">
 </head>
 <body>
 <div class="odin"><span class="odin-title"><b>1С</b>:Добрянка, редакция 8.3</span><button type="button" class="odin-btn odin-print" id="odinPrint">Печать</button><button type="button" class="odin-btn" id="odinBtn" aria-pressed="false">1С</button></div>
@@ -624,6 +626,7 @@ html.serious .sheet-back{border-color:#777}
     <button type="button" class="menu-btn menu-games" data-view="gamesView" aria-controls="gamesView" aria-expanded="false"><img loading="lazy" decoding="async" src="img/item_brick.webp" alt=""><span><b>Игры</b><small>ДВИЖ, Угадай героя, GTA VI и Рошан</small></span></button>
     <button type="button" class="menu-btn" data-view="heroesView" aria-controls="heroesView" aria-expanded="false"><img loading="lazy" decoding="async" src="img/beastmaster.webp" alt=""><span><b>Герои</b><small>Способности и изменения патчей</small></span></button>
     <button type="button" class="menu-btn" data-view="musicView" aria-controls="musicView" aria-expanded="false"><img src="img/menu-music.webp" width="72" height="72" loading="lazy" decoding="async" alt=""><span><b>Музыка</b><small>Плейлист сайта</small></span></button>
+    <button type="button" id="broodtifyBtn" class="menu-btn" data-view="broodtifyView" aria-controls="broodtifyView" aria-expanded="false"><img src="avatar.webp" width="72" height="72" decoding="async" alt=""><span><b>BROODTIFY</b><small>Плейлисты и оценки РЗТ</small></span></button>
     <button type="button" class="menu-btn" data-view="photosView" aria-controls="photosView" aria-expanded="false"><img src="img/menu-photos.webp" width="72" height="72" loading="lazy" decoding="async" alt=""><span><b>Фото</b><small>Галерея, которую пополняют админы</small></span></button>
     <a class="menu-btn menu-food" href="kal/"><img src="img/menu-food.webp" width="72" height="72" loading="lazy" decoding="async" alt=""><span><b>КАЛории</b><small>Калории по фото и лента блюд</small></span></a>
     <a id="donateBtn" class="menu-btn menu-donate" href="https://www.donationalerts.com/r/sxtoshx"><i class="menu-ico" aria-hidden="true">♥</i><span><b>Задонатить</b><small>РАЗРАБАМ НА ПОДПИСЬКУ</small></span></a>
@@ -2399,7 +2402,161 @@ html.serious .sheet-back{border-color:#777}
   <ul id="trackList" class="music-list" aria-label="Плейлист"></ul>
 </section>
 
-<footer><p class="valve">Dota 2 и Beastmaster и Visage принадлежат Valve. Это пиздёж. Они принадлежат нам. Триада Добрянка МВД.</p><p class="counter">Вы посетитель № <b id="visitorNo"></b><br>Онлайн: <span id="online"></span></p><p class="order-sign"><span>Участковый уполномоченный полиции г. Добрянки</span><span>______________ /подпись/</span><i>М.П.</i></p></footer>
+<section class="view bt-view" id="broodtifyView" aria-label="BROODTIFY" hidden>
+ <div class="bt-layout">
+  <aside class="bt-sidebar" aria-label="Медиатека">
+   <div class="bt-side-head"><p class="bt-kicker">ДОБРЯНКА FM</p><button type="button" class="ui-btn bt-icon" data-bt="sidebar" aria-label="Свернуть медиатеку" aria-expanded="true">▥</button></div>
+   <div class="bt-tabs" role="tablist" aria-label="Разделы медиатеки">
+    <button id="btTabAll" type="button" role="tab" aria-selected="true" aria-controls="btAll" data-tab="all" aria-label="Все треки"><i aria-hidden="true">♫</i><span>Все треки</span></button>
+    <button id="btTabRated" type="button" role="tab" aria-selected="false" aria-controls="btRated" data-tab="rated" tabindex="-1" aria-label="Оцененные"><i aria-hidden="true">★</i><span>Оцененные</span></button>
+    <button id="btTabLists" type="button" role="tab" aria-selected="false" aria-controls="btLists" data-tab="lists" tabindex="-1" aria-label="Мои плейлисты"><i aria-hidden="true">▤</i><span>Мои плейлисты</span></button>
+   </div>
+   <div class="bt-side-tools"><span>ПЛЕЙЛИСТЫ</span><button type="button" class="ui-btn bt-icon" data-bt="create" aria-label="Создать плейлист">＋</button></div>
+   <div id="btSideLists"></div>
+  </aside>
+  <div class="bt-main" id="btMain">
+   <div class="bt-toolbar">
+    <div class="bt-filters">
+     <label>Поиск <input id="btSearch" type="search" placeholder="Трек или плейлист"></label>
+     <label>Источник <select id="btSource"><option value="all">Все источники</option><option value="builtin">Встроенные</option><option value="uploaded">Загруженные</option></select></label>
+     <label>Сортировка <select id="btSort"><option value="new">По новизне</option><option id="btSortRating" value="rating">Средний балл РЗТ</option></select></label>
+    </div>
+   </div>
+   <div class="bt-hero">
+    <div class="bt-hero-cover" aria-hidden="true" id="btHeroCover">♫</div>
+    <div class="bt-hero-meta"><p class="bt-kicker" id="btHeroKicker">ДОБРЯНКА FM / МЕДИАТЕКА</p><h2 class="sec" id="btHeroTitle">BROODTIFY</h2><p id="btHeroText">Музыка сайта</p><p id="btHeroCount" class="bt-hero-count"></p></div>
+   </div>
+   <div class="bt-main-actions"><button type="button" class="ui-btn" data-bt="sync" id="btSync">Синхронизировать</button><button type="button" class="ui-btn main" data-bt="play-shown" id="btPlayShown">▸ Слушать</button></div>
+   <p id="btStatus" role="status" class="bt-status">Личные данные пока в этом браузере.</p>
+   <section id="btAll" class="bt-panel" role="tabpanel" aria-labelledby="btTabAll"><div id="btTracks"></div></section>
+   <section id="btLists" class="bt-panel" role="tabpanel" aria-labelledby="btTabLists" hidden>
+    <button type="button" class="ui-btn main bt-create" data-bt="create">+ Создать плейлист</button><div class="bt-grid" id="btPlaylists"></div>
+   </section>
+   <section id="btRated" class="bt-panel" role="tabpanel" aria-labelledby="btTabRated" hidden>
+    <p class="bt-note">Здесь треки, которым ты поставил оценку РЗТ.</p><div id="btRatedTracks"></div>
+   </section>
+   <section id="btPlaylistPane" class="bt-panel" aria-label="Треки плейлиста" hidden><div id="btDetailsTracks"></div></section>
+  </div>
+ </div>
+</section>
+<div id="btPlayer" class="bt-player" aria-label="Плеер BROODTIFY">
+ <div class="bt-player-info">
+  <button type="button" class="bt-open-player" data-bt="now-playing" aria-label="Открыть полноэкранный плеер">
+   <span class="bt-art bt-mini-art" id="btPlayerArt" aria-hidden="true">♫</span>
+   <span class="bt-player-title"><span class="bt-marquee"><strong id="btCurrent">Выбери трек</strong></span><small id="btCurrentArtist">ДОБРЯНКА FM</small></span>
+  </button>
+  <button type="button" class="ui-btn bt-rzt bt-rating-badge" data-bt="rate-now" aria-label="РЗТ: оценить трек" aria-haspopup="dialog" disabled>Оценить</button>
+  <button type="button" class="ui-btn bt-current-more" data-bt="track-menu" aria-label="Действия с текущим треком" aria-haspopup="dialog" aria-controls="btActionsMenu" aria-expanded="false" disabled>⋯</button>
+ </div>
+ <div class="bt-center">
+  <div class="bt-transport">
+   <button type="button" class="ui-btn bt-switch" data-bt="shuffle" aria-label="Перемешивание: выкл" title="Перемешивание: выкл" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3c5 0 6 10 11 10h4m-3-3 3 3-3 3M3 17h3c5 0 6-10 11-10h4m-3-3 3 3-3 3"/></svg></button>
+   <button type="button" class="ui-btn bt-skip" data-bt="prev" aria-label="Предыдущий трек">|◂</button>
+   <button type="button" class="ui-btn bt-play" data-bt="toggle" aria-label="Воспроизвести">▸</button>
+   <button type="button" class="ui-btn bt-skip" data-bt="next" aria-label="Следующий трек">▸|</button>
+   <button type="button" class="ui-btn bt-switch" data-bt="repeat" aria-label="Повтор: выкл" title="Повтор: выкл" data-repeat="off" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7H6a3 3 0 0 0-3 3v1m14-7 3 3-3 3M4 17h14a3 3 0 0 0 3-3v-1m-14 1-3 3 3 3"/></svg><span class="bt-repeat-one" aria-hidden="true">1</span></button>
+  </div>
+  <label class="bt-timeline"><span data-clock="elapsed">0:00</span><input id="btSeek" data-seek type="range" min="0" max="1000" value="0" aria-label="Позиция в треке" disabled><span data-clock="duration">0:00</span></label>
+ </div>
+ <div class="bt-right">
+  <button type="button" class="ui-btn bt-icon" data-bt="queue" aria-label="Очередь">☷</button>
+  <button type="button" class="ui-btn bt-icon" data-bt="mute" aria-label="Выключить звук" aria-pressed="false">◖</button>
+  <input data-volume type="range" min="0" max="100" value="50" aria-label="Громкость">
+ </div>
+ <div class="bt-mobile-progress" aria-hidden="true"><i></i></div>
+</div>
+<dialog id="btNowView" class="bt-dialog bt-now-view" aria-labelledby="btNowTitle">
+ <header><h2 id="btNowTitle">Сейчас играет</h2><button type="button" class="ui-btn" data-dialog-close aria-label="Свернуть плеер">⌄</button></header>
+ <div id="btBigArt" class="bt-art bt-big-art" aria-hidden="true">♫</div>
+ <div class="bt-now-meta"><strong id="btBigTitle">Выбери трек</strong><small id="btBigArtist">Добрянка FM</small></div>
+ <div class="bt-now-rating"><b>РЗТ</b><button type="button" class="ui-btn bt-rzt bt-rating-badge" id="btNowRating" data-bt="rate-now" aria-haspopup="dialog" disabled>Оценить</button><button type="button" class="ui-btn bt-current-more" data-bt="track-menu" aria-label="Действия с текущим треком" aria-haspopup="dialog" aria-controls="btActionsMenu" aria-expanded="false" disabled>⋯</button></div>
+ <label class="bt-timeline"><span data-clock="elapsed">0:00</span><input data-seek type="range" min="0" max="1000" value="0" aria-label="Позиция в треке" disabled><span data-clock="duration">0:00</span></label>
+ <div class="bt-transport">
+  <button type="button" class="ui-btn bt-switch" data-bt="shuffle" aria-label="Перемешивание: выкл" title="Перемешивание: выкл" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3c5 0 6 10 11 10h4m-3-3 3 3-3 3M3 17h3c5 0 6-10 11-10h4m-3-3 3 3-3 3"/></svg></button>
+  <button type="button" class="ui-btn" data-bt="prev" aria-label="Предыдущий трек">|◂</button>
+  <button type="button" class="ui-btn bt-play" data-bt="toggle" aria-label="Воспроизвести">▸</button>
+  <button type="button" class="ui-btn" data-bt="next" aria-label="Следующий трек">▸|</button>
+  <button type="button" class="ui-btn bt-switch" data-bt="repeat" aria-label="Повтор: выкл" title="Повтор: выкл" data-repeat="off" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7H6a3 3 0 0 0-3 3v1m14-7 3 3-3 3M4 17h14a3 3 0 0 0 3-3v-1m-14 1-3 3 3 3"/></svg><span class="bt-repeat-one" aria-hidden="true">1</span></button>
+ </div>
+ <button type="button" class="ui-btn" data-bt="queue">Очередь</button>
+</dialog>
+<dialog id="btQueue" class="bt-dialog" aria-labelledby="btQueueTitle">
+ <header><h2 id="btQueueTitle">Очередь</h2><button type="button" class="ui-btn" data-dialog-close aria-label="Закрыть">×</button></header>
+ <div id="btQueueTracks"></div>
+</dialog>
+<dialog id="btRatingDialog" class="bt-dialog bt-rating-dialog" aria-labelledby="btRatingTitle" aria-describedby="btRatingName">
+ <form id="btRatingForm">
+  <header><div><p class="bt-rzt-kicker">РЗТ 3.0 · ОЦЕНКА ТРЕКА</p><h2 id="btRatingTitle">Оценить трек</h2></div><button autofocus type="button" class="ui-btn" data-dialog-close aria-label="Закрыть">×</button></header>
+  <div class="bt-rzt-plate">
+   <div><p id="btRatingName"></p><small>Итог по пяти критериям</small></div>
+   <div id="btRatingTotal" class="bt-rating-total" aria-live="polite" aria-atomic="true"><strong id="btRatingPoints">0</strong><span> / 90</span></div>
+  </div>
+  <div class="bt-criteria">
+   <label class="bt-criterion">
+    <span>Рифмы / образы</span><b data-criterion-value aria-hidden="true">5</b>
+    <input type="range" min="1" max="10" step="1" value="5" name="rhymes">
+   </label>
+   <label class="bt-criterion">
+    <span>Структура / ритмика</span><b data-criterion-value aria-hidden="true">5</b>
+    <input type="range" min="1" max="10" step="1" value="5" name="structure">
+   </label>
+   <label class="bt-criterion">
+    <span>Реализация стиля</span><b data-criterion-value aria-hidden="true">5</b>
+    <input type="range" min="1" max="10" step="1" value="5" name="style">
+   </label>
+   <label class="bt-criterion">
+    <span>Индивидуальность / харизма</span><b data-criterion-value aria-hidden="true">5</b>
+    <input type="range" min="1" max="10" step="1" value="5" name="charisma">
+   </label>
+   <label class="bt-criterion">
+    <span>Атмосфера / вайб<small>Множитель</small></span><b data-criterion-value aria-hidden="true">5</b>
+    <input type="range" min="1" max="10" step="1" value="5" name="vibe">
+   </label>
+  </div>
+  <label class="bt-review">Мини-рецензия <small>необязательно</small><textarea name="comment" rows="2" maxlength="500" placeholder="Что сработало в этом треке?"></textarea></label>
+  <p id="btRatingHint" class="bt-note"></p>
+  <div class="bt-rating-actions"><button class="ui-btn main bt-rating-save" type="submit">Сохранить оценку</button></div>
+ </form>
+</dialog>
+<dialog id="btCreate" class="bt-dialog" aria-labelledby="btCreateTitle">
+  <form id="btCreateForm">
+    <header><h2 id="btCreateTitle">Новый плейлист</h2><button type="button" class="ui-btn" data-dialog-close aria-label="Закрыть">×</button></header>
+    <label>Название <input name="name" required maxlength="80" autocomplete="off"></label>
+    <label>Описание <textarea name="description" rows="3" maxlength="400"></textarea></label>
+    <label>Обложка <input name="cover" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><small>Если не выбрать файл, поставим стандартную обложку.</small></label>
+    <p id="btCreateStatus" role="status" class="bt-status"></p><button class="ui-btn main" type="submit">Создать</button>
+  </form>
+</dialog>
+<dialog id="btActionsMenu" class="bt-dialog bt-actions-menu" aria-labelledby="btActionsTitle">
+ <p id="btActionsTitle" class="bt-actions-title"></p>
+ <div id="btActionsList">
+  <button type="button" data-bt="menu-next"><i aria-hidden="true">↪</i>Следующий в очереди</button>
+  <button type="button" data-bt="menu-add"><i aria-hidden="true">＋</i>Добавить в очередь</button>
+  <button type="button" data-bt="menu-playlist"><i aria-hidden="true">▤</i>Добавить в плейлист <span class="bt-action-arrow" aria-hidden="true">›</span></button>
+  <button type="button" data-bt="menu-rate"><i aria-hidden="true">◎</i>Оценить трек (РЗТ)</button>
+  <button type="button" data-bt="menu-remove" class="bt-action-remove" hidden><i aria-hidden="true">×</i>Удалить из плейлиста</button>
+ </div>
+</dialog>
+<p id="btQueueToast" class="bt-queue-toast" role="status" hidden></p>
+<dialog id="btTrackMenu" class="bt-dialog" aria-labelledby="btTrackMenuTitle">
+  <header><h2 id="btTrackMenuTitle">Плейлисты</h2><button type="button" class="ui-btn" data-dialog-close aria-label="Закрыть">×</button></header>
+  <p id="btTrackMenuName"></p><div id="btTrackListChoices"></div>
+</dialog>
+<dialog id="broodFeedback" class="bt-dialog" aria-labelledby="btFeedbackTitle">
+  <form id="broodFeedbackForm">
+    <header><h2 id="btFeedbackTitle">Обратная связь</h2><button type="button" class="ui-btn" data-dialog-close aria-label="Закрыть">×</button></header>
+    <fieldset><legend>О чём пишешь?</legend><div class="bt-feedback-options">
+      <label><input required type="radio" name="category" value="improvement"> <span>Улучшение сайта</span></label>
+      <label><input type="radio" name="category" value="complaint"> <span>Жалобная книга</span></label>
+      <label><input type="radio" name="category" value="shit"> <span>Хуйня</span></label>
+    </div></fieldset>
+    <label>Сообщение <textarea name="message" rows="5" required maxlength="2000" placeholder="Расскажи, что можно улучшить"></textarea></label>
+    <p id="btFeedbackStatus" class="bt-status" role="status"></p><button type="submit" class="ui-btn main">Отправить</button>
+  </form>
+</dialog>
+<p id="btFeedbackToast" class="bt-feedback-toast" role="status" hidden></p>
+
+<footer><p class="valve">Dota 2 и Beastmaster и Visage принадлежат Valve. Это пиздёж. Они принадлежат нам. Триада Добрянка МВД.</p><p class="counter">Вы посетитель № <b id="visitorNo"></b> <button type="button" class="bt-feedback-link" data-feedback>Обратная связь</button><br>Онлайн: <span id="online"></span></p><p class="order-sign"><span>Участковый уполномоченный полиции г. Добрянки</span><span>______________ /подпись/</span><i>М.П.</i></p></footer>
 
 
 <script src="js/loud.js?v=2"></script>
@@ -3018,17 +3175,19 @@ html.serious .sheet-back{border-color:#777}
 </script>
 <script src="js/site-motion.js?v=6" defer></script>
 <script src="js/subscribe-cue.js?v=1" defer></script>
-<script src="js/photos.js?v=6" defer></script>
+<script src="js/photos.js?v=20261214-bt1" defer></script>
 <script src="js/vote.js?v=12" defer></script>
-<script src="js/music.js?v=2026121407" defer></script>
-<script src="js/music-library.js?v=5" defer></script>
+<script src="js/music.js?v=20261214-bt4" defer></script>
+<script src="js/music-library.js?v=20261214-bt2" defer></script>
 <script src="js/music-mobile.js?v=1" defer></script>
 <script src="js/dobryanka-chant.js?v=1" defer></script>
-<script src="js/web.js?v=9" defer></script>
+<script src="js/web.js?v=20261214-bt5" defer></script>
 <script src="js/web-touch.js?v=4" defer></script>
 <script src="js/warp.js?v=2" defer></script>
 <script src="js/motion-preferences.js?v=4" defer></script>
 <script src="js/menu-silk.js?v=3" defer></script>
-<script src="js/sections.js?v=21" defer></script>
+<script src="js/broodtify.js?v=4" defer></script>
+<script src="js/brood-feedback.js?v=1" defer></script>
+<script src="js/sections.js?v=20261214-bt5" defer></script>
 </body>
 </html>

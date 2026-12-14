@@ -62,7 +62,7 @@
       return pending.then(function () { return refresh(true); });
     }
     if (!force && Date.now() - fetchedAt < 30000) return Promise.resolve(catalogReady);
-    var query = new URLSearchParams({ select: 'id,title,path', order: 'created_at.desc,id.desc', limit: '1000' });
+    var query = new URLSearchParams({ select: 'id,title,path,created_at', order: 'created_at.desc,id.desc', limit: '1000' });
     var signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(6000) : undefined;
     pending = fetch(media.url + '/rest/v1/music_tracks?' + query, {
       headers: { apikey: media.publishableKey }, cache: 'no-store', signal: signal
@@ -72,7 +72,7 @@
     }).then(function (rows) {
       if (!Array.isArray(rows)) throw new Error('catalog');
       uploaded = rows.filter(function (r) { return r && typeof r.title === 'string' && validPath.test(r.path); }).map(function (r) {
-        return { id: r.id, path: r.path, title: r.title, src: media.url + '/storage/v1/object/public/' + bucket + '/' + r.path, uploaded: true };
+        return { id: r.id, createdAt: r.created_at, path: r.path, title: r.title, src: media.url + '/storage/v1/object/public/' + bucket + '/' + r.path, uploaded: true };
       });
       player.setUploadedTracks(uploaded);
       catalogReady = true;
@@ -84,6 +84,7 @@
       return false;
     }).finally(function () {
       fetchedAt = Date.now(); pending = null;
+      dispatchEvent(new CustomEvent('bmusic:catalog-state',{detail:{ready:catalogReady}}));
       if (started) render();
     });
     return pending;
