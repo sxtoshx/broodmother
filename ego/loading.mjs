@@ -58,7 +58,7 @@ frame = requestAnimationFrame(tick);
 // trapping the player behind a fake progress bar.
 escapeTimer = setTimeout(revealMenu, MAX_SPLASH_MS);
 
-import('./game.mjs?v=2026121405').catch(error => {
+import('./game.mjs?v=2026121409').catch(error => {
   console.error(error);
   for (const control of arena.querySelectorAll('.ops-nav button')) control.disabled = true;
   document.getElementById('ops-engine').textContent = 'ДВИЖОК НЕ ЗАПУСТИЛСЯ. ОБНОВИ СТРАНИЦУ.';

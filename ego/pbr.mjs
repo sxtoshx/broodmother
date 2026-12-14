@@ -22,14 +22,13 @@ export function buildArenaMaterials(T,renderer,extentX,extentZ){
     return [.5-sx/(2*n),.5+sy/(2*n),.5+.5/n];
   },{repeat});
   const fieldAlbedo=texture(768,1024,(x,y,u,v)=>{
-    const str=Math.floor(v*11)%2?.0:.029;
-    const wear=wave(u*2.7+.23,v*3.1)*.056+hash(x,y)*.026+hash(x>>1,y>>2)*.020;
-    const center=Math.exp(-((u-.49)**2*19+(v-.50)**2*2))*.018;
-    const spot=hash(x>>3,y>>4)<.055?-.021:0;
-    return [.095+str*.68+wear*.64+center+spot,.219+str+wear+center+spot,.247+str*.56+wear*.73+spot];
+    const stripe=Math.floor(v*12)%2;
+    const grain=(hash(x,y)-.5)*.064+(hash(x>>1,y>>2)-.5)*.055;
+    const worn=.032*wave(u*4,v*6)+.025*wave(u*11,v*9);
+    return [.107+stripe*.035+grain+worn,.378+stripe*.073+grain+worn,.194+stripe*.039+grain+worn*.6];
   },{srgb:true});
   const turfLevel=(x,y)=>.52*hash(x,y>>1)+.26*hash(x>>1,y>>3)+.18*hash(x>>2,y>>2);
-  const turfNormal=nmap(turfLevel,128,[11,17],1.28);
+  const turfNormal=nmap(turfLevel,256,[9,15],1.05);
   const edgeAO=(u,v)=>{
     const ex=Math.min(u,1-u),ez=Math.min(v,1-v);
     const stripes=.055*Math.pow(Math.sin(v*Math.PI*10)**2,7);
@@ -37,8 +36,8 @@ export function buildArenaMaterials(T,renderer,extentX,extentZ){
   };
   // R = baked occlusion, G = roughness, B = non-metallic turf.
   const turfOrm=texture(256,512,(x,y,u,v)=>{
-    const grit=hash(x,y),wet=.11*wave(u*4.1,v*3.25);
-    return [edgeAO(u,v),.52+grit*.28-wet,.018+grit*.018];
+    const cut=Math.floor(v*12)%2;
+    return [edgeAO(u,v),.908+.043*cut+.048*hash(x,y),.05];
   });
   const turfAo=turfOrm.clone();turfAo.channel=1;turfAo.needsUpdate=true;
   const st=[[-.88,-.75,.24,.47,.94],[-.89,.44,.28,.55,.95],[.81,-.40,.9,.20,.48],[.89,.78,.85,.25,.49],[.06,-.95,.38,.35,.77],[.18,.92,.78,.20,.55]];
@@ -71,7 +70,7 @@ export function buildArenaMaterials(T,renderer,extentX,extentZ){
     const settle=.54+edgeAO(u,v)*.46;
     return gi.map(vv=>vv*settle);
   },{uv:1});
-  const floor=new T.MeshStandardMaterial({map:fieldAlbedo,normalMap:turfNormal,normalScale:new T.Vector2(.47,.47),roughness:1,roughnessMap:turfOrm,metalness:1,metalnessMap:turfOrm,aoMap:turfAo,aoMapIntensity:.91,lightMap:bakedLight,lightMapIntensity:1.04,envMapIntensity:.56});
+  const floor=new T.MeshStandardMaterial({map:fieldAlbedo,normalMap:turfNormal,normalScale:new T.Vector2(.29,.36),roughness:.85,roughnessMap:turfOrm,metalness:.05,aoMap:turfAo,aoMapIntensity:.91,lightMap:bakedLight,lightMapIntensity:.68,envMapIntensity:.24});
   const metalLevel=(x,y)=>.44*hash(x,y>>2)+.27*Math.sin(y*.47)+.15*hash(x>>1,y>>4);
   const metalNormal=nmap(metalLevel,128,[1,1],.54);
   const metalAlbedo=texture(128,128,(x,y)=>{const a=.70+hash(x,y>>2)*.19+hash(x>>2,y)*.09;return [a*.97,a*.98,a];},{srgb:true});
@@ -86,32 +85,19 @@ export function buildArenaMaterials(T,renderer,extentX,extentZ){
   const fabricAlbedo=texture(96,96,(x,y)=>{const d=.76+.13*hash(x,y)+.04*Math.sin(x*.72)+.045*Math.sin(y*1.35);return [d,d,d];},{srgb:true,repeat:[2,2]});
   const fabricOrm=texture(96,96,(x,y)=>[.93,.77+.15*hash(x,y),.01],{repeat:[2,2]});
   const fabric=color=>new T.MeshStandardMaterial({color,map:fabricAlbedo,normalMap:fabricNormal,normalScale:new T.Vector2(.33,.33),roughness:1,roughnessMap:fabricOrm,metalness:1,metalnessMap:fabricOrm,envMapIntensity:.35});
-  const ball=(map)=>new T.MeshStandardMaterial({map,normalMap:fabricNormal,normalScale:new T.Vector2(.19,.19),roughness:.48,roughnessMap:fabricOrm,metalness:1,metalnessMap:fabricOrm,envMapIntensity:.63,emissive:0x11151e,emissiveIntensity:.13});
+  const ball=(map)=>new T.MeshStandardMaterial({map,normalMap:fabricNormal,normalScale:new T.Vector2(.19,.19),roughness:.66,roughnessMap:fabricOrm,metalness:1,metalnessMap:fabricOrm,envMapIntensity:.63,emissiveMap:map,emissive:0xc2ecff,emissiveIntensity:.39});
   const blob=texture(64,64,(x,y,u,v)=>[1,1,1,.95*Math.pow(Math.max(0,1-Math.hypot(u-.5,v-.5)*2),1.6)]);
   const contact=(scale=.62)=>new T.MeshBasicMaterial({map:blob,color:0x090d20,transparent:true,opacity:scale,depthWrite:false,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1});
   const neon=(color,intensity=2.1)=>new T.MeshBasicMaterial({color:new T.Color(color).multiplyScalar(intensity)});
   function environment(scene){
     if(!renderer.extensions.has('EXT_color_buffer_float'))return false;
-    const w=256,h=128,bytes=new Uint16Array(w*h*4);
-    const sources=[[-.76,.68,-.38,.35,.68,1,5.3],[.85,.61,.16,.95,.26,.52,3.8],[.27,.85,-.44,.63,.74,1,4.0],[-.16,.65,.76,.66,.68,.94,2.4]].map(([x,y,z,r,g,b,k])=>({dir:new T.Vector3(x,y,z).normalize(),r,g,b,k}));
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-      const theta=x/w*Math.PI*2,phi=y/h*Math.PI;
-      const cy=Math.cos(phi),sx=Math.cos(theta)*Math.sin(phi),sz=Math.sin(theta)*Math.sin(phi);
-      const base=.055+.23*Math.pow(Math.max(cy,0),.55);
-      let r=base*.62,g=base*.76,b=base;
-      for(const q of sources){
-        const d=Math.max(0,sx*q.dir.x+cy*q.dir.y+sz*q.dir.z);
-        const v=q.k*(.20*d**16+.8*d**82);
-        r+=v*q.r;g+=v*q.g;b+=v*q.b;
-      }
-      const i=(y*w+x)*4;
-      bytes[i]=T.DataUtils.toHalfFloat(r);bytes[i+1]=T.DataUtils.toHalfFloat(g);bytes[i+2]=T.DataUtils.toHalfFloat(b);bytes[i+3]=T.DataUtils.toHalfFloat(1);
-    }
-    const t=new T.DataTexture(bytes,w,h,T.RGBAFormat,T.HalfFloatType);
-    t.colorSpace=T.LinearSRGBColorSpace;t.mapping=T.EquirectangularReflectionMapping;t.needsUpdate=true;
     const pmrem=new T.PMREMGenerator(renderer);
-    try{const env=pmrem.fromEquirectangular(t);scene.environment=env.texture;scene.environmentIntensity=.75;return true;}
-    finally{pmrem.dispose();t.dispose();}
+    try{
+      // Capture the twilight dome and lamp panels before adding players and turf.
+      const env=pmrem.fromScene(scene,.035,.1,160,{size:128});
+      scene.environment=env.texture;scene.environmentIntensity=.68;
+      return true;
+    }finally{pmrem.dispose();}
   }
   return {floor,paint,fabric,ball,contact,neon,environment,extentX,extentZ};
 }

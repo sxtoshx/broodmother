@@ -2,7 +2,7 @@ import {setupMouseLook} from './MouseLook.js?v=2';
 import {mountArenaConsole} from './ArenaConsole.js?v=1';
 import {ArenaRadio} from './ArenaRadio.js?v=2026121307';
 import {createMatch,disposeMatch,step,beginShot,endShot,cancelShot,pass,tackle,activate,drain,dist,clamp,FIELD,canKick,isVolley,feint} from './core.mjs?v=2026121405';
-import {createView} from './SceneSetup.js?v=2026121405';
+import {createView} from './SceneSetup.js?v=2026121409';
 import {initializeBallPhysics,PHYSICS_STEP} from './BallPhysics.js?v=2026121405';
 import * as RAPIER from './vendor/rapier.mjs';
 const $=id=>document.getElementById(id);
