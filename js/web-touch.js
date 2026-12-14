@@ -16,8 +16,9 @@
 
   let strands, held, frame, lastFrame, voice;
   let attack = [];
-  let nextJump = 0, pulls = [];
+  let nextJump = 0;
   const moving = new Set();
+  const mendAfter = 2500, mendDuration = 1100;
   const available = () => !document.hidden && root.matches('.web:not(.web-in,.section-open,.serious,.fx-muted)');
 
   function geometry() {
@@ -29,22 +30,18 @@
     });
   }
 
-  function startle(now, strand) {
-    if (now < nextJump) return;
-    pulls = pulls.filter(t => now - t < 2900);
-    pulls.push(now);
-    if (pulls.length < 3) return;
-    pulls = [];
-    nextJump = now + 18000;
-    const rect = brood.getBoundingClientRect();
-    const aim = Math.atan2(strand.startY + strand.ty - rect.top - rect.height / 2,
-      strand.startX + strand.tx - rect.left - rect.width / 2);
-    const reach = Math.min(115, rect.width * .42);
+  function startle(strand) {
+    const origin = new DOMPoint(strand.startX + strand.dx, strand.startY + strand.dy).matrixTransform(web.getScreenCTM());
+    brood.style.left = (origin.x - brood.offsetWidth / 2) + 'px';
+    brood.style.top = (origin.y - brood.offsetHeight / 2) + 'px';
+    brood.style.transformOrigin = 'center';
+    const aim = Math.atan2(strand.ty, strand.tx);
+    const reach = Math.min(115, brood.offsetWidth * .42);
     const x = Math.cos(aim) * reach, y = Math.sin(aim) * reach;
     const lean = Math.cos(aim) * 7;
     const duration = 2100;
     attack = [brood.animate([
-      {opacity:0, transform:'translateY(-12%) scale(.56)', easing:'ease-out'},
+      {opacity:0, transform:'scale(.16)', easing:'ease-out'},
       {opacity:.72, transform:'rotate(3deg) scale(.8)', offset:.17},
       {opacity:.86, transform:'translateY(6%) rotate(-2deg) scale(.86,.64)', offset:.32, easing:'cubic-bezier(.15,.76,.22,1)'},
       {opacity:1, transform:`translate(${x}px,${y-32}px) rotate(${lean}deg) scale(1.64)`, offset:.46, easing:'ease-in'},
@@ -53,6 +50,7 @@
       {opacity:.8, transform:`translate(${x*.67}px,${y*.85}px) rotate(-2deg) scale(1.19)`, offset:.78, easing:'ease-in'},
       {opacity:0, transform:'translateY(-9%) scale(.60)'}
     ], {duration})];
+    attack[0].addEventListener('finish', clearOrigin, {once:true});
     for (const [i, sign] of [[0,1],[1,-1]]) {
       attack.push(brood.children[i].animate([
         {transform:'rotate(0deg)'}, {transform:`rotate(${-6*sign}deg)`,offset:.18},
@@ -68,14 +66,37 @@
     voice.play().catch(() => {});
   }
 
-  function release(count) {
-    if (held && count) startle(performance.now(), held);
-    held = null;
+  function clearOrigin() {
+    brood.style.removeProperty('left');
+    brood.style.removeProperty('top');
+    brood.style.removeProperty('transform-origin');
+  }
+
+  function tear(s) {
+    const now = performance.now();
+    const a = s.points[s.index-1], b = s.points[s.index+1];
+    const length = Math.hypot(b.x-a.x,b.y-a.y) || 1;
+    const tips = [-1,1].map(() => {
+      const tip = document.createElementNS(web.namespaceURI,'circle');
+      tip.setAttribute('r','2.3');
+      tip.setAttribute('fill','#cbe9fc');
+      web.append(tip);
+      return tip;
+    });
+    s.tear = {time:now, x:(b.x-a.x)/length, y:(b.y-a.y)/length, tips, summon:now >= nextJump};
+    if (s.tear.summon) nextJump = now + 18000;
+    s.path.classList.add('web-torn');
   }
 
   function restore(s) {
     s.path.setAttribute('d', s.original);
-    s.path.classList.remove('web-pulled');
+    s.path.classList.remove('web-pulled','web-torn');
+    if (s.tear) {
+      s.tear.tips.forEach(tip => tip.remove());
+      s.path.style.removeProperty('stroke-opacity');
+      s.path.style.removeProperty('stroke-width');
+    }
+    s.tear = null;
     moving.delete(s);
   }
 
@@ -83,7 +104,6 @@
     cancelAnimationFrame(frame);
     frame = 0;
     held = null;
-    pulls = [];
     moving.forEach(restore);
   }
 
@@ -91,6 +111,7 @@
     releaseWeb();
     attack.forEach(animation => animation.cancel());
     attack = [];
+    clearOrigin();
     if (voice) voice.pause();
   }
 
@@ -102,10 +123,12 @@
     let settling = false;
     moving.forEach(s => {
       const tx = s === held ? s.tx : 0, ty = s === held ? s.ty : 0;
+      const split = s.tear;
+      const age = split ? now - split.time : 0;
       if (s === held) {
         s.dx = tx;
         s.dy = ty;
-      } else {
+      } else if (!split || age > 310) {
         const damping = Math.exp(-8 * dt);
         s.vx = (s.vx - s.dx * 420 * dt) * damping;
         s.vy = (s.vy - s.dy * 420 * dt) * damping;
@@ -113,17 +136,44 @@
         s.dy += s.vy * dt;
       }
       const atRest = Math.hypot(s.dx-tx, s.dy-ty) < .35 && Math.hypot(s.vx,s.vy) < 3;
-      if (atRest && s !== held) { restore(s); return; }
-      settling ||= !atRest;
+      if (atRest && s !== held && (!split || age >= mendAfter + mendDuration)) { restore(s); return; }
+      settling ||= !atRest || !!split;
+      if (split && split.summon && age >= 280) {
+        split.summon = false;
+        startle(s);
+      }
+      const progress = Math.max(0, Math.min(1, (age - mendAfter) / mendDuration));
+      const open = 1 - progress * progress * (3 - 2 * progress);
+      const gap = split ? 22 * Math.min(1,Math.max(0,age/95)) * open : 0;
       const anchor = s.points[s.index];
+      if (split) {
+        split.tips.forEach((tip, i) => {
+          const offset = (i ? gap : -gap);
+          tip.setAttribute('cx', anchor.x + s.dx + split.x * offset);
+          tip.setAttribute('cy', anchor.y + s.dy + split.y * offset);
+          tip.setAttribute('opacity', .88 * open);
+        });
+        if (progress > 0) {
+          const opacity = s.closed ? .14 : .22;
+          s.path.style.strokeOpacity = opacity + (.89 - opacity) * open;
+          s.path.style.strokeWidth = 1 + .75 * open;
+        }
+      }
       const last = s.points.length - 1;
       const d = s.points.map((p,i) => {
         let weight = Math.max(0, 1 - Math.hypot(p.x-anchor.x,p.y-anchor.y) / 160);
         weight *= weight * (3 - 2 * weight);
         if (!s.closed && (i === 0 || i === last)) weight = 0;
-        return (i ? 'L' : 'M') + (p.x + s.dx * weight).toFixed(1) + ' ' + (p.y + s.dy * weight).toFixed(1);
+        const x = p.x + s.dx * weight, y = p.y + s.dy * weight;
+        if (split && i === s.index) {
+          return 'L' + (x-gap*split.x).toFixed(1) + ' ' + (y-gap*split.y).toFixed(1)
+            + 'M' + (x+gap*split.x).toFixed(1) + ' ' + (y+gap*split.y).toFixed(1);
+        }
+        const along = gap * Math.sign(i-s.index) * Math.max(0,1-Math.abs(i-s.index)/4);
+        const ox = split ? along * split.x : 0, oy = split ? along * split.y : 0;
+        return (i ? 'L' : 'M') + (x+ox).toFixed(1) + ' ' + (y+oy).toFixed(1);
       }).join('');
-      s.path.setAttribute('d', d + (s.closed ? 'Z' : ''));
+      s.path.setAttribute('d', d + (s.closed && !split ? 'Z' : ''));
     });
     if (settling) frame = requestAnimationFrame(render);
   }
@@ -136,7 +186,7 @@
 
   window.addEventListener('pointermove', e => {
     if (e.pointerType === 'touch' || !available()) return;
-    if (e.target.closest('button,a,input,dialog,.menu-btn')) { release(false); wake(); return; }
+    if (e.target.closest('button,a,input,dialog,.menu-btn')) { held=null; wake(); return; }
     const bounds = web.getBoundingClientRect();
     const x = (e.clientX - bounds.left) * web.viewBox.baseVal.width / bounds.width;
     const y = (e.clientY - bounds.top) * web.viewBox.baseVal.height / bounds.height;
@@ -152,7 +202,8 @@
         held.dy = held.ty;
         held.vx = 220 * dx / distance;
         held.vy = 220 * dy / distance;
-        release(true);
+        tear(held);
+        held = null;
       }
     }
     if (!held) {
@@ -175,7 +226,7 @@
     wake();
   }, {passive:true});
   web.addEventListener('weave', () => { releaseWeb(); strands=null; });
-  document.addEventListener('pointerleave', () => { release(false); wake(); });
+  document.addEventListener('pointerleave', () => { held=null; wake(); });
   document.addEventListener('visibilitychange', reset);
   window.addEventListener('blur', reset);
   window.addEventListener('view:open', reset);
