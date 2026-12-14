@@ -217,10 +217,17 @@ dialog::backdrop{background:rgba(8,5,4,.78);-webkit-backdrop-filter:blur(6px);ba
 .who small{display:block;overflow:hidden;color:var(--muted);font-size:12.5px;text-overflow:ellipsis;white-space:nowrap}
 .close{display:grid;flex:none;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:var(--card);color:var(--text)}
 .kcal-big{margin:8px var(--pad) 0;font:800 34px/1 var(--display);letter-spacing:-.6px;font-variant-numeric:tabular-nums}
-.kcal-sub{margin:6px var(--pad) 0;color:var(--muted);font-size:13px}
+.macros{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px var(--pad) 0}
+.macros div{display:grid;gap:3px;padding:9px 6px;border:1px solid var(--line);border-radius:14px;text-align:center}
+.macros b{font:750 17px/1.1 var(--display);font-variant-numeric:tabular-nums}
+.macros span{color:var(--muted);font-size:12px}
 .dishes{margin:12px var(--pad) 0;padding:0;list-style:none;border-top:1px solid var(--line)}
-.dishes li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
-.dishes li span:last-child{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.dishes li{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:5px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.dishes li b{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dish-share{grid-column:1/-1;display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px}
+.dish-share small{flex:none;min-width:46px;font-size:inherit;font-variant-numeric:tabular-nums}
+.dish-share span{flex:1}
+.dish-share i{display:block;min-width:4px;height:4px;border-radius:2px;background:var(--ketchup)}
 .like{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:10px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);font:750 15px/1 var(--display);font-variant-numeric:tabular-nums}
 .like .ic{width:20px;height:20px}
 .like[aria-pressed=true]{border-color:transparent;background:var(--fill);color:#fff}
@@ -243,6 +250,8 @@ dialog::backdrop{background:rgba(8,5,4,.78);-webkit-backdrop-filter:blur(6px);ba
 .like .e{font-size:18px;line-height:1}
 .cmt-btn{display:inline-flex;align-items:center;gap:6px;min-height:40px;margin-left:auto;padding:0 6px 0 10px;border:0;background:none;color:var(--text);font:750 15px/1 var(--display)}
 .cmt-btn .ic{width:21px;height:21px}
+.share-btn{display:grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--card);color:var(--text)}
+.share-btn .ic{width:19px;height:19px}
 .ai-joke{margin:12px var(--pad) 0;color:var(--cheese);font-size:14.5px;font-weight:600;line-height:1.4}
 .comments{margin:14px var(--pad) 0;padding-top:4px;border-top:1px solid var(--line)}
 .cm{--lit:color-mix(in srgb,var(--cheese) 16%,transparent);display:flex;gap:10px;padding:7px 0;border-radius:12px}
@@ -269,6 +278,10 @@ dialog::backdrop{background:rgba(8,5,4,.78);-webkit-backdrop-filter:blur(6px);ba
 .write .ic{width:19px;height:19px;color:var(--ketchup)}
 .ask textarea{width:100%;min-height:96px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);font:inherit;font-size:16px;line-height:1.4;resize:none}
 .ask textarea:focus{border-color:var(--cheese);outline:none}
+.ideas{display:flex;gap:8px;margin:0 calc(-1 * var(--pad));padding:0 var(--pad);overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+.ideas::-webkit-scrollbar{display:none}
+.ideas button{flex:none;max-width:78%;min-height:40px;padding:8px 13px;border:1px solid color-mix(in srgb,var(--cheese) 45%,transparent);border-radius:16px;background:color-mix(in srgb,var(--cheese) 10%,transparent);color:var(--text);font:600 14px/1.3 var(--ui);text-align:left}
+.ideas button[aria-pressed=true]{border-color:var(--cheese);background:var(--cheese);color:var(--bg)}
 .mentions{display:grid;gap:2px;margin:0;padding:4px;list-style:none;border:1px solid var(--line);border-radius:14px;background:var(--raised)}
 .mentions button{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:4px 10px;border:0;border-radius:10px;background:none;color:var(--text);font:650 15px/1.2 var(--ui);text-align:left}
 .mentions button:hover,.mentions button:focus-visible{background:var(--card)}

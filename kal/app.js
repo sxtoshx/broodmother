@@ -96,7 +96,7 @@ function revealText(kind, pin) {
 const rubric = (kind) => RUBRICS.find((r) => r.kind === kind);
 const middle = (meal) => Math.round((meal.kcal_min + meal.kcal_max) / 2);
 const kcalHidden = (meal) => meal.kcal_min === null || !!meal.kcal_hidden;
-const kcalText = (meal) => (kcalHidden(meal) ? 'калории скрыты' : number(meal.kcal_min) + '⁠–⁠' + number(meal.kcal_max) + ' ккал');
+const kcalText = (meal) => (kcalHidden(meal) ? 'калории скрыты' : '~' + number(middle(meal)) + ' ккал');
 const isMayor = (id) => !!(state.home && state.home.mayor && state.home.mayor.id === id);
 const isMyName = (name) => !!state.me && name === state.me.name;
 const visibleIds = (ids) => ids.filter((id) => !state.hidden[id] && state.known[id]);
@@ -211,17 +211,18 @@ const isOpen = (kind) => state.layers.some((l) => l.kind === kind);
 function rememberScroll(next) {
   if (!subScreen() && SCREENS.includes(next)) savedScroll = scrollY;
 }
+const hashOf = (kind, id) => (kind === 'post' && id ? '#p' + id : '#' + kind);
 function openLayer(kind, id) {
   rememberScroll(kind);
   const layers = state.layers.concat({ kind, id });
-  history.pushState({ kal: kind, depth: layers.length }, '', '#' + kind);
+  history.pushState({ kal: kind, depth: layers.length }, '', hashOf(kind, id));
   set({ layers });
 }
 function swapLayer(kind, id) {
   rememberScroll(kind);
   const layers = state.layers.slice(0, -1).concat({ kind, id });
   dropLayers(state.layers.slice(-1));
-  history.replaceState({ kal: kind, depth: layers.length }, '', '#' + kind);
+  history.replaceState({ kal: kind, depth: layers.length }, '', hashOf(kind, id));
   set({ layers });
 }
 function dropLayers(removed) {
@@ -434,7 +435,14 @@ const festive = (t) => {
 const newYearsEve = (t) => permDate(t).getUTCMonth() === 11 && permDate(t).getUTCDate() === 31;
 function openPost(id) {
   set({ viewing: { id }, picking: null });
-  if (topKind() !== 'post') openLayer('post');
+  if (topKind() !== 'post') return openLayer('post', id);
+  set({ layers: state.layers.slice(0, -1).concat({ kind: 'post', id }) });
+  history.replaceState(history.state, '', hashOf('post', id));
+}
+function sharePost(id) {
+  const url = location.origin + location.pathname + hashOf('post', id);
+  if (navigator.share) return navigator.share({ url }).catch(() => {});
+  Promise.resolve().then(() => navigator.clipboard.writeText(url)).then(() => toast('Ссылка скопирована'), () => toast('Не получилось скопировать ссылку'));
 }
 const rubberband = (over, size) => (over * size * RUBBER) / (size + RUBBER * Math.abs(over));
 const projected = (velocity) => ((velocity / 1000) * DECELERATION) / (1 - DECELERATION);
@@ -1177,6 +1185,15 @@ function jokeOf(kcal, minutes) {
   const tangerines = Math.max(1, Math.round(kcal / TANGERINE_KCAL));
   return 'Это ≈ ' + number(tangerines) + ' ' + plural(tangerines, 'мандарин', 'мандарина', 'мандаринов') + '. Или ' + run + ' водить хоровод вокруг ёлки.';
 }
+const MACROS = [['protein', 'белки'], ['fat', 'жиры'], ['carbs', 'углеводы']];
+function Dishes({ meal }) {
+  if (!meal.dishes) return html`<ul class="dishes">${meal.items.map((name, k) => html`<li key=${k}><span>${name}</span></li>`)}</ul>`;
+  const total = meal.dishes.reduce((sum, d) => sum + d.kcal, 0) || 1;
+  return html`<ul class="dishes">${meal.dishes.map((d, k) => html`<li key=${k}>
+    <span>${d.name}</span><b>${number(d.kcal)} ккал</b>
+    <span class="dish-share"><small>${d.grams ? number(d.grams) + ' г' : BLANK}</small>${meal.dishes.length > 1 ? html`<span><i style=${'width:' + (100 * d.kcal) / total + '%'}></i></span>` : null}</span>
+  </li>`)}</ul>`;
+}
 function PostCard() {
   const id = state.viewing.id, meal = state.known[id];
   const swipe = useRef(null), lastTap = useRef(0), strip = useRef(null), dragged = useRef(false);
@@ -1198,8 +1215,6 @@ function PostCard() {
   }, [id]);
   if (!meal || state.hidden[id]) return null;
   const hiddenKcal = kcalHidden(meal), mid = hiddenKcal ? 0 : middle(meal), minutes = Math.round(mid / RUN_KCAL_PER_MIN);
-  let sub = hiddenKcal ? BLANK : 'От ' + number(meal.kcal_min) + ' до ' + number(meal.kcal_max) + ' ккал';
-  if (meal.detail) sub += '. Белки ' + meal.detail.protein + ' г, жиры ' + meal.detail.fat + ' г, углеводы ' + meal.detail.carbs + ' г';
   const likers = likersText(meal);
   const onTap = () => {
     if (dragged.current) { dragged.current = false; return; }
@@ -1273,12 +1288,12 @@ function PostCard() {
       <button type="button" class="close" aria-label="Закрыть" onClick=${() => closeLayer('post')}><${Icon} name="x" /></button>
     </div>
     <p class="kcal-big">${hiddenKcal ? 'Калории скрыты' : '~' + number(mid) + ' ккал'}</p>
-    <p class="kcal-sub">${sub}</p>
-    <ul class="dishes">${meal.detail ? meal.detail.items.map((i) => html`<li key=${i.base}><span>${i.name}</span><span>${number(i.grams)} г, ${number(i.kcal)} ккал</span></li>`)
-      : meal.items.map((name, k) => html`<li key=${k}><span>${name}</span></li>`)}</ul>
+    ${meal.macros ? html`<div class="macros">${MACROS.map(([key, label]) => html`<div key=${key}><b>${number(meal.macros[key])} г</b><span>${label}</span></div>`)}</div>` : null}
+    <${Dishes} meal=${meal} />
     <${Reactions} meal=${meal}>
       <button type="button" class="cmt-btn" aria-label=${'Комментарии: ' + (meal.comments || 0)} onClick=${() => { const box = document.getElementById('comments'); if (box) box.scrollIntoView({ block: 'start', behavior: 'smooth' }); }}>
         <${Icon} name="message-circle" /><span class="num">${number(meal.comments || 0)}</span></button>
+      <button type="button" class="share-btn" aria-label="Поделиться" title="Поделиться" onClick=${() => sharePost(id)}><${Icon} name="share" /></button>
     <//>
     ${likers ? html`<p class="likers">${likers}</p>` : null}
     ${meal.joke ? html`<p class="ai-joke">${meal.joke}</p>` : null}
@@ -1409,6 +1424,8 @@ function SayCard({ s }) {
   const submit = () => sendComment(input.current.value.trim());
   const query = mentionQuery(s.text, s.caret);
   const people = query ? mentionPeople(s.meal, query.query) : [];
+  const ideas = (state.known[s.meal] && state.known[s.meal].ideas) || [];
+  const untouched = s.text === s.start || ideas.some((idea) => s.text === s.start + idea);
   const typed = () => {
     const el = input.current;
     if (!el) return;
@@ -1423,9 +1440,16 @@ function SayCard({ s }) {
     el.setSelectionRange(caret, caret);
     set((st) => (st.saying ? { saying: Object.assign({}, st.saying, { text: el.value, caret, picked: st.saying.picked.filter((x) => x.id !== p.id).concat({ id: p.id, name: p.name }) }) } : {}));
   };
+  const suggest = (idea) => {
+    const el = input.current, text = s.start + idea;
+    el.value = text;
+    el.focus();
+    el.setSelectionRange(text.length, text.length);
+    set((st) => (st.saying ? { saying: Object.assign({}, st.saying, { text, caret: text.length }) } : {}));
+  };
   return html`<form class="card" tabindex="-1" autofocus onSubmit=${(ev) => { ev.preventDefault(); submit(); }}>
     <h3>${s.replyTo ? 'Ответ ' + s.replyTo.name : 'Комментарий'}</h3>
-    <textarea ref=${input} rows="3" maxlength=${MAX_COMMENT} enterkeyhint="send" placeholder="голубец на улице поймал?" aria-label="Текст комментария" disabled=${s.busy} defaultValue=${s.start}
+    <textarea ref=${input} rows="3" maxlength=${MAX_COMMENT} enterkeyhint="send" placeholder=${ideas.length ? 'Написать комментарий…' : 'голубец на улице поймал?'} aria-label="Текст комментария" disabled=${s.busy} defaultValue=${s.start}
       onFocus=${(e) => { const end = e.target.value.length; e.target.setSelectionRange(end, end); typed(); }}
       onInput=${typed} onKeyUp=${typed} onClick=${typed}
       onKeyDown=${(e) => {
@@ -1434,6 +1458,8 @@ function SayCard({ s }) {
         if (people.length) choose(people[0]);
         else submit();
       }}></textarea>
+    ${untouched && ideas.length ? html`<div class="ideas" role="group" aria-label="Подсказки">${ideas.map((idea) => html`<button key=${idea} type="button" aria-pressed=${String(s.text === s.start + idea)} disabled=${s.busy}
+      onPointerDown=${(e) => e.preventDefault()} onClick=${() => suggest(idea)}>${idea}</button>`)}</div>` : null}
     ${people.length ? html`<ul class="mentions" role="listbox" aria-label="Кого упомянуть">${people.map((p) => html`<li key=${p.id}>
       <button type="button" role="option" aria-selected="false" onPointerDown=${(e) => e.preventDefault()} onClick=${() => choose(p)}><${Avatar} name=${p.name} src=${p.avatar} /><span>${p.name}</span></button>
     </li>`)}</ul>` : null}
