@@ -1,0 +1,160 @@
+html.bm-guess {
+  --bg:#0e0907;
+  --panel:#19110f;
+  --glass:#0c0807c9;
+  --hit:#245246;
+  --near:#73501f;
+  --miss:#5d2622;
+  background:var(--bg);
+}
+html.bm-guess body {
+  background:none;
+  font-family:var(--bm-ui);
+  isolation:isolate;
+}
+html.bm-guess body::before {
+  content:"";
+  position:fixed; z-index:-1; inset:0; pointer-events:none;
+  background:var(--panorama) 78% top / cover no-repeat;
+}
+main { max-width:1100px; padding:0 clamp(16px,4vw,36px) 40px }
+html.bm-guess #riddle .sitebar {
+  position:relative; margin-bottom:0; padding:calc(12px + env(safe-area-inset-top)) 0 12px;
+  background:none; border:0; border-bottom:1px solid var(--line); border-radius:0;
+  backdrop-filter:none; -webkit-backdrop-filter:none;
+}
+.brand { display:flex; align-items:center; gap:10px; font:600 22px Cinzel,Georgia,serif; color:var(--ivory) }
+.brand svg { width:27px; height:27px; color:var(--gold) }
+main > header {
+  padding:clamp(34px,6vh,70px) 0;
+  min-height:255px;
+  border:none; margin:0; background:none;
+  border-radius:0;
+  isolation:isolate;
+}
+.oracle {
+  position:absolute; right:6%; top:0; z-index:-1;
+  width:40%; height:100%; object-fit:cover; object-position:50% 8%;
+  mask-image:radial-gradient(ellipse 52% 66% at 50% 45%,black 37%,transparent 84%);
+}
+.hero-copy { width:56%; text-shadow:0 2px 6px #000 }
+.overline {
+  display:flex; align-items:center; gap:12px; color:var(--gold);
+  font:500 12px/1.35 var(--bm-ui); text-transform:uppercase; letter-spacing:.16em;
+}
+.overline::before { content:""; width:7px; height:7px; rotate:45deg; background:#a92b1a; border:1px solid var(--gold); margin-left:3px }
+h1 {
+  font:600 clamp(3rem,6.1vw,5.25rem)/1.07 var(--display);
+  text-shadow:0 4px 16px #100603; color:var(--ivory); letter-spacing:-.03em;
+  margin:.1em 0;
+}
+#mode-intro { color:#e7d4be; text-wrap:pretty; min-height:3em }
+.modes { display:grid; grid-template-columns:repeat(4,1fr); gap:0; margin:0 }
+html.bm-guess #riddle .modes a[href] {
+  --bm-tint:transparent;
+  --bm-hot:#392018;
+  --bm-label:#e7d6bf;
+  --bm-fill:#110b09ed;
+  display:flex; justify-content:center; align-items:center; gap:9px;
+  position:relative; min-height:56px; padding:8px;
+  border:0; border-radius:0; border-right:1px solid var(--line);
+  background:var(--bm-fill); color:var(--bm-label);
+  font:500 16px/1.25 var(--bm-ui); text-align:center;
+}
+html.bm-guess #riddle .modes a[href][aria-current] {
+  background:linear-gradient(0deg,#811d13,#39100dee);
+  color:var(--ivory);
+  box-shadow:inset 0 1px 0 #eabe7b75;
+}
+html.bm-guess #riddle .modes a[href][aria-current]::after {
+  content:""; height:2px; position:absolute; inset:auto 0 0;
+  background:linear-gradient(90deg,transparent,#ffda97 20% 80%,transparent);
+}
+html.bm-guess #riddle .modes a[href][data-solved]::before { content:"✓"; color:#aae5c5; font-weight:700 }
+html.bm-guess #riddle .modes a[href][data-solved]:not([aria-current]) { background:#12241f; color:#bcdacb }
+@media (hover:hover) {
+  html.bm-guess #riddle .modes a[href]:not([aria-current]):hover { background:#392018; color:#fff }
+}
+.game {
+  background:linear-gradient(135deg,#211511f5 0,#110c0aeb 75%);
+  border:1px solid var(--line); border-top-color:#bd8e56a1; border-radius:0;
+  padding:clamp(18px,3vw,36px); box-shadow:0 24px 70px #0803055e;
+}
+.meta { letter-spacing:.025em; font-size:14px; font-weight:500; margin-bottom:24px; align-items:center }
+.meta::before { content:""; height:1px; flex:1; background:var(--line) }
+#puzzle-date { order:-1 }
+#guess-form label,.challenge h2,.classic-hints h2 {
+  font:600 clamp(24px,3vw,32px)/1.1 var(--display); color:var(--ivory); margin-bottom:12px;
+}
+.entry { gap:12px }
+#hero-query { background:#0c0807; border:1px solid #97714c; border-radius:3px; min-height:54px; padding:12px 16px }
+#hero-query:focus { outline:1px solid var(--gold); outline-offset:0; border-color:var(--gold) }
+html.bm-guess #guess-button { min-width:19%; font:600 16px var(--bm-ui); letter-spacing:.03em }
+#game-status { margin-top:12px; font-size:14px }
+#hero-options { background:#1b100d; border:1px solid #805b3c; border-radius:3px; box-shadow:0 16px 32px #000a; scrollbar-color:#866440 transparent }
+#hero-options li { border-radius:0; min-height:50px }
+#hero-options li:hover,#hero-options li[aria-selected=true] { background:#70251a; color:var(--ivory) }
+#hero-options .portrait, .board .portrait { border-radius:2px; background:#170d0a; border:1px solid var(--line) }
+.puzzle-stats summary,.classic-hints summary { color:var(--gold); font-weight:500; cursor:pointer }
+.puzzle-stats { margin-bottom:0 }
+.challenge,.classic-hints:not(:empty) { padding:18px; border-radius:3px; background:#140d0bbb; margin-bottom:20px }
+.challenge .clue-actions label,.challenge .clue-icon,.clue-frame { border-color:var(--line); border-radius:3px }
+.clue-frame { background:#100906 }
+.challenge .clue-actions label { color:var(--bone); background:#21130f }
+.challenge .clue-actions input { accent-color:var(--gold) }
+.legend { margin:16px 0 0; border-top:1px solid var(--line); padding-top:20px; color:var(--muted); font-size:14px }
+.legend b { border-radius:2px; color:var(--ivory); padding:2px; margin-right:4px }
+.board { margin-top:18px; border:0; border-radius:0; scrollbar-color:#986d48 #0d0908 }
+.board tbody th:first-child,.board thead th:first-child { background:#211611; border-radius:2px }
+.board td { border-radius:2px; border:1px solid #f4d19725 }
+.board td small { color:#ffe7c0; font-size:14px }
+.board td.hit small { color:#acffd2 }
+.board td.miss small { color:#ffc1b5 }
+.winner { background:#1f382c; color:#e2ffdd; border-color:#70996e; border-radius:3px }
+.results-panel h2,.share-heading h2 { color:var(--ivory); font-family:var(--display); font-weight:600 }
+html.bm-guess #share-dialog { background:#1b100d; border:1px solid #99754c; border-radius:3px }
+html.bm-guess #share-dialog::backdrop { background:#0b0604c9 }
+html.bm-guess #share-copy { background:#0d0908; border-color:#846648; border-radius:3px }
+html.bm-guess #share-dialog .share-close { color:var(--gold); background:var(--bm-control-bg); border-color:var(--bm-control-line) }
+footer { margin:24px auto 0; font-size:13px; text-shadow:0 1px 4px #000 }
+footer a { color:var(--gold) }
+html.bm-guess:not(.fx-muted,.serious) .hero-copy { animation:rise .37s var(--bm-out) backwards }
+html.bm-guess:not(.fx-muted,.serious) .oracle { animation:oracle-in .65s var(--bm-out) backwards }
+html.bm-guess:not(.fx-muted,.serious) .modes a[aria-current]::after {
+  z-index:1; transform-origin:left; pointer-events:none;
+  animation:mode-thread .32s cubic-bezier(.22,.85,.23,1);
+}
+@keyframes mode-thread {
+  from { transform:translate(var(--tab-x,0),var(--tab-y,0)) scaleX(var(--tab-width,0)) }
+  55% { filter:drop-shadow(0 0 5px #ff9a38) }
+  to { transform:none }
+}
+html.bm-guess:not(.fx-muted,.serious) :is(.challenge,#hero-options,.share-preview,details[open] p) { animation:rise .2s var(--bm-out) backwards }
+@keyframes oracle-in { from { opacity:0; scale:1.04 } }
+@media (max-width:740px) {
+  html.bm-guess #riddle .modes { grid-template-columns:1fr 1fr; gap:1px; background:#735434 }
+  html.bm-guess #riddle .modes a[href] { font-size:14px; min-height:47px }
+  .meta { gap:5px 10px; margin-bottom:16px; font-size:12px }
+  .meta::before { display:none }
+  main > header { padding:28px 0 20px; min-height:204px }
+  .brand { font-size:17px; gap:5px }
+  .brand svg { width:21px; height:21px }
+  .hero-copy { width:100% }
+  .oracle { width:45%; height:180px; right:-6%; object-position:center 4% }
+  .overline { font-size:10px; letter-spacing:.09em; gap:7px }
+  h1 { font-size:clamp(32px,9vw,54px); width:74%; margin:.22em 0 }
+  #mode-intro { width:72%; font-size:14px; line-height:1.45; min-height:4.35em }
+  .entry { gap:7px }
+  #hero-query { padding:10px; min-height:48px }
+  html.bm-guess #guess-button { font-size:14px; padding-inline:12px }
+  .game { padding:16px 13px }
+  .legend { font-size:13px }
+  .challenge,.classic-hints:not(:empty) { padding:13px }
+}
+@media (max-width:375px) {
+  .brand { font-size:15px }
+  .brand svg { display:none }
+  html.bm-guess #riddle .sitebar a { font-size:12px; padding:0 9px }
+  html.bm-guess #riddle .modes a[href] { font-size:13px }
+  #mode-intro { width:80% }
+}

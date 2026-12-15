@@ -1,0 +1,47 @@
+@font-face {
+  font-family:Cinzel;
+  font-weight:600;
+  font-display:swap;
+  src:url(../fonts/cinzel.woff2) format("woff2");
+}
+@font-face {
+  font-family:Cormorant;
+  font-weight:600;
+  font-display:swap;
+  src:url(../fonts/cormorant-garamond.woff2) format("woff2");
+}
+html.web :is(.sheet-bar,.home-controls,.odin,.view,#heroesView,#lightbox,#loginWrap,.bt-player,.bt-dialog),html.bm-guess {
+  --gold:#e4bb80;
+  --ivory:#fff0d6;
+  --bone:#f4e3ca;
+  --muted:#c5b39f;
+  --line:#be925d59;
+  --paper:#160f0cf0;
+  --glow:#ffdfab;
+  --bm-control-radius:3px;
+  --bm-control-bg:#211612e0;
+  --bm-control-line:#98714a;
+  --bm-control-hot:#44241a;
+  --bm-control-edge:var(--gold);
+  --bm-control-text:var(--ivory);
+  --bm-nav-glass:#0d0908e8;
+  --bm-highlight:0 0 18px #f184402c;
+  --bm-ring:#ffcf88;
+  --bm-action-bg:#e5b878;
+  --display:Cormorant,Cinzel,Georgia,serif;
+  --panorama:linear-gradient(180deg,#0d090833,#0d090878 42%,#0d0908 98%),url(../img/hall/keep.webp);
+}
+html.web :is(#heroesView,.view),html.bm-guess body {
+  scrollbar-width:thin;
+  scrollbar-color:#a57749 #1d100f;
+}
+html.web :is(.view,#heroesView) ::selection,html.bm-guess ::selection {
+  background:#e9be87;
+  color:#160c07;
+}
+@keyframes rise {
+  from { opacity:0; translate:0 14px }
+}
+@keyframes gild {
+  from { scale:0 1 }
+}

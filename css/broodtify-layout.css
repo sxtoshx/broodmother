@@ -137,11 +137,9 @@ html.serious .bt-view :is(.bt-sidebar,.bt-toolbar,.bt-main,.bt-hero),html.seriou
  .bt-now-view .bt-timeline input::-moz-range-thumb{opacity:1}
 }
 @media(max-height:475px) and (max-width:850px){.bt-now-view .bt-big-art{width:min(28dvh,180px)}}
-@media(prefers-reduced-motion:reduce){
- .bt-main{scroll-behavior:auto}
- .bt-art-fade,.bt-overflow,.bt-eq i,.bt-skeleton i{animation:none!important}
- .bt-card-play,.bt-open-player .bt-mini-art,.bt-transport button,.bt-right button{transition:none!important}
-}
+html:is(.serious,.fx-muted) .bt-main{scroll-behavior:auto}
+html:is(.serious,.fx-muted) :is(.bt-art-fade,.bt-overflow,.bt-eq i,.bt-skeleton i){animation:none!important}
+html:is(.serious,.fx-muted) :is(.bt-card-play,.bt-open-player .bt-mini-art,.bt-transport button,.bt-right button){transition:none!important}
 .bt-player .bt-art,.bt-now-view .bt-art{position:relative}
 .bt-art-fade{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(145deg,var(--violet),var(--bg));animation:bt-art-cross .22s ease-out}
 .bt-art-fade[data-tint="1"]{background:linear-gradient(145deg,var(--pink),var(--bg))}
@@ -263,7 +261,7 @@ html.serious .bt-transport .bt-switch[aria-pressed=true],html.serious .bt-repeat
  .bt-player .bt-player-info{gap:4px}
  .bt-queue-toast{bottom:calc(74px + env(safe-area-inset-bottom))}
 }
-@media(prefers-reduced-motion:reduce){.bt-switch::after,.bt-row .bt-more{transition:none!important}}
+html:is(.serious,.fx-muted) .bt-switch::after,html:is(.serious,.fx-muted) .bt-row .bt-more{transition:none!important}
 @media(max-width:850px){
  .bt-player .bt-center{width:auto}
  .bt-player .bt-transport{gap:1px}

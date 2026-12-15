@@ -1,0 +1,336 @@
+html.web.sheet-open:not(.bm-portal-stage) #bgBeast { background:#0d0908 }
+html.web body:not(.gta) :is(#toast,.bm-toast) {
+  bottom:calc(86px + env(safe-area-inset-bottom));
+  color:#fff1d9; background:#1b100dfa;
+  border:1px solid #9a744e; border-left:3px solid #e4bb80;
+  border-radius:3px; box-shadow:0 6px 20px #0008;
+}
+html.web .bm-toast small { color:#dfbb83 }
+html.web.sheet-open .bm-toast { left:var(--edge) }
+html.web:not(.fx-muted) body:not(.adhd) #menu h1 { animation:rise .37s var(--bm-out) backwards }
+html.web:not(.fx-muted) #menu .crest i { animation:gild .55s .1s var(--bm-out) backwards }
+html.web:not(.fx-muted) #menu .crest i:first-child { transform-origin:right }
+html.web:not(.fx-muted) #menu .crest i:last-child { transform-origin:center }
+html.web:not(.fx-muted) #menu .menu-grid > :is(button,a) > span { transition:translate .24s var(--bm-out) }
+@media (hover:hover) {
+  html.web:not(.fx-muted) #menu .menu-grid > :is(button,a):hover > span { translate:7px 0 }
+}
+html.web.sheet-open :is(#gamesView,#heroesView,#photosView,#voteView) {
+  background:var(--panorama) no-repeat #0d0908;
+  background-size:100% 100%,cover;
+  background-position:80% 58px;
+  padding-bottom:calc(110px + env(safe-area-inset-bottom));
+  color:var(--bone);
+  scrollbar-color:#a57749 #1d100f;
+}
+html.web.sheet-open :is(#gamesView,#photosView):not([hidden]) {
+  --gutter:max(5vw, (100vw - 1260px)/2, env(safe-area-inset-left), env(safe-area-inset-right));
+  padding-inline:var(--gutter);
+}
+html.web.sheet-open #gamesView:not([hidden]) {
+  display:flex;
+  flex-direction:column;
+  justify-content:safe center;
+}
+html.web.bm-site.sheet-open:not(.serious) .sheet-bar {
+  padding:calc(10px + env(safe-area-inset-top)) var(--edge) 10px;
+  height:calc(64px + env(safe-area-inset-top));
+  border-bottom:1px solid #d6a46157;
+  background:#0d0908fa;
+}
+html.web.sheet-open .sheet-bar::after {
+  content:"Broodmother";
+  position:absolute; left:50%; translate:-50% 0;
+  font:600 23px Cinzel,Georgia,serif;
+  letter-spacing:.025em; color:var(--gold);
+}
+html.web.sheet-open .sheet-bar #sheetTitle { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+html.web.sheet-open .odin { right:var(--edge) }
+html.web.sheet-open #odinBtn { background:var(--bm-control-bg); border-color:var(--line); color:var(--gold); height:44px; width:44px }
+html.web.sheet-open #odinBtn:hover { border-color:var(--gold) }
+html.web.sheet-open body:not(.gta)::after {
+  content:""; position:fixed; z-index:56; inset:auto 0 0;
+  height:calc(44px + var(--base) * 2 - env(safe-area-inset-bottom));
+  background:#0d0908f5; border-top:1px solid #e8ba764a; pointer-events:none;
+}
+html.web.sheet-open body:not(.gta) :is(.home-controls,.bm-player) { --gold:#dfbb83 }
+html.web.sheet-open { --base:calc(10px + env(safe-area-inset-bottom)) }
+html.web.sheet-open #gamesView > .sec,html.web.sheet-open :is(#photosView) .ph-head .sec,html.web.sheet-open #voteView .vt-title {
+  color:var(--ivory);
+  font:600 clamp(44px,5.2vw,80px)/1.06 var(--display);
+  letter-spacing:-.02em;
+  margin:0;
+  text-shadow:0 2px 20px #000;
+}
+html.web.sheet-open #gamesView > .sec,html.web.sheet-open .ph-head {
+  margin:clamp(22px,6vh,80px) 0 clamp(22px,4vh,42px);
+}
+html.web.sheet-open #gamesView > .sec { display:flex; align-items:center; gap:28px }
+html.web #gamesView > .sec::after,html.web #heroesView .sec::after {
+  content:""; height:1px; flex:1; background:linear-gradient(90deg,#ffcd83bb,transparent);
+  transform-origin:left;
+}
+html.web:not(.fx-muted) :is(#gamesView,#heroesView) .sec::after { animation:gild .5s .13s var(--bm-out) backwards }
+html.web #gamesView .games {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:clamp(12px,1.3vw,24px);
+}
+html.web #gamesView .games .menu-btn {
+  position:relative;
+  display:flex;
+  isolation:isolate;
+  overflow:hidden;
+  min-width:0;
+  min-height:clamp(340px,33vw,480px);
+  align-items:flex-end;
+  padding:clamp(12px,1.4vw,25px);
+  border-radius:3px;
+  text-align:left;
+}
+html.web body:not(.adhd) #gamesView .games .menu-btn {
+  background:#120c09;
+  border:1px solid #ab8051a8;
+  box-shadow:0 14px 36px #0504039c;
+}
+html.web #gamesView .games .menu-btn img {
+  position:absolute;
+  inset:0;
+  z-index:-2;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  object-position:50% 15%;
+  border:0;
+  border-radius:0;
+}
+html.web #gamesView .games .menu-btn::before {
+  content:""; position:absolute; inset:0; z-index:-1;
+  background:linear-gradient(180deg,transparent 28%,#0c090852 46%,#0c0807f5 76%,#0c0807);
+}
+html.web #gamesView .games .menu-btn::after {
+  content:""; position:absolute; inset:5px; border:1px solid #f1c99047;
+  pointer-events:none; mask-image:linear-gradient(#000,transparent 16%,transparent 84%,#000);
+}
+html.web #gamesView .games .menu-btn b {
+  font:600 clamp(24px,2.25vw,36px)/1.05 var(--display);
+  color:var(--ivory); text-shadow:0 2px 5px #090503;
+}
+html.web #gamesView .games .menu-btn small:not(#roshanState) {
+  margin-top:11px; font-size:clamp(13px,1vw,15px); line-height:1.45; color:#dacaba;
+  min-height:4.35em;
+}
+html.web #gamesView :is(.gta-update,#roshanState) {
+  position:absolute; top:14px; left:12px; margin:0; padding:6px 9px;
+  background:#140c09ed; border:1px solid #dbb07891; color:#ffdda5;
+  font:600 11px/1.2 var(--bm-ui); text-transform:uppercase; letter-spacing:.06em;
+}
+html.web #gamesView .gta-update::before { width:5px; height:5px; background:#ffa56d }
+html.web #gamesView .games #roshan.alive { border-color:#ff8a68 }
+html.web #gamesView #roshan.alive #roshanState { background:#8b1911; color:#fff }
+html.web:not(.fx-muted) #gamesView .games .menu-btn {
+  transition:transform .26s var(--bm-out),border-color .2s,box-shadow .25s;
+}
+html.web:not(.fx-muted) #gamesView .games .menu-btn img { transition:scale .55s var(--bm-out) }
+@media (hover:hover) {
+  html.web:not(.fx-muted) #gamesView .games .menu-btn:hover img { scale:1.065 }
+  html.web:not(.fx-muted) body:not(.adhd) #gamesView .games .menu-btn:hover {
+    transform:translateY(-7px); border-color:var(--gold); box-shadow:0 14px 32px #0009,0 0 18px #dca35a22;
+  }
+}
+html.web #gamesView .games .menu-btn:active { scale:.98 }
+@media (max-width:1090px) {
+  html.web #gamesView .games { grid-template-columns:repeat(3,minmax(0,1fr)) }
+}
+@media (max-width:720px) {
+  html.web #gamesView .games { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  html.web #gamesView .games .menu-btn { min-height:clamp(312px,78vw,390px) }
+  html.web #gamesView .games .menu-btn:last-child { grid-column:1/-1; min-height:160px; padding-left:42%; align-items:center }
+  html.web #gamesView .games .menu-btn:last-child img { width:44%; object-position:center 10%; mask-image:linear-gradient(90deg,#000 70%,transparent) }
+  html.web #gamesView .games .menu-btn:last-child::before { background:linear-gradient(0deg,#0b060650,transparent) }
+  html.web #gamesView .games #roshanState { position:static; margin-top:10px; padding:4px 0; border:0 }
+  html.web #gamesView .games #roshan small { min-height:0 }
+  html.web #gamesView .games .menu-btn b { font-size:clamp(21px,5.9vw,30px) }
+  html.web #gamesView .games .menu-btn small:not(#roshanState) { font-size:13px }
+  html.web.sheet-open .sheet-bar::after { font-size:17px }
+  html.web.sheet-open #sheetBack { width:44px; padding:0 }
+  html.web.sheet-open #sheetBack span { position:absolute; clip-path:inset(50%) }
+  html.web.sheet-open :is(#gamesView,#photosView):not([hidden]) { --gutter:max(14px,4vw,env(safe-area-inset-left),env(safe-area-inset-right)) }
+  html.web.sheet-open :is(#gamesView,#heroesView,#photosView,#voteView) { background-size:100% 400px,auto 400px; background-position:82% 55px }
+}
+
+
+html.web #heroesView .hero-panel,html.web #heroesView :is(.neutrals,.leak) {
+  max-width:1100px;
+}
+html.web #heroesView .hero-switch {
+  max-width:580px; margin:12px auto 26px; padding:0;
+  border:none; background:none;
+}
+html.web #heroesView .hero-picker {
+  font:500 16px var(--bm-ui); background:#100b09e8; border-color:var(--line);
+  padding:0 12px; border-radius:3px; text-align:center;
+}
+html.web #heroesView .hero-picker option { background:#231711 }
+html.web #heroesView .switch-count { color:var(--gold); font-variant-numeric:tabular-nums }
+html.web #heroesView .intro {
+  position:relative; gap:5%; grid-template-columns:42% minmax(0,1fr);
+  border-block:1px solid var(--line); padding:22px 4%;
+  background:linear-gradient(95deg,#100c0ad9,#0d0908e8 58%,#120c09ad);
+}
+html.web #heroesView .art { position:relative; justify-self:center; width:min(100%,390px) }
+html.web #heroesView .art:has(video) { mix-blend-mode:screen }
+html.web #heroesView .art video { max-height:40vh; filter:none; object-fit:contain; mask-image:radial-gradient(ellipse,#000 58%,transparent 73%) }
+html.web #heroesView .art img.photo {
+  border-radius:2px; border:1px solid #d5ab73a3;
+  box-shadow:0 10px 24px #030200a6;
+  max-height:365px; object-position:center 25%;
+  animation:none;
+}
+html.web #heroesView .name {
+  color:var(--ivory); text-shadow:0 3px 30px #000;
+  font:600 clamp(38px,5vw,76px)/1.05 var(--display);
+  letter-spacing:-.025em; overflow-wrap:anywhere;
+}
+html.web #heroesView .tag { line-height:1.55; color:#d5c7b5; margin:14px 0 24px }
+html.web #heroesView .chips { display:flex; flex-wrap:wrap; align-items:center; gap:7px 16px }
+html.web #heroesView .chips span {
+  display:flex; align-items:center; gap:16px; padding:0; margin:0;
+  border:0; background:none; color:var(--gold); font-size:14px;
+}
+html.web #heroesView .chips span+span::before { content:""; width:5px; height:5px; rotate:45deg; background:var(--ember2) }
+html.web #heroesView .sec {
+  display:flex; gap:24px; align-items:center;
+  font:600 clamp(30px,3.4vw,44px)/1.06 var(--display);
+  letter-spacing:0; margin:36px 0 22px;
+}
+html.web #heroesView .abil { gap:16px 21px }
+html.web #heroesView .ab { color:#e4d7c6; font-size:13px }
+html.web #heroesView .ab img,html.web #heroesView .ic {
+  border:1px solid #c09a63ad; border-radius:3px; margin-bottom:9px;
+  box-shadow:0 4px 14px #0009;
+}
+html.web #heroesView .ab .mark { background:#ffbe64; border:2px solid #3c2315; box-shadow:0 0 8px #f76 }
+html.web #heroesView a.ab:is(:hover,:focus-visible) img { border-color:#ffe8b5; box-shadow:0 4px 18px #ee9b464d; rotate:0deg }
+html.web #heroesView .patch { border-left:1px solid var(--line); padding-left:26px }
+html.web #heroesView .patch h4 { position:relative; font:600 25px/1.1 var(--display); color:var(--gold) }
+html.web #heroesView .patch h4::before {
+  content:""; position:absolute; width:8px; height:8px; left:-32px; top:9px; rotate:45deg;
+  background:#761f14; border:1px solid var(--gold); box-shadow:0 0 0 3px #100905;
+}
+html.web #heroesView .card,html.web #photosView .drop {
+  border-radius:3px; background:linear-gradient(115deg,#231815ee,#140e0deb); border-color:var(--line); padding:22px;
+}
+html.web #heroesView .card.new { border-color:#d6a467a8; box-shadow:inset 3px 0 #c49357 }
+html.web #heroesView .card:target { outline:2px solid var(--gold); outline-offset:3px }
+html.web #heroesView .card :is(.sub,.stats div) { border-radius:2px; background:#0a080783 }
+html.web #heroesView .card .ah { align-items:center; overflow-wrap:anywhere }
+html.web #heroesView .card .ah .ic { margin-bottom:0 }
+html.web #heroesView .b { border-radius:2px }
+html.web #heroesView :is(.neutrals,.leak,.hero-panel) { padding-bottom:12px }
+html.web #heroesView .leak button { text-transform:capitalize }
+html.web #heroesView .media-placeholder,html.web #gallery .gallery-empty {
+  border-radius:3px; background:#0b0806cc; border:1px solid var(--line);
+}
+html.web:not(.fx-muted) #heroesView .hero-arriving .art { animation:hero-turn .42s var(--bm-out) both }
+html.web:not(.fx-muted) #heroesView .hero-arriving .intro>:not(.art) { animation:rise .35s .05s var(--bm-out) backwards }
+html.web:not(.fx-muted) #heroesView .card:target { animation:illuminate .75s var(--bm-out) }
+@keyframes hero-turn {
+  from { opacity:.1; transform:translateX(var(--hero-enter)) scale(.97); clip-path:inset(0 20% 0 20%) }
+  to { opacity:1; transform:none; clip-path:inset(0) }
+}
+@keyframes illuminate { from { background-color:#92512b; outline-offset:12px } }
+html.web.bt-open body::after { display:none }
+html.web :is(.bt-view,.bt-dialog,.bt-player) {
+  --bg:#0e0908; --bg2:#211411; --pink:#ce6242; --violet:#8e2519;
+  --bone:#fff0d6; --muted:#c5b39f; --ember2:#f2c583; --glow:#ffdfab;
+  --bt-rule:#be925d59; color:var(--bone); font-family:var(--bm-ui);
+}
+html.web.sheet-open #broodtifyView {
+  background:var(--panorama) no-repeat center top / cover #0d0908;
+}
+html.web .bt-view :is(.bt-sidebar,.bt-main,.bt-hero,.bt-hero-cover) { border-radius:4px }
+html.web .bt-view .bt-hero h2.sec { font:600 clamp(26px,4.2vw,64px)/1.08 var(--display) }
+html.web .bt-hero-cover[data-list="home"] {
+  background:url(../img/hall/lyre.webp) center 25% / cover; color:transparent;
+}
+html.web #loginWrap .login input,html.web #voteView input {
+  background:#0c0807; border:1px solid #956c48; border-radius:3px; color:var(--bone); padding:11px;
+}
+html.web #gallery { gap:20px; grid-template-columns:repeat(auto-fill,minmax(min(224px,100%),1fr)) }
+html.web #gallery .shot { border-radius:3px; border:1px solid var(--line); background:var(--paper); padding:5px 5px 0 }
+html.web #gallery .open { overflow:hidden }
+html.web #gallery .shot figcaption { min-height:38px; font-size:13px; font-variant-numeric:tabular-nums }
+html.web:not(.fx-muted) #gallery .open img { transition:scale .45s var(--bm-out) }
+@media (hover:hover) {
+  html.web:not(.fx-muted) #gallery .open:hover img { scale:1.055 }
+  html.web #gallery .shot:hover { border-color:var(--gold) }
+}
+html.web #gallery .gallery-empty { min-height:220px; text-wrap:balance }
+html.web #loginWrap,html.web #lightbox { background:#090503cb }
+html.web #loginWrap .login,html.web #lightbox img,html.web #lightbox .photo-close {
+  border-radius:3px; background:#19110e; color:var(--ivory); border:1px solid #b08a54;
+}
+html.web #loginWrap .login h3 { font:600 32px var(--display) }
+html.web #loginWrap .login label { color:var(--muted) }
+html.web #loginWrap .login .row { gap:12px }
+html.web #voteView { --p1:#ff8970; --p2:#ffd789; --ink:#100908; font-family:var(--bm-ui) }
+html.web #voteView .vt-top { margin-top:4vh }
+html.web.sheet-open #voteView .vt-title { font-size:clamp(34px,4vw,58px) }
+html.web #voteView .vt-arena,html.web #voteView .vt-grid,html.web #voteView .vt-pair {
+  background:linear-gradient(130deg,#271713,#0f0b09); border:1px solid #b58950; border-radius:3px; box-shadow:0 8px 26px #0006;
+}
+html.web #voteView .vt-fighter { border-width:1px; border-radius:2px; background:#160e0b }
+html.web #voteView .vt-fighter.picked { background:color-mix(in srgb,currentColor 18%,#100c09) }
+html.web #voteView :is(.vt-vs,.vt-clock,.vt-grid summary,.vt-champ strong) { color:var(--gold); text-shadow:0 1px 6px #000 }
+html.web #voteView .vt-login { background:#eed097; color:#211310; border:1px solid var(--gold); box-shadow:none; border-radius:3px }
+html.web #voteView :is(.vt-rule,.vt-sub,.vt-gate,.vt-status) { color:var(--bone); line-height:1.55; text-shadow:0 2px 5px #000 }
+@media (max-width:720px) {
+  html.web #heroesView .intro { grid-template-columns:1fr; gap:12px; padding:14px 12px 24px }
+  html.web #heroesView .hero-switch { margin:2px auto 14px; gap:8px }
+  html.web #heroesView .hero-switch button { min-width:44px }
+  html.web #heroesView .hero-panel { padding-inline:14px }
+  html.web #heroesView .art { max-width:min(65vw,270px) }
+  html.web #heroesView .tag { font-size:16px; margin:10px 0 16px }
+  html.web #heroesView .chips { justify-content:center; gap:8px }
+  html.web #heroesView .chips span { font-size:12px; gap:8px }
+  html.web #heroesView .abil { gap:16px 7px }
+  html.web #heroesView .ab { width:calc(33.3% - 5px); font-size:12px; overflow-wrap:anywhere }
+  html.web #heroesView .ab img { max-width:100%; margin-inline:auto }
+  html.web #heroesView .card { padding:14px }
+  html.web #heroesView .patch { padding-left:12px }
+  html.web #heroesView .patch h4::before { left:-18px }
+  html.web #heroesView .patch li { gap:7px; padding-block:5px }
+  html.web #heroesView .pc { white-space:normal }
+  html.web #gallery { gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)) }
+  html.web #gallery .shot figcaption { padding:6px 2px; flex-wrap:wrap }
+  html.web.sheet-open .who { gap:5px }
+  html.web.sheet-open .who button { font-size:13px }
+}
+
+
+@media (min-width:721px) and (max-height:480px) {
+  html.web.sheet-open { --base:calc(2px + env(safe-area-inset-bottom)) }
+  html.web.bm-site.sheet-open:not(.serious) .sheet-bar {
+    padding-block:calc(4px + env(safe-area-inset-top)) 4px;
+    height:calc(52px + env(safe-area-inset-top));
+  }
+  html.web:not(.serious).sheet-open .odin { top:calc(4px + env(safe-area-inset-top)) }
+  html.web.sheet-open :is(#heroesView,#gamesView,#photosView,#voteView):not([hidden]) {
+    padding-top:calc(60px + env(safe-area-inset-top));
+    padding-bottom:calc(56px + env(safe-area-inset-bottom));
+  }
+  html.web.sheet-open .ph-head { margin:6px 0 12px }
+  html.web.sheet-open :is(#photosView) .ph-head .sec { font-size:32px }
+  html.web #gamesView .games { grid-template-columns:repeat(5,minmax(0,1fr)); gap:9px }
+  html.web #gamesView .games .menu-btn {
+    min-height:0; height:clamp(164px,100svh - 134px - env(safe-area-inset-bottom) - env(safe-area-inset-top),310px);
+    padding:11px;
+  }
+  html.web #gamesView .games .menu-btn b { font-size:clamp(17px,2.25vw,23px) }
+  html.web #gamesView .games .menu-btn::before { background:linear-gradient(transparent 45%,#0b0706f2 90%) }
+  html.web #gamesView .games .menu-btn small:not(#roshanState),html.web.sheet-open #gamesView > .sec {
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); margin:0;
+  }
+  html.web #gamesView :is(.gta-update,#roshanState) { top:8px; left:7px; padding:4px; font-size:9px }
+}

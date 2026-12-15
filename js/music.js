@@ -251,6 +251,8 @@
   function ui() {
     if (!btn) return;
     var v = S.site;
+    range.style.setProperty('--volume', v * 100 + '%');
+    box.querySelector('.bm-song').textContent = v && !siteMuted && TRACKS[S.idx] ? TRACKS[S.idx].title : 'Музыка сайта';
     btn.innerHTML = ICON.base + (v <= 0 || siteMuted ? ICON.x : (v > .05 ? ICON.w1 : '') + (v > .6 ? ICON.w2 : '')) + '</svg>';
     btn.setAttribute('aria-label', v > 0 && !siteMuted ? 'Выключить звук' : 'Включить звук');
     if (+range.value !== v) range.value = v;
@@ -260,7 +262,8 @@
   function build() {
     box = document.createElement('div');
     box.className = 'bm-player';
-    box.innerHTML = '<button type="button" class="ui-btn bm-mute"></button><input class="bm-vol" type="range" min="0" max="1" step="0.01" value="0" aria-label="Громкость музыки">' +
+    box.id = 'sitePlayer';
+    box.innerHTML = '<button type="button" class="ui-btn bm-mute"></button><span class="bm-song"></span><input class="bm-vol" type="range" min="0" max="1" step="0.01" value="0" aria-label="Громкость музыки">' +
       '<button type="button" class="ui-btn bm-nav bm-prev" aria-label="Предыдущий трек" title="Назад" disabled><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5h2v14H5zM19 5v14l-11-7z"/></svg></button>' +
       '<button type="button" class="ui-btn bm-nav bm-next" aria-label="Следующий трек" title="Скип" disabled><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 5h2v14h-2zM5 5l11 7-11 7z"/></svg></button>';
     btn = box.querySelector('.bm-mute'); range = box.querySelector('input');

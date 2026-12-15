@@ -2,52 +2,6 @@
 (function () {
   'use strict';
   var root = document.documentElement, running = new Map();
-  var menu = document.getElementById('menu');
-  var hoverMenu = matchMedia('(any-hover:hover) and (any-pointer:fine)');
-  var spotlight = null;
-  function clearSpotlight() {
-    if (spotlight) spotlight.classList.remove('is-spotlit');
-    spotlight = null;
-  }
-  function focusButton(event) {
-    var button = event.currentTarget;
-    if (!hoverMenu.matches || event.pointerType === 'touch' || !enabled() || root.matches('.section-open')) return;
-    if (event.type === 'focus' && !button.matches(':focus-visible')) return;
-    clearSpotlight();
-    // Use layout coordinates even when reversing a partially completed zoom.
-    var parent = button.offsetParent.getBoundingClientRect();
-    var x = parent.left + button.offsetLeft;
-    var y = parent.top + button.offsetTop;
-    var width = button.offsetWidth, height = button.offsetHeight;
-    var scale = Math.max(1, Math.min(1.6, (innerWidth - 24) / width, (innerHeight - 24) / height));
-    function shift(start, size, limit, lift) {
-      var extra = size * (scale - 1) / 2;
-      return Math.max(12 + extra - start, Math.min(lift, limit - 12 - start - size - extra));
-    }
-    button.style.setProperty('--focus-scale', scale);
-    button.style.setProperty('--focus-x', shift(x, width, innerWidth, 0) + 'px');
-    button.style.setProperty('--focus-y', shift(y, height, innerHeight, -12) + 'px');
-    spotlight = button;
-    button.classList.add('is-spotlit');
-  }
-  menu.querySelectorAll('.menu-btn').forEach(function (button) {
-    button.addEventListener('pointerenter', focusButton);
-    button.addEventListener('focus', focusButton);
-    button.addEventListener('blur', function () {
-      if (spotlight === button) clearSpotlight();
-    });
-    button.addEventListener('pointerleave', function () {
-      if (spotlight === button && !button.matches(':focus-visible')) clearSpotlight();
-    });
-  });
-  // A stationary pointer can still be over a card when Tab moves outside the menu.
-  document.addEventListener('focusin', function (event) {
-    if (!menu.contains(event.target) && event.target.matches(':focus-visible')) clearSpotlight();
-  });
-  addEventListener('blur', clearSpotlight);
-  addEventListener('resize', clearSpotlight);
-  addEventListener('view:open', clearSpotlight);
-  addEventListener('pagehide', clearSpotlight);
   function enabled() { return !root.matches('.fx-muted,.serious'); }
   function cancel(node) {
     var animation = running.get(node);

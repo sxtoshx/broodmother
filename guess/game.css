@@ -35,8 +35,6 @@ h1 {
   letter-spacing: -.025em; text-shadow: 0 2px 18px #65cfe654;
 }
 header p { max-width: 44ch; margin: 12px 0 0; color: var(--muted) }
-.site-seal { flex: 0 1 98px; max-width: 28%; transform: rotate(4deg) }
-.site-seal img { display: block; width: 100%; height: auto; border: 2px solid #b4edff99; border-radius: 18px; box-shadow: 0 0 24px #86e3fc52 }
 .game { padding: clamp(13px, 3vw, 26px); background: var(--panel); border: 1px solid var(--line); border-radius: 14px }
 .meta { display: flex; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; font-variant-numeric: tabular-nums; margin-bottom: 16px }
 #next-puzzle { color: var(--muted) }
@@ -191,17 +189,6 @@ html:not(.fx-muted):not(.serious) .guess-victory::after{
 .share-footer { display: grid; gap: 4px; justify-items: start; align-items: center }
 #share-note { min-height: 1.2em; color: var(--muted); font-size: .83rem }
 
-/* Несыгранные ещё зовут к себе, решённые остаются читаемыми и доступными. */
-html.bm-guess .modes a:not(#results-link):not([data-solved]):not([aria-current]) {
-  color: #e2effd; border-color: #709cb9; background: #1a3954;
-}
-html.bm-guess .modes a[data-solved],
-html.bm-guess .modes a[data-solved][aria-current="true"] {
-  color: #818d9e; border-color: #354050; background: #131820;
-}
-@media (hover: hover) and (pointer: fine) {
-  html.bm-guess .modes a[data-solved]:hover { color: #a9b5c5; border-color: #536173 }
-}
 .modes #results-link { grid-column: 1 / -1 }
 .results-panel {
   background: radial-gradient(ellipse at 92% -12%, #51443775, transparent 63%), var(--panel);

@@ -1,0 +1,10 @@
+Game Icons (https://game-icons.net/) via Iconify
+https://github.com/game-icons/icons
+Creative Commons Attribution 3.0 Unported
+https://creativecommons.org/licenses/by/3.0/
+
+Lorc — angular-spider, chicken-leg, crested-helmet, crossed-swords,
+crowned-heart, hourglass, lyre, quill-ink.
+Delapouite — photo-camera.
+
+The icons were combined into an SVG sprite and recolored with CSS.

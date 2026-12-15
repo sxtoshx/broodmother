@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#081426">
+  <meta name="theme-color" content="#0d0908">
   <meta name="description" content="Ежедневные загадки по Dota 2: угадай героя по таблице, реплике, способности или загрузочному экрану.">
   <title>Угадай героя · Broodmother</title>
   <link rel="canonical" href="https://broodmother.ru/guess/">
@@ -20,23 +20,25 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../avatar.webp">
   <script src="../js/motion-preferences.js?v=3"></script>
-  <link rel="stylesheet" href="./game.css?v=11">
+  <link rel="stylesheet" href="./game.css?v=12">
   <link rel="stylesheet" href="../css/motion.css?v=4">
-  <script type="module" src="./game.js?v=18"></script>
+  <link rel="stylesheet" href="../css/bloodmoon.css?v=2">
+  <link rel="stylesheet" href="night.css?v=2">
+  <script type="module" src="./game.js?v=19"></script>
 </head>
 <body>
-  <main>
+  <main id="riddle">
     <nav class="sitebar" aria-label="Навигация по сайту">
       <a class="back bm-back" href="../"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg><span>На главную</span></a>
-      <span class="brand">Broodmother</span>
+      <span class="brand"><svg aria-hidden="true"><use href="../img/menu-symbols.svg#angular-spider"/></svg>Broodmother</span>
     </nav>
     <header>
       <div class="hero-copy">
-        <span class="overline">✦ Ежедневная загадка · Dota 2</span>
+        <span class="overline">Ежедневная загадка · Dota 2</span>
         <h1>Угадай героя</h1>
         <p id="mode-intro">Один герой на всех. Назови любого героя, а подсказки покажут, где ты близко.</p>
       </div>
-      <div class="site-seal" aria-hidden="true"><img src="../avatar.webp" alt="" width="90" height="90"></div>
+      <img class="oracle" src="../img/hall/riddle.webp" alt="" width="508" height="1024">
     </header>
     <nav class="modes" aria-label="Режимы игры">
       <a href="#classic" aria-current="true">Классика</a><a href="#quote">Цитата</a>

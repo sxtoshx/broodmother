@@ -586,8 +586,19 @@ window.addEventListener('hashchange',()=>{
   const previous=tabs.indexOf(resultsOpen?'results':mode);
   if(!refreshDay(Date.now(),true))return;
   const current=tabs.indexOf(resultsOpen?'results':mode);
-  if(previous!==current){
-    window.BroodMotion?.enter(resultsOpen?resultsView:playView,{x:0,y:4,opacity:.83,duration:150});
+  if(previous!==current && window.BroodMotion?.enabled()){
+    const from=modeLinks[previous]?.getBoundingClientRect();
+    const tab=modeLinks[current], to=tab.getBoundingClientRect();
+    const dx=from?.width ? from.left-to.left : 0;
+    const dy=from?.width ? from.bottom-to.bottom : 0;
+    tab.style.setProperty('--tab-x',dx+'px');
+    tab.style.setProperty('--tab-y',dy+'px');
+    tab.style.setProperty('--tab-width',from?.width && to.width ? from.width/to.width : 1);
+    const direction=Math.sign(current-previous);
+    window.BroodMotion.enter($('mode-intro'),{x:direction*9,y:0,opacity:.4,duration:210});
+    window.BroodMotion.enter(resultsOpen?resultsView:playView,{
+      x:dy ? 0 : direction*18,y:dy ? direction*12 : 0,opacity:.56,duration:260
+    });
   }
 });
 function guess(hero) {

@@ -3,237 +3,284 @@
   const root = document.documentElement;
   const web = document.querySelector('.web-layer');
   if (!web || root.classList.contains('serious')) return;
+  const ctx = web.getContext('2d');
+  if (!ctx) return;
 
-  const brood = document.createElement('div');
-  brood.className = 'brood-visitor';
-  brood.setAttribute('aria-hidden', 'true');
-  for (const part of ['left', 'right', 'body']) {
-    const piece = document.createElement('span');
-    piece.className = 'brood-' + part;
-    brood.append(piece);
-  }
-  web.before(brood);
+  const nodes = [], strands = [];
+  const controls = 'button,a,input,select,textarea,dialog,[role="dialog"],.menu-btn,.bm-player,.home-controls,.hero main';
+  const available = () => !document.hidden && root.matches('.web:not(.section-open,.serious,.fx-muted)');
+  const clamp = x => Math.max(0, Math.min(1, x));
+  const mix = (a,b,t) => ({x:a.x+(b.x-a.x)*t, y:a.y+(b.y-a.y)*t});
+  const shift = (p,v,k) => ({x:p.x+v.x*k, y:p.y+v.y*k});
+  const curve = (a,c,b,t) => mix(mix(a,c,t),mix(c,b,t),t);
+  let frame, hover, grip, width, height, reach;
 
-  let strands, held, frame, lastFrame, voice;
-  let attack = [];
-  let nextTearAt = 0;
-  const tearChance = .05, tearCooldown = 60000;
-  const moving = new Set();
-  const mendAfter = 2500, mendDuration = 1100;
-  const available = () => !document.hidden && root.matches('.web:not(.web-in,.section-open,.serious,.fx-muted)');
-
-  function geometry() {
-    return Array.from(web.querySelectorAll('path'), path => {
-      const length = path.getTotalLength();
-      const count = Math.max(2, Math.ceil(length / 16));
-      const points = Array.from({length:count + 1}, (_, i) => path.getPointAtLength(i * length / count));
-      return {path, original:path.getAttribute('d'), points, closed:!path.classList.contains('web-spoke')};
-    });
+  function connect(a,b,bend) {
+    const middle = shift(mix(a,b,.5),bend,1);
+    const samples = Array.from({length:7}, (_,i) => curve(a,middle,b,i/6));
+    strands.push({a,b,bend,samples,alpha:(a.alpha+b.alpha)/2});
   }
 
-  function startle(strand) {
-    const origin = new DOMPoint(strand.startX + strand.dx, strand.startY + strand.dy).matrixTransform(web.getScreenCTM());
-    brood.style.left = (origin.x - brood.offsetWidth / 2) + 'px';
-    brood.style.top = (origin.y - brood.offsetHeight / 2) + 'px';
-    brood.style.transformOrigin = 'center';
-    const aim = Math.atan2(strand.ty, strand.tx);
-    const reach = Math.min(115, brood.offsetWidth * .42);
-    const x = Math.cos(aim) * reach, y = Math.sin(aim) * reach;
-    const lean = Math.cos(aim) * 7;
-    const duration = 2100;
-    attack = [brood.animate([
-      {opacity:0, transform:'scale(.16)', easing:'ease-out'},
-      {opacity:.72, transform:'rotate(3deg) scale(.8)', offset:.17},
-      {opacity:.86, transform:'translateY(6%) rotate(-2deg) scale(.86,.64)', offset:.32, easing:'cubic-bezier(.15,.76,.22,1)'},
-      {opacity:1, transform:`translate(${x}px,${y-32}px) rotate(${lean}deg) scale(1.64)`, offset:.46, easing:'ease-in'},
-      {opacity:.95, transform:`translate(${x*.89}px,${y+9}px) scale(1.31,1.04)`, offset:.58, easing:'ease-out'},
-      {opacity:.92, transform:`translate(${x*.77}px,${y}px) scale(1.26)`, offset:.68},
-      {opacity:.8, transform:`translate(${x*.67}px,${y*.85}px) rotate(-2deg) scale(1.19)`, offset:.78, easing:'ease-in'},
-      {opacity:0, transform:'translateY(-9%) scale(.60)'}
-    ], {duration})];
-    attack[0].addEventListener('finish', clearOrigin, {once:true});
-    for (const [i, sign] of [[0,1],[1,-1]]) {
-      attack.push(brood.children[i].animate([
-        {transform:'rotate(0deg)'}, {transform:`rotate(${-6*sign}deg)`,offset:.18},
-        {transform:`rotate(${8*sign}deg)`,offset:.32},
-        {transform:`rotate(${-13*sign}deg)`,offset:.45+i*.025},
-        {transform:`rotate(${6*sign}deg)`,offset:.6+i*.025},
-        {transform:`rotate(${-3*sign}deg)`,offset:.73}, {transform:'rotate(0deg)'}
-      ], {duration,easing:'ease-in-out'}));
-    }
-    if (!voice) voice = new Audio('sfx/g/brood.mp3');
-    voice.volume = .10;
-    voice.currentTime = 0;
-    voice.play().catch(() => {});
-  }
-
-  function clearOrigin() {
-    brood.style.removeProperty('left');
-    brood.style.removeProperty('top');
-    brood.style.removeProperty('transform-origin');
-  }
-
-  function tear(s) {
-    const now = performance.now();
-    const a = s.points[s.index-1], b = s.points[s.index+1];
-    const length = Math.hypot(b.x-a.x,b.y-a.y) || 1;
-    const tips = [-1,1].map(() => {
-      const tip = document.createElementNS(web.namespaceURI,'circle');
-      tip.setAttribute('r','2.3');
-      tip.setAttribute('fill','#cbe9fc');
-      web.append(tip);
-      return tip;
-    });
-    s.tear = {time:now, x:(b.x-a.x)/length, y:(b.y-a.y)/length, tips, summon:true};
-    nextTearAt = now + tearCooldown;
-    s.path.classList.add('web-torn');
-  }
-
-  function restore(s) {
-    s.path.setAttribute('d', s.original);
-    s.path.classList.remove('web-pulled','web-torn');
-    if (s.tear) {
-      s.tear.tips.forEach(tip => tip.remove());
-      s.path.style.removeProperty('stroke-opacity');
-      s.path.style.removeProperty('stroke-width');
-    }
-    s.tear = null;
-    moving.delete(s);
-  }
-
-  function releaseWeb() {
-    cancelAnimationFrame(frame);
-    frame = 0;
-    held = null;
-    moving.forEach(restore);
-  }
-
-  function reset() {
-    releaseWeb();
-    attack.forEach(animation => animation.cancel());
-    attack = [];
-    clearOrigin();
-    if (voice) voice.pause();
-  }
-
-  function render(now) {
-    frame = 0;
-    if (!available()) { reset(); return; }
-    const dt = Math.min(32, now - lastFrame) / 1000;
-    lastFrame = now;
-    let settling = false;
-    moving.forEach(s => {
-      const tx = s === held ? s.tx : 0, ty = s === held ? s.ty : 0;
-      const split = s.tear;
-      const age = split ? now - split.time : 0;
-      if (s === held) {
-        s.dx = tx;
-        s.dy = ty;
-      } else if (!split || age > 310) {
-        const damping = Math.exp(-8 * dt);
-        s.vx = (s.vx - s.dx * 420 * dt) * damping;
-        s.vy = (s.vy - s.dy * 420 * dt) * damping;
-        s.dx += s.vx * dt;
-        s.dy += s.vy * dt;
+  function weaveSide(sign) {
+    const rows = Math.max(5, Math.round(height / Math.min(104,reach*.68)));
+    const step = (height+48)/rows;
+    const phase = sign === 1 ? 0 : 2;
+    let previous;
+    for (let i=0; i<=rows; i++) {
+      const row = [];
+      const y = step*i-24;
+      const slope = (height*(.45+phase*.06)-y)/height;
+      const corner = Math.pow(Math.abs(i/rows*2-1),4);
+      for (const [j,f] of [-.08,.125,.32,.6,.98].entries()) {
+        const jitter = Math.sin(i*3.7+j*2+phase);
+        const inset = reach*f*(1+jitter*.12+corner*.62);
+        const x = sign === 1 ? inset : width-inset;
+        const alpha = clamp(1-Math.max(0,inset)/reach);
+        const p = {x, y:y+inset*slope*Math.min(1.12,height/reach*.62)+step*.12*Math.cos(i*2+j+phase),
+          alpha:alpha*alpha, pearl:(i*5+j*3+phase)%7 < 2, pinned:!j || i===0 || i===rows};
+        nodes.push(p);
+        row.push(p);
+        if (j) connect(row[j-1],p,{x:0,y:step*(.035+.05*jitter)});
+        if (j && previous) connect(previous[j],p,{x:sign*step*(.29+.09*jitter),y:0});
       }
-      const atRest = Math.hypot(s.dx-tx, s.dy-ty) < .35 && Math.hypot(s.vx,s.vy) < 3;
-      if (atRest && s !== held && (!split || age >= mendAfter + mendDuration)) { restore(s); return; }
-      settling ||= !atRest || !!split;
-      if (split && split.summon && age >= 280) {
-        split.summon = false;
-        startle(s);
-      }
-      const progress = Math.max(0, Math.min(1, (age - mendAfter) / mendDuration));
-      const open = 1 - progress * progress * (3 - 2 * progress);
-      const gap = split ? 22 * Math.min(1,Math.max(0,age/95)) * open : 0;
-      const anchor = s.points[s.index];
-      if (split) {
-        split.tips.forEach((tip, i) => {
-          const offset = (i ? gap : -gap);
-          tip.setAttribute('cx', anchor.x + s.dx + split.x * offset);
-          tip.setAttribute('cy', anchor.y + s.dy + split.y * offset);
-          tip.setAttribute('opacity', .88 * open);
-        });
-        if (progress > 0) {
-          const opacity = s.closed ? .14 : .22;
-          s.path.style.strokeOpacity = opacity + (.89 - opacity) * open;
-          s.path.style.strokeWidth = 1 + .75 * open;
+      previous = row;
+    }
+  }
+
+  function layout() {
+    reset();
+    width = web.clientWidth;
+    height = web.clientHeight;
+    if (!width || !height) return;
+    const ratio = Math.min(devicePixelRatio,2,Math.sqrt(4e6/(width*height)));
+    web.width = Math.round(width*ratio);
+    web.height = Math.round(height*ratio);
+    ctx.setTransform(web.width/width,0,0,web.height/height,0,0);
+    ctx.lineCap = 'round';
+    nodes.length = strands.length = 0;
+    reach = Math.min(340,Math.max(114,width*.22),width*.34);
+    weaveSide(1);
+    weaveSide(-1);
+    draw(performance.now());
+  }
+
+  function nearest(e) {
+    const x = e.clientX, y = e.clientY;
+    if (Math.min(x,width-x)>reach || e.target.closest(controls)) return;
+    let best, distance = (e.pointerType === 'touch' ? 24 : 13)**2;
+    for (const s of strands) {
+      if (s.alpha < .07 || s.motion?.torn) continue;
+      const points = s.samples;
+      for (let i=1; i<points.length; i++) {
+        const a = points[i-1], b = points[i];
+        const dx = b.x-a.x, dy = b.y-a.y;
+        const u = clamp(((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy));
+        const p = mix(a,b,u);
+        const d = (x-p.x)**2+(y-p.y)**2;
+        if (d < distance) {
+          distance = d;
+          best = {strand:s,t:(i-1+u)/(points.length-1),point:p};
         }
       }
-      const last = s.points.length - 1;
-      const d = s.points.map((p,i) => {
-        let weight = Math.max(0, 1 - Math.hypot(p.x-anchor.x,p.y-anchor.y) / 160);
-        weight *= weight * (3 - 2 * weight);
-        if (!s.closed && (i === 0 || i === last)) weight = 0;
-        const x = p.x + s.dx * weight, y = p.y + s.dy * weight;
-        if (split && i === s.index) {
-          return 'L' + (x-gap*split.x).toFixed(1) + ' ' + (y-gap*split.y).toFixed(1)
-            + 'M' + (x+gap*split.x).toFixed(1) + ' ' + (y+gap*split.y).toFixed(1);
-        }
-        const along = gap * Math.sign(i-s.index) * Math.max(0,1-Math.abs(i-s.index)/4);
-        const ox = split ? along * split.x : 0, oy = split ? along * split.y : 0;
-        return (i ? 'L' : 'M') + (x+ox).toFixed(1) + ' ' + (y+oy).toFixed(1);
-      }).join('');
-      s.path.setAttribute('d', d + (s.closed && !split ? 'Z' : ''));
-    });
-    if (settling) frame = requestAnimationFrame(render);
+    }
+    return best;
+  }
+
+  function silk(a,c,b,alpha,heat=0) {
+    ctx.beginPath();
+    ctx.moveTo(a.x,a.y);
+    ctx.quadraticCurveTo(c.x,c.y,b.x,b.y);
+    if (heat>.06) {
+      ctx.strokeStyle = '#ff641e';
+      ctx.lineWidth = 5;
+      ctx.globalAlpha = heat*.14;
+      ctx.stroke();
+    }
+    ctx.lineWidth = .95+heat*.9;
+    ctx.strokeStyle = heat>.72 ? '#fff2bf' : heat>.12 ? '#ffcd80' : '#f1bb81';
+    ctx.globalAlpha = clamp(alpha*.4+heat);
+    ctx.stroke();
+  }
+
+  function bead(p,r,alpha,light=0) {
+    if (light>.03) {
+      const radius = 16*light+5;
+      const glow = ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,radius);
+      glow.addColorStop(0,'#ffb537');
+      glow.addColorStop(.38,'#f64a165e');
+      glow.addColorStop(1,'#ff330000');
+      ctx.globalAlpha = light;
+      ctx.fillStyle = glow;
+      ctx.fillRect(p.x-radius,p.y-radius,radius*2,radius*2);
+    }
+    ctx.globalAlpha = clamp(alpha);
+    ctx.fillStyle = light ? '#fff4bd' : '#fac98a';
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,r,0,2*Math.PI);
+    ctx.fill();
+  }
+  function tension(m,now) {
+    const age = m === grip ? 0 : Math.max(0,(now-m.time)/1000);
+    if (age >= (m.torn ? 2 : .8)) {
+      m.strand.motion = null;
+      return;
+    }
+    m.age = age;
+    m.force = Math.exp(-7*age)*Math.cos(25*age);
+    const radius = Math.min(185,reach*.92);
+    for (const n of nodes) {
+      if (n.pinned) continue;
+      const d = Math.hypot(n.x-m.point.x,n.y-m.point.y)/radius;
+      if (d>=1) continue;
+      const wave = Math.exp(-6*age)*Math.cos(25*Math.max(0,age-d*.13));
+      const weight = (1-d)**2;
+      n.pos = shift(n.pos,m.offset,.57*weight*wave);
+      n.heat = Math.max(n.heat,weight*Math.abs(wave)*m.pull);
+    }
+  }
+
+  function pulled(s,a,c,b) {
+    const m = s.motion;
+    const {t,age,offset,torn,pull,force} = m;
+    const anchor = curve(a,c,b,t);
+    const target = shift(m.point,offset,1);
+    const progress = clamp((age-1.08)/.65);
+    const gap = torn ? .68*(1-progress*progress*(3-2*progress)) : 0;
+    const flash = torn ? clamp(1-Math.abs(age-1.73)/.21) : 0;
+    const heat = clamp((.44+.56*pull)*Math.exp(-5*age)+(torn ? .3*(1-progress)+flash*.65 : 0));
+    const stretch = torn ? Math.exp(-13*age)*Math.cos(19*age) : force;
+    const split = gap*(1-Math.exp(-11*age));
+    for (const end of [0,1]) {
+      const start = end ? b : a;
+      const u = t+(end-t)*split;
+      const rest = curve(a,c,b,u);
+      const tip = mix(rest,target,stretch);
+      const curl = (end ? -1 : 1)*Math.sin(31*age)*Math.exp(-6*age);
+      if (torn) {
+        tip.y += split*9+curl*offset.x*.32;
+        tip.x -= curl*offset.y*.32;
+      }
+      const control = mix(mix(start,c,end ? 1-u : u),mix(start,tip,.5),clamp(Math.abs(stretch)*pull*2));
+      control.x += (tip.x-rest.x)*.32*(1-Math.abs(stretch));
+      control.y += (tip.y-rest.y)*.32*(1-Math.abs(stretch))+split*5;
+      silk(start,control,tip,s.alpha,heat);
+      if (torn && gap>0) bead(tip,1.5+heat,heat+.34,heat);
+    }
+    if (!torn) bead(mix(anchor,target,force),1.6+pull,heat*1.6,heat);
+    else if (flash) bead(anchor,2,flash,flash);
+    if (torn && age<.46) {
+      const k = age/.46;
+      const count = document.body.classList.contains('adhd') ? 16 : 6;
+      for (let i=0; i<count; i++) {
+        const angle = i*2.4;
+        const radius = (20+i%5*9)*(1-(1-k)**3);
+        bead({x:target.x+Math.cos(angle)*radius-offset.x*k*.4,
+          y:target.y+Math.sin(angle)*radius+38*k*k-offset.y*k*.4},1.6-k,1-k,(1-k)*.56);
+      }
+    }
+  }
+
+  function draw(now) {
+    frame = 0;
+    ctx.clearRect(0,0,width,height);
+    for (const n of nodes) {
+      n.pos = n;
+      n.heat = 0;
+    }
+    let moving = false;
+    for (const s of strands) {
+      if (s.motion) tension(s.motion,now);
+      if (s.motion && s.motion!==grip) moving = true;
+    }
+    for (const s of strands) {
+      const a = s.a.pos, b = s.b.pos;
+      const c = shift(mix(a,b,.5),s.bend,1);
+      const heat = Math.max(s.a.heat,s.b.heat);
+      if (s.motion) pulled(s,a,c,b);
+      else if (hover?.strand === s) {
+        silk(a,c,b,s.alpha,.38);
+        bead(curve(a,c,b,hover.t),1.8,.95,.48);
+      } else silk(a,c,b,s.alpha,.58*heat);
+    }
+    for (const n of nodes) {
+      if (n.alpha>.04) bead(n.pos,n.pearl ? 1.75 : 1,n.alpha*(n.pearl ? .94 : .45)+n.heat,n.heat);
+    }
+    if (moving) wake();
   }
 
   function wake() {
-    if (frame || !moving.size) return;
-    lastFrame = performance.now() - 10;
-    frame = requestAnimationFrame(render);
+    if (!frame) frame = requestAnimationFrame(draw);
   }
 
-  window.addEventListener('pointermove', e => {
-    if (e.pointerType === 'touch' || !available()) return;
-    if (e.target.closest('button,a,input,dialog,.menu-btn')) { held=null; wake(); return; }
-    const bounds = web.getBoundingClientRect();
-    const x = (e.clientX - bounds.left) * web.viewBox.baseVal.width / bounds.width;
-    const y = (e.clientY - bounds.top) * web.viewBox.baseVal.height / bounds.height;
-    if (held) {
-      const dx = x - held.startX, dy = y - held.startY;
-      const distance = Math.hypot(dx,dy);
-      const limit = Math.min(135, Math.max(86, innerWidth * .09));
-      const fraction = Math.min(1, limit / (distance || 1));
-      held.tx = dx * fraction;
-      held.ty = dy * fraction;
-      if (distance > limit) {
-        held.dx = held.tx;
-        held.dy = held.ty;
-        if (performance.now() >= nextTearAt && Math.random() < tearChance) {
-          held.vx = 220 * dx / distance;
-          held.vy = 220 * dy / distance;
-          tear(held);
-        }
-        held = null;
-        wake();
-        return;
-      }
-    }
-    if (!held) {
-      strands ||= geometry();
-      let nearest, index, range = 20 * 20;
-      for (const s of strands) {
-        if (moving.has(s)) continue;
-        for (let i=1;i<s.points.length-1;i++) {
-          const p=s.points[i], distance=(p.x-x)**2+(p.y-y)**2;
-          if (distance < range) { range=distance; nearest=s; index=i; }
-        }
-      }
-      if (nearest) {
-        const point = nearest.points[index];
-        held = Object.assign(nearest,{index,startX:point.x,startY:point.y,tx:x-point.x,ty:y-point.y,dx:0,dy:0,vx:0,vy:0});
-        moving.add(held);
-        held.path.classList.add('web-pulled');
-      }
-    }
+  function highlight(hit) {
+    if (!hit && !hover) return;
+    hover = hit;
+    root.classList.toggle('silk-near',!!hit);
     wake();
-  }, {passive:true});
-  web.addEventListener('weave', () => { releaseWeb(); strands=null; });
-  document.addEventListener('pointerleave', () => { held=null; wake(); });
-  document.addEventListener('visibilitychange', reset);
-  window.addEventListener('blur', reset);
-  window.addEventListener('view:open', reset);
-  window.addEventListener('pagehide', reset);
+  }
+
+  function release(torn=false) {
+    if (!grip) return;
+    const id = grip.id;
+    grip.time = performance.now();
+    grip.torn = torn;
+    grip = null;
+    root.classList.remove('silk-held');
+    if (!torn && document.body.hasPointerCapture(id)) document.body.releasePointerCapture(id);
+    wake();
+  }
+
+  function reset() {
+    highlight(null);
+    release();
+    cancelAnimationFrame(frame);
+    frame = 0;
+    for (const s of strands) s.motion = null;
+    if (width && height) draw(performance.now());
+  }
+
+  window.addEventListener('pointerdown', e => {
+    if (!e.isPrimary) { release(); return; }
+    if (!available() || e.button!==0 || grip) return;
+    const hit = nearest(e);
+    highlight(null);
+    if (!hit) return;
+    e.preventDefault();
+    document.body.setPointerCapture(e.pointerId);
+    root.classList.add('silk-held');
+    hit.t = Math.min(.9,Math.max(.1,hit.t));
+    const {a,b,bend} = hit.strand;
+    hit.point = curve(a,shift(mix(a,b,.5),bend,1),b,hit.t);
+    grip = hit.strand.motion = {...hit,id:e.pointerId,x:e.clientX,y:e.clientY,
+      offset:{x:0,y:0},pull:0,limit:Math.min(116,reach*.48)};
+    wake();
+  });
+
+  window.addEventListener('pointermove', e => {
+    if (!available()) return;
+    if (!grip) {
+      if (e.pointerType!=='touch' && !e.buttons) highlight(nearest(e));
+      return;
+    }
+    if (grip.id!==e.pointerId) return;
+    const dx = e.clientX-grip.x, dy = e.clientY-grip.y;
+    const distance = Math.hypot(dx,dy);
+    const scale = grip.limit/Math.max(distance,grip.limit);
+    grip.offset = {x:dx*scale,y:dy*scale};
+    grip.pull = clamp(distance/grip.limit);
+    if (grip.pull>=1) release(true);
+    wake();
+  },{passive:true});
+
+  for (const event of ['pointerup','pointercancel','lostpointercapture']) {
+    window.addEventListener(event,e => {
+      if (event==='lostpointercapture' && e.target!==document.body) return;
+      if (grip?.id===e.pointerId) release();
+    });
+  }
+  web.addEventListener('weave',layout);
+  document.addEventListener('pointerleave',() => highlight(null));
+  document.addEventListener('visibilitychange',reset);
+  for (const event of ['blur','view:open','pagehide','bm:fx-change']) window.addEventListener(event,reset);
+  layout();
 })();

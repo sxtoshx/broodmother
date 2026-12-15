@@ -1,230 +1,159 @@
-/* A short-lived layer driven by the same reversible clock as the menu. */
 (function () {
   'use strict';
-  function clamp(value) { return Math.min(1, Math.max(0, value)); }
-  function mix(a, b, t) { return a + (b - a) * t; }
 
-  // Mirrored facets and four articulated legs on each side of the brood crest.
-  var legs = new Path2D(
-    'M8 -2 L39 -37 L64 -69 L52 -36 L13 7 Z ' +
-    'M12 5 L66 -27 L102 3 L65 -14 L13 14 Z ' +
-    'M14 11 L68 5 L86 46 L61 17 L12 19 Z ' +
-    'M10 15 L45 31 L37 67 L35 38 L6 21 Z'
-  );
-  var body = new Path2D('M0 -58 L22 -36 L18 -12 L10 0 L17 13 L11 29 L0 39 L-11 29 L-17 13 L-10 0 L-18 -12 L-22 -36 Z');
-  var facets = new Path2D('M0 -45 L11 -30 L0 -10 L-11 -30 Z M-12 10 L-3 15 L-5 20 Z M12 10 L3 15 L5 20 Z');
+  const out = 'cubic-bezier(.16,1,.3,1)';
+  const sweep = 'cubic-bezier(.42,0,.2,1)';
+  const rim = Array.from({length:41}, (_,i) => {
+    const x = i/20-1;
+    return [x,1-x*x];
+  });
+  const eye = rim.concat(rim.slice(1,-1).reverse().map(([x,y]) => [x,-y]));
 
-  function crest(ctx, box, t, color, label) {
-    var alpha = clamp((t - .16) / .12) * clamp((.75 - t) / .14);
-    if (!alpha) return;
-    var size = Math.min(box.width / 335, box.height / 290, 1.65);
-    var release = clamp((t - .53) / .22);
-    var spread = .66 + .34 * clamp((t - .16) / .22);
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.translate(box.x + box.width / 2, box.y + box.height / 2);
-    ctx.scale(size, size);
-    var light = ctx.createRadialGradient(0, -22, 6, 0, -22, 180);
-    light.addColorStop(0, color + 'b0');
-    light.addColorStop(1, color + '00');
-    ctx.fillStyle = light;
-    ctx.fillRect(-180, -202, 360, 360);
-    ctx.save();
-    ctx.translate(0, -29);
-    ctx.scale(1 + release * release, 1 + release * release);
-    ctx.fillStyle = color;
-    ctx.strokeStyle = '#ffffffce';
-    ctx.lineWidth = 1.4;
-    ctx.lineJoin = 'round';
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 16;
-    for (var side = -1; side <= 1; side += 2) {
-      ctx.save();
-      ctx.scale(side * spread, 1);
-      ctx.rotate((1 - spread) * .85);
-      ctx.fill(legs);
-      ctx.stroke(legs);
-      ctx.restore();
-    }
-    ctx.fill(body);
-    ctx.stroke(body);
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = '#fff';
-    ctx.fill(facets);
-    ctx.restore();
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#fff';
-    ctx.font = '800 ' + (label.length > 10 ? 34 : 43) + 'px "Site Display", "Golos UI", sans-serif';
-    ctx.fillText(label, 0, 94 + release * 30, 290);
-    ctx.restore();
+  function lens(x,y,w,h) {
+    return 'polygon(' + eye.map(([u,v]) =>
+      (x+u*w).toFixed(2)+'px '+(y+v*h).toFixed(2)+'px').join(',') + ')';
   }
 
-  function spider(ctx, x, y, angle, size) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle);
-    ctx.scale(size, size);
-    ctx.fillStyle = '#100a21';
-    ctx.strokeStyle = '#ffcaff';
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    for (var side = -1; side <= 1; side += 2) {
-      for (var leg = -3; leg <= 3; leg += 2) {
-        ctx.moveTo(0, leg);
-        ctx.lineTo(8 * side, leg * 2.8);
-        ctx.lineTo(12 * side, leg * 2);
+  function ornament(button) {
+    const layer = document.createElement('div');
+    layer.className = 'menu-silk';
+    layer.setAttribute('aria-hidden','true');
+    layer.innerHTML = `
+      <svg class="silk-rim" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="silk-metal">
+            <stop stop-color="#b23212"/>
+            <stop offset=".26" stop-color="#f8a546"/>
+            <stop offset=".5" stop-color="#fff5c3"/>
+            <stop offset=".74" stop-color="#f8a546"/>
+            <stop offset="1" stop-color="#b23212"/>
+          </linearGradient>
+          <path id="silk-lid" d="M0 500Q500 -500 1000 500Q500 1500 0 500Z"/>
+        </defs>
+        <g fill="none" stroke="url(#silk-metal)">
+          <use href="#silk-lid" stroke="#db320e" stroke-width="24" opacity=".14"/>
+          <use href="#silk-lid" stroke="#fd6416" stroke-width="8" opacity=".36"/>
+          <use href="#silk-lid" stroke-width="2.5"/>
+          <use href="#silk-lid" transform="translate(-18 -35) scale(1.036 1.07)" opacity=".72"/>
+          <path d="M85 324 Q235 70 427 -3 M573 -3 Q765 70 915 324 M85 676 Q235 930 427 1003 M573 1003 Q765 930 915 676" opacity=".62"/>
+        </g>
+      </svg>
+      <div class="silk-seal"><i></i><b></b></div>
+      <i class="silk-jewel"></i><i class="silk-jewel"></i>`;
+    const icon = button.querySelector('.sigil');
+    if (icon) layer.querySelector('.silk-seal').append(icon.cloneNode(true));
+    document.body.append(layer);
+    return layer;
+  }
+
+  window.menuSilk = function (run,origin,bar) {
+    const {button,panel,width,height,duration} = run;
+    const rect = origin.rect;
+    const x = rect.left+rect.width/2, y = rect.top+rect.height/2;
+    const cx = width/2, cy = height/2;
+    const dx = x-cx, dy = y-cy;
+    const layer = ornament(button);
+    const seal = layer.querySelector('.silk-seal');
+    const shade = document.createElement('div');
+    shade.className = 'silk-shadow';
+    shade.setAttribute('aria-hidden','true');
+    document.body.append(shade);
+
+    function track(node,frames,options) {
+      run.animations.push(node.animate(frames,{duration,fill:'both',...options}));
+    }
+
+    const aperture = [
+      {offset:0, x,y, w:0, h:0, easing:'cubic-bezier(.2,.65,.3,1)'},
+      {offset:.15, x:x-dx*.13, y:y-dy*.13, w:Math.min(190,width*.28), h:7, easing:'cubic-bezier(.38,.08,.56,.8)'},
+      {offset:.34, x:cx+dx*.22, y:cy+dy*.22, w:width*.46, h:Math.min(height*.21,width*.24), easing:'cubic-bezier(.26,.48,.18,1)'},
+      {offset:.78, x:cx, y:cy, w:width*.91, h:height*.81},
+      {offset:1, x:cx, y:cy, w:width*.91, h:height*.81}
+    ];
+    track(panel,aperture.map(({offset,x,y,w,h,easing}) => ({offset,easing,clipPath:lens(x,y,w,h)})));
+    track(layer.querySelector('.silk-rim'),aperture.map(({offset,x,y,w,h,easing}) => ({
+      offset,easing,transform:`translate(${x-cx}px,${y-cy}px) scale(${w/cx},${h/cy})`
+    })));
+    layer.querySelectorAll('.silk-jewel').forEach((gem,index) => {
+      const side = index ? 1 : -1;
+      track(gem,aperture.map(({offset,x,y,h,easing}) => ({
+        offset,easing,transform:`translate(${x-cx}px,${y-cy+side*h}px) rotate(45deg)`
+      })));
+      track(gem,[{opacity:0},{opacity:0,offset:.21},{opacity:1,offset:.34},{opacity:1}]);
+    });
+    track(shade,[{opacity:0},{opacity:.83,offset:.5},{opacity:1}]);
+    track(seal,aperture.map(({offset,x,y,easing}) => ({offset,easing,translate:`${x-cx}px ${y-cy}px`})));
+    track(seal,[
+      {transform:'scale(.24)', opacity:0, easing:out},
+      {transform:'scale(.69)', opacity:1, offset:.15, easing:sweep},
+      {transform:'scale(1)',opacity:1,offset:.41,easing:out},
+      {transform:'scale(1.34)',opacity:0,offset:.6},
+      {transform:'scale(1.34)',opacity:0}
+    ]);
+    track(seal.querySelector('i'),[{transform:'rotate(-75deg)'},{transform:'rotate(45deg)',offset:.58},{transform:'rotate(45deg)'}],{easing:out});
+    track(seal.querySelector('b'),[{transform:'scaleX(0)'},{transform:'scaleX(1)',offset:.24},{transform:'scaleX(0)',offset:.56},{transform:'scaleX(0)'}]);
+
+    if (document.body.classList.contains('adhd')) {
+      for (let i=0; i<18; i++) {
+        const spark = document.createElement('span');
+        spark.className = 'silk-ember';
+        seal.append(spark);
+        const angle = `rotate(${i*20}deg)`;
+        track(spark,[
+          {opacity:0,offset:0},
+          {transform:angle+' translateY(-.46em)',opacity:0,offset:.21},
+          {transform:angle+' translateY(-.7em)',opacity:1,offset:.33,easing:out},
+          {transform:angle+` translateY(-${1.3+i%3*.45}em) scaleY(.1)`,opacity:0,offset:.61},
+          {opacity:0}
+        ]);
       }
     }
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 5, 7, 0, 0, 2 * Math.PI);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }
 
-  window.menuSilk = function (run, color, chaos, still) {
-    var canvas = document.createElement('canvas');
-    var ctx = canvas.getContext('2d');
-    if (!ctx || !ctx.roundRect) return;
-    var w = innerWidth, h = innerHeight;
-    var resolution = Math.min(devicePixelRatio, 1.5, Math.sqrt(2400000 / (w * h)));
-    canvas.width = Math.round(w * resolution);
-    canvas.height = Math.round(h * resolution);
-    ctx.scale(resolution, resolution);
-    canvas.className = 'menu-silk';
-    canvas.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(canvas);
-    var clock = run.animations[0], frame;
-    var sectionLabel = (run.button.querySelector('.node-name') || run.button.querySelector('b')).textContent.trim();
-    function caption() {
-      return run.closing ? 'АЗАЛИНАПРИСТ' : sectionLabel;
+    function arrive(node,from,start,end=1) {
+      if (!node) return;
+      track(node,[
+        {opacity:0,transform:from,offset:0},
+        {opacity:0,transform:from,offset:start,easing:out},
+        {opacity:1,transform:'none',offset:end},
+        {opacity:1,transform:'none',offset:1}
+      ]);
     }
-    if (still) {
-      // The same signature without scale, camera movement or flashing particles.
-      run.drawCaption = function () {
-        ctx.fillStyle = '#091726';
-        ctx.fillRect(0, 0, w, h);
-        crest(ctx, {x:0, y:0, width:w, height:h}, .46, color, caption());
-      };
-      run.animations.push(canvas.animate([
-        {opacity:0}, {opacity:1, offset:.35}, {opacity:1, offset:.55}, {opacity:0}
-      ], {duration:run.duration, fill:'both', easing:'ease-in-out'}));
-      return function () { canvas.remove(); };
-    }
-    var glowSize = w < 600 ? 38 : 82;
-    var anchors = [[0,0],[.5,0],[1,0],[1,.5],[1,1],[.5,1],[0,1],[0,.5]];
 
-    function paint() {
-      var t = clamp(clock.currentTime / run.duration);
-      var alpha = clamp(t / .065) * clamp((.87 - t) / .22);
-      ctx.clearRect(0, 0, w, h);
-      if (alpha > 0) {
-        var box = run.button.getBoundingClientRect();
-        var r = Math.min(24, box.height / 4) * clamp((.84 - t) / .32);
-        var burst = clamp((t - .06) / .61);
-        var reach = 1 - Math.pow(1 - clamp((t - .02) / .19), 3);
-        var points = anchors.map(function (p) {
-          var inset = p[0] !== .5 && p[1] !== .5 ? r * .3 : 0;
-          var x = box.left + inset + p[0] * (box.width - 2 * inset);
-          var y = box.top + inset + p[1] * (box.height - 2 * inset);
-          return { x:x, y:y, dx:(w * p[0] - x) * reach, dy:(h * p[1] - y) * reach };
+    if (!run.external) {
+      arrive(bar,'translateY(-13px)',.48,.93);
+      arrive(panel.querySelector(':scope > .sec,.ph-head,.vt-title'),'translateX(-22px)',.4,.95);
+      if (panel.id==='gamesView') {
+        panel.querySelectorAll('.games .menu-btn').forEach((card,i) => {
+          const order = Math.abs(i-2);
+          const delay = width>1090 ? order*.055 : i*.04;
+          arrive(card,`perspective(900px) translateY(36px) rotateX(-9deg) rotateY(${(2-i)*6}deg) scale(.93)`,.38+delay,.84+delay);
         });
-
-        // Each strand stretches between the moving rim and a fixed screen edge.
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = color;
-        ctx.globalAlpha = alpha;
-        ctx.beginPath();
-        points.forEach(function (p, i) {
-          ctx.moveTo(p.x, p.y);
-          var bow = .085 * Math.sin(i * 3 + t * 11) * (1 - burst);
-          ctx.quadraticCurveTo(p.x + p.dx * .5 - p.dy * bow, p.y + p.dy * .5 + p.dx * bow,
-            p.x + p.dx, p.y + p.dy);
-        });
-        ctx.stroke();
-        ctx.lineWidth = 1.7;
-        ctx.globalAlpha = alpha * reach * .78;
-        ctx.strokeStyle = '#e5f7ff';
-        ctx.beginPath();
-        [.15, .36, .63, .94].forEach(function (depth) {
-          points.forEach(function (p, i) {
-            var next = points[(i + 1) % points.length];
-            ctx.moveTo(p.x + p.dx * depth, p.y + p.dy * depth);
-            ctx.quadraticCurveTo((p.x + next.x + (p.dx + next.dx) * depth * .34) / 2,
-              (p.y + next.y + (p.dy + next.dy) * depth * .34) / 2,
-              next.x + next.dx * depth, next.y + next.dy * depth);
-          });
-        });
-        ctx.stroke();
-
-        ctx.globalAlpha = alpha;
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.roundRect(box.x, box.y, box.width, box.height, r);
-        ctx.stroke();
-        var perimeter = (box.width + box.height) * 2;
-        ctx.setLineDash([perimeter * .09, perimeter * .41]);
-        ctx.lineDashOffset = -perimeter * t * 1.3;
-        ctx.strokeStyle = '#fff';
-        ctx.lineWidth = 3;
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        points.forEach(function (p, i) {
-          var x = p.x + p.dx * (1 - burst), y = p.y + p.dy * (1 - burst);
-          var glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, glowSize);
-          glow.addColorStop(0, color);
-          glow.addColorStop(1, color + '00');
-          ctx.globalAlpha = alpha * .72;
-          ctx.fillStyle = glow;
-          ctx.fillRect(p.x - glowSize, p.y - glowSize, glowSize * 2, glowSize * 2);
-          ctx.globalAlpha = alpha;
-          ctx.fillStyle = '#fff';
-          ctx.beginPath();
-          ctx.arc(x, y, 4, 0, Math.PI * 2);
-          ctx.fill();
-          for (var j = 0; j < 9; j++) {
-            var a = i * 2.1 + j * 2.4;
-            var d = burst * (24 + j * 24);
-            ctx.globalAlpha = alpha * (1 - burst);
-            ctx.fillStyle = j % 2 ? color : '#fff';
-            ctx.fillRect(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, 4, 4);
-          }
-          if (!chaos) return;
-          ctx.globalAlpha = alpha;
-          ctx.strokeStyle = i % 2 ? '#40faff' : '#ff40aa';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(p.x, p.y);
-          for (var k = 1; k < 13; k++) {
-            var jitter = Math.sin(i * 17 + k * 23 + t * 64) * 12 * reach;
-            ctx.lineTo(mix(p.x, p.x + p.dx, k / 13) + jitter, mix(p.y, p.y + p.dy, k / 13) - jitter);
-          }
-          ctx.lineTo(p.x + p.dx, p.y + p.dy);
-          ctx.stroke();
-          if (!(i % 2)) spider(ctx, p.x + p.dx * burst, p.y + p.dy * burst, t * 10 + i, 2);
-        });
-        if (chaos) {
-          var split = Math.sin(t * 37) * 15;
-          ctx.globalAlpha = alpha * .85;
-          ctx.lineWidth = 4;
-          [-1, 1].forEach(function (sign) {
-            ctx.strokeStyle = sign > 0 ? '#ff255e' : '#2cffff';
-            ctx.beginPath();
-            ctx.roundRect(box.x + split * sign, box.y, box.width, box.height, r);
-            ctx.stroke();
-          });
+      } else if (panel.id==='heroesView') {
+        const hero = panel.querySelector('.hero-panel.active');
+        if (hero) {
+          arrive(hero.querySelector('.hero-switch'),'translateY(-12px)',.47);
+          arrive(hero.querySelector('.art'),'translateX(-24px) scale(1.13)',.34);
+          arrive(hero.querySelector('.intro > :not(.art)'),'translateX(32px)',.42);
+          arrive(hero.querySelector('.abil'),'translateY(24px)',.53);
         }
-        crest(ctx, box, t, color, caption());
+      } else if (panel.id==='broodtifyView') {
+        arrive(panel.querySelector('.bt-sidebar'),'translateX(-22px)',.38);
+        arrive(panel.querySelector('.bt-hero-cover'),'translateY(24px) scale(.94)',.36);
+        arrive(panel.querySelector('.bt-hero-meta'),'translateX(32px)',.44);
+        arrive(panel.querySelector('.bt-panel:not([hidden])'),'translateY(22px)',.46);
+        arrive(document.getElementById('btPlayer'),'translateY(38px)',.44);
+      } else if (panel.id==='photosView') {
+        arrive(panel.querySelector('#gallery'),'translateY(18px) scale(1.05)',.39);
       }
-      frame = requestAnimationFrame(paint);
     }
-    paint();
-    return function () {
-      cancelAnimationFrame(frame);
-      canvas.remove();
-    };
+
+    origin.controls.forEach(({node,top}) => {
+      const delta = top-node.getBoundingClientRect().top;
+      if (delta) track(node,[{translate:`0 ${delta}px`},{translate:'0 0'}],{easing:sweep});
+    });
+    if ('KeyframeEffect' in window && 'pseudoElement' in KeyframeEffect.prototype) {
+      track(document.body,[{opacity:0},{opacity:0,offset:.38},{opacity:1,offset:.77},{opacity:1}],{pseudoElement:'::after'});
+    }
+    return () => { layer.remove(); shade.remove(); };
   };
 })();

@@ -267,7 +267,7 @@
   }
   function equalize(){
     levelFrame=0;
-    if(view.hidden||!music.current.playing||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    if(view.hidden||!music.current.playing||document.documentElement.matches('.serious,.fx-muted'))return;
     var v = music.siteLevels();
     if(v)view.querySelectorAll('.bt-row[data-playing=true] .bt-eq i').forEach(function(e,i){
       e.style.setProperty('--bt-amp',String(Math.max(.23,v[i]*.95)));
