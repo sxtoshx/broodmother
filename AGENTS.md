@@ -82,6 +82,9 @@ The servers run in Docker on the owner's host, behind HTTPS at the API origin ab
   - Add no eager third-party scripts.
 - **Global element CSS leaks:** `index.html` sets `ul{display:grid}`, `li{display:flex}` and, at ≤720px, `li{flex-direction:column}`. Scope element rules under your own container. The GTA dialog needed `#gta li{display:block}`.
 - **GTA (`js/gta.js`):**
+  - Before work on GTA VI: Добрянка, read the approved [MASTER_PLAN.md](MASTER_PLAN.md), [PROGRESS.md](docs/gta/PROGRESS.md) and [DECISIONS.md](docs/gta/DECISIONS.md). Follow the current plan in [docs/gta/stages/](docs/gta/stages/), starting with [stage 0](docs/gta/stages/00-baseline.md).
+  - Plan only the current stage. Include scope, dependencies, changes, verifiable acceptance criteria, test methods and stop conditions.
+  - Record significant decisions and their rationale in DECISIONS. Update PROGRESS with status, checks, blockers and remaining work. Close a stage only with evidence for its acceptance criteria.
   - An ES module with all state in closures and no globals. The site passes only `open({loot, saveLoot})` (Aegis and cheese from Рошан).
   - No emoji in game UI: use `ico(key)` in HTML and `drawIcon` on canvases.
   - Font: Monocraft.
