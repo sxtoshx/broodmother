@@ -1,22 +1,25 @@
+import {abilityVisuals} from './AbilityVisuals.js?v=2026121604';
+import {HeroModelLoader} from './HeroModelLoader.js?v=2026121602';
+import {heroes} from './Draft.mjs?v=2026121604';
+import {loadFootballer} from './Footballer.mjs?v=2026121502';
 import {forceField} from './EnergyField.mjs?v=2026121501';
 import {turfDetail} from './TurfDetail.js?v=2026121501';
 import {stadiumLights} from './StadiumLights.js?v=2026121501';
 import {pitchEffects} from './PitchEffects.js?v=2026121501';
 import * as T from './vendor/three.module.min.js';
-import {FIELD,shotPreview} from './core.mjs?v=2026121405';
+import {FIELD,shotPreview} from './core.mjs?v=2026121604';
 import {createSupporters} from './spectacle.mjs?v=2026121306';
 import {GLTFLoader,cloneSkeleton} from './vendor/three-gltf.mjs';
-import {AnimatedPlayer} from './PlayerController.js?v=2026121405';
+import {AnimatedPlayer} from './PlayerController.js?v=2026121502';
 import {CameraRig} from './CameraRig.js?v=2026121501';
-import {shotHitAmount} from './ShotSystem.js?v=2026121405';
+import {shotHitAmount} from './ShotSystem.js?v=2026121604';
 const modelFiles={
   stadium:new URL('./assets/stadium.glb',import.meta.url).href,
-  player:new URL('./assets/player.glb',import.meta.url).href,
   keeper:new URL('./assets/broodkeeper.glb',import.meta.url).href
 };
 async function loadModels(){
   const loader=new GLTFLoader();
-  const values=await Promise.all(Object.entries(modelFiles).map(async([name,path])=>[name,await loader.loadAsync(path)]));
+  const values=await Promise.all([loadFootballer().then(player=>['player',player]),...Object.entries(modelFiles).map(async([name,path])=>[name,await loader.loadAsync(path)])]);
   return Object.fromEntries(values);
 }
 import {buildArenaMaterials} from './pbr.mjs?v=2026121501';
@@ -125,6 +128,7 @@ export async function createView(where){
   arenaGeometry(scene,lookMat,models.stadium);
   const grass=turfDetail(scene,X,Z);
   const avatars=Array.from({length:6},(_,i)=>new AnimatedPlayer(T,i===5?models.keeper:models.player,cloneSkeleton,scene,{i,spider:i===5}));
+  const spells=abilityVisuals(scene);
   const fieldFX=forceField(scene,FIELD);
   const teams=[new T.Color(0x00f0ff),new T.Color(0xff3b5c)];
   const aura={value:0},ballTint={value:teams[0]};
@@ -145,6 +149,51 @@ export async function createView(where){
   avatars.forEach((avatar,i)=>avatar.model.traverse(o=>{
     if(o.isMesh)for(const m of [o.material].flat())rim(m,{value:teams[i<3?0:1]},i===0?aura:undefined);
   }));
+  const heroModels=new HeroModelLoader(models.player.scene,m=>rim(m,{value:teams[0]},aura));
+  let showcase=null;
+  function preview(canvas,hero){
+    if(!canvas){
+      if(showcase?.canvas){showcase.canvas=null;heroModels.select(null,null);}
+      return;
+    }
+    if(!showcase){
+      const stage=new T.Scene(),lens=new T.PerspectiveCamera(34,1,.05,30);
+      stage.background=new T.Color(0x101216);
+      const actor=new AnimatedPlayer(T,models.player,cloneSkeleton,stage);
+      const accent=basic(0xffffff);
+      msh(stage,new T.CylinderGeometry(.87,.95,.13,64),lookMat.paint(0x343b40),0,-.07);
+      msh(stage,new T.CylinderGeometry(.89,.89,.025,64),accent,0,-.035);
+      msh(stage,new T.RingGeometry(.77,.782,72),accent,0,1.02,-.52);
+      const key=new T.DirectionalLight(0xfffaff,2.7);
+      key.position.set(1,3,4);
+      const back=new T.DirectionalLight(0xffffff,3.8);
+      back.position.set(-2,1,-2);
+      stage.add(key,back,new T.HemisphereLight(0xebf4ff,0xa0abb8,1.65));
+      lens.position.set(0,1.44,4.2);lens.lookAt(0,.88,0);
+      showcase={stage,lens,actor,accent,back};
+    }
+    const {actor,accent,back}=showcase;
+    showcase.canvas=canvas;
+    heroModels.select(actor,hero);
+    accent.color.set(hero.color).multiplyScalar(2);
+    back.color.set(hero.color);
+  }
+  function drawPreview(dt){
+    const {stage,lens,actor,canvas}=showcase;
+    const source=renderer.domElement,aspect=source.width/source.height;
+    if(lens.aspect!==aspect){
+      lens.aspect=aspect;
+      lens.zoom=Math.min(1,aspect*.75);
+      lens.updateProjectionMatrix();
+    }
+    const angle=Math.sin(performance.now()*.00072)*.55;
+    actor.update({active:true,x:0,z:0,vx:0,vz:0,fx:Math.sin(angle),fz:Math.cos(angle)},0,dt);
+    heroModels.update(actor);
+    canvas.dataset.heroStatus=actor.root.userData.heroStatus;
+    renderer.render(stage,lens);
+    const w=Math.min(source.width,source.height*4/3),h=w*.75;
+    canvas.getContext('2d').drawImage(source,(source.width-w)/2,(source.height-h)/2,w,h,0,0,canvas.width,canvas.height);
+  }
   const contacts=avatars.map((avatar,i)=>{
     const v=msh(avatar.root,new T.PlaneGeometry(i===5?3.5:1.9,i===5?2.45:1.3),lookMat.contact(i===5?.73:.82),0,.014,0);
     v.rotation.x=-Math.PI/2;return v;
@@ -171,9 +220,13 @@ export async function createView(where){
   const resize=()=>{const w=where.clientWidth,h=where.clientHeight;camera.aspect=w/Math.max(1,h);camera.fov=w<h?68:59;camera.updateProjectionMatrix();renderer.setSize(w,h,false);post.resize();};
   resize();new ResizeObserver(resize).observe(where);
   function render(g,dt,{yaw=0,pitch=0,mode='menu',chargingAim=null,cheer=0}={}){
+    if(showcase?.canvas)return drawPreview(dt);
     const p=g.players[0],b=g.ball,t=g.clock;
     const reset=lastG!==g;
-    if(reset){impact=0;board=false;rig.snap();lastG=g;effects.reset();lights.refresh();lastClock=t;previewBeat=0;previewPoints=[];}
+    if(reset){
+      delete where.dataset.heroStatus;
+      heroModels.select(avatars[0],heroes.find(h=>h.id===g.heroId));
+      impact=0;board=false;rig.snap();lastG=g;effects.reset();lights.refresh();lastClock=t;previewBeat=0;previewPoints=[];}
     rig.frame(g,dt,{mode,yaw,pitch});
     aura.value=mode==='playing'&&!p.down?(g.burst||0)/.34:0;
     ballTint.value=teams[(b.owner||b.last)?.team??0];
@@ -188,7 +241,11 @@ export async function createView(where){
     else if(previewBeat>=1/16||!previewPoints.length){previewBeat=0;previewPoints=shotPreview(g,chargingAim);}
     dots.forEach((v,i)=>{const a=previewPoints[i];v.visible=!!a;if(a){v.position.set(a.x,a.y,a.z);v.material.color.setHex(Math.hypot(chargingAim.curve,chargingAim.vertical??0)>.12?0xff94be:0xe6ff80);}});
     for(const a of g.players){
-      avatars[a.i].update(a,t,mode==='playing'||mode==='menu'?dt:0);
+      avatars[a.i].update(a,t,mode==='playing'||mode==='menu'?dt:0,a.human&&(g.sprinting||g.burst>0));
+      if(a.human&&g.heroId){
+        heroModels.update(avatars[0],a);
+        where.dataset.heroStatus=avatars[0].root.userData.heroStatus;
+      }
       contacts[a.i].material.opacity=(a.i===5?.73:.96)/(1+(a.y||0));
     }
     const e=p.effect, boosting=g.burst>0&&!p.down, active=e&&['rainbow','roulette','fake','slide'].includes(e.kind);
@@ -223,6 +280,7 @@ export async function createView(where){
     }
     lastClock=t;
     orb.marker.scale.setScalar(1+Math.sin(t*6)*.1);
+    spells(g);
     effects.update(g,camera,diff);
     grass.visible=cinema;
     lights.update(cinema);
@@ -231,7 +289,13 @@ export async function createView(where){
   }
   where.dataset.rendererRevision=T.REVISION; where.dataset.shadowFilter='pcf-soft';
   where.dataset.quality=cinema?'cinema':'light';
-  return {render,setKit(color){return avatars[0].setTeamTint(color);},snap(){rig.snap();},action(e){
+  function groundTarget(){
+    const ray=new T.Raycaster();
+    ray.setFromCamera(new T.Vector2(0,0),camera);
+    return ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),new T.Vector3())??ray.ray.at(45,new T.Vector3());
+  }
+  return {render,preview,groundTarget,setKit(color){return avatars[0].setTeamTint(color);},snap(){rig.snap();},action(e){
+    if(e.type==='ultimate'&&e.name==='Mana Void'){impact=1;rig.hit(.17);}
     if(e.type==='board')board=true;
     if(e.type==='goal'||e.power>=.73||e.type==='special')impact=1;
     if(e.type==='aerial'){
@@ -242,7 +306,7 @@ export async function createView(where){
       avatars[e.who].trigger(e.kind,e.duration+.26);
     }else if(['shot','curl','special','effortShot','volley','botShot','pass','botPass','clear','lift'].includes(e.type)){
       const avatar=avatars[e.who];
-      if(!['Dive','SlideTackle','VolleyKick'].includes(avatar?.animation.forced?.name))
+      if(!['Dive','SlideTackle','VolleyKick','BicycleKick'].includes(avatar?.animation.forced?.name))
         avatar?.trigger(e.type==='volley'?'VolleyKick':'kick',e.type==='pass'?.27:.40);
       if(e.who===0)rig.hit(shotHitAmount(e.type,e.power));
     }else if(['slide','lunge','steal','botTackle'].includes(e.type))avatars[e.who??0]?.trigger('tackle',.35);

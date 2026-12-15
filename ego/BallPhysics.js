@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import {applyBallKick,spinVector,MAGNUS_STRENGTH} from './ShotSystem.js?v=2026121405';
+import {applyBallKick,spinVector,MAGNUS_STRENGTH} from './ShotSystem.js?v=2026121604';
 import {ARENA,buildArena} from './ArenaPhysics.js?v=1';
 /** A small, autonomous Rapier world for the free football and static arena. */
 let engine=null, initializing=null, defaultField=null;
@@ -118,5 +118,20 @@ export function createBallPhysics(field=defaultField){
   function dispose(){
     if(disposed)return;disposed=true;eventQueue.free();world.free();
   }
-  return {advance,kick,dispose,angularVelocity:()=>ball.angvel()};
+  let wall,current;
+  const hook=new R.Ball(.36),identity={x:0,y:0,z:0,w:1};
+  function hookTouches(a,b){
+    return hook.intersectsShape({x:a.x,y:.56,z:a.z},identity,coll.shape,{x:b.x,y:b.y,z:b.z},identity);
+  }
+  function barrier(a){
+    if(a===current)return;
+    if(wall){types.delete(wall.handle);world.removeCollider(wall,true);wall=null;}
+    current=a;
+    if(!a)return;
+    wall=world.createCollider(R.ColliderDesc.cuboid(2.5,1.1,.2)
+      .setTranslation(a.x,1.1,a.z).setRotation({x:0,y:Math.sin(a.yaw/2),z:0,w:Math.cos(a.yaw/2)})
+      .setRestitution(.91).setFriction(.05));
+    types.set(wall.handle,'board');
+  }
+  return {advance,kick,dispose,barrier,hookTouches,angularVelocity:()=>ball.angvel()};
 }

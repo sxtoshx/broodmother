@@ -39,7 +39,7 @@ export function shotVelocity(g,aim,power,multiplier=1,air=false){
   const {speed,finalDir,ballSpin}=trajectory(cameraDir,power,spinOffset,multiplier);
   return {x,z,cameraDir,spinOffset,multiplier,ballSpin,power,
     speed:speed*Math.hypot(finalDir.x,finalDir.z),lift:speed*finalDir.y,
-    spin:spinOffset.x,spinY:spinOffset.y,effort:g.chargeEffort,flow:g.flow>0};
+    spin:spinOffset.x,spinY:spinOffset.y,effort:g.chargeEffort};
 }
 export function shotHitAmount(kind,power=0){
   if(kind==='special'||kind==='effortShot')return .17;

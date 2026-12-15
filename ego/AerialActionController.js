@@ -1,5 +1,6 @@
-import {VOLLEY,inAir,range} from './VolleyDetector.js?v=2026121405';
-import {shotVelocity} from './ShotSystem.js?v=2026121405';
+import {charged,consume} from './HeroAbilitySystem.js?v=2026121604';
+import {VOLLEY,inAir,range} from './VolleyDetector.js?v=2026121604';
+import {shotVelocity} from './ShotSystem.js?v=2026121604';
 import {ARENA} from './ArenaPhysics.js?v=1';
 
 export const AIR=Object.freeze({
@@ -30,7 +31,7 @@ export function resetAir(g){
   for(const p of g.players){p.aerial=null;p.y=p.vy=0;p.flick=false;}
 }
 function eligible(g,p){
-  return p.active&&!p.keeper&&!p.aerial&&p.down<=0&&p.cd<=0&&
+  return p.active&&(!p.keeper||p.human&&charged(g))&&!p.aerial&&p.down<=0&&p.cd<=0&&
     (!p.effect||p.flick)&&!p.intercept&&(!p.human||!g.isExhausted);
 }
 function launch(g,p,target,input){
@@ -50,6 +51,7 @@ function launch(g,p,target,input){
   p.effect=null;p.flick=false;p.fx=fx;p.fz=fz;
   p.aerial={kind,input,startDistance,elapsed:0,duration,height,
     fromX:p.x,fromZ:p.z,toX:target.x-fx*VOLLEY.leg,toZ:target.z-fz*VOLLEY.leg};
+  if(p.human&&charged(g)){p.aerial.enchanted=true;consume(g);}
   g.events.push({type:'aerial',who:p.i,kind,duration:duration+.32});
 }
 export function prepareAir(g,detector,dt){
@@ -121,13 +123,12 @@ export function resolveAir(g,strike){
     }else{
       const power=p.human?(g.charging?g.charge:a.input.charge):.55;
       const offset=p.human&&g.charging?g.spinOffset:{x:aim.curve,y:aim.vertical};
-      const k=shotVelocity(g,{...aim,curve:offset.x,vertical:offset.y},power,AIR[a.kind],true);
+      const k=shotVelocity(g,{...aim,curve:offset.x,vertical:offset.y},power,AIR[a.kind]*(p.human&&g.positionId==='striker'?1.1:1),true);
       hit=strike(g,p,k,k.speed,k.lift,'airContact',k.spin,k.spinY,power,1.46);
     }
     if(!hit)continue;
     if(p.human){
       if(pass&&!header)g.passes++;else g.shots++;
-      g.ego=Math.min(1,g.ego+.12);
       if(!pass)g.hitstop=AIR.hitstop;
     }
     g.events.push({type:'airHit',kind:a.kind,who:p.i});

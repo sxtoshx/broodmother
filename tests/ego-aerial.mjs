@@ -1,7 +1,7 @@
 import * as R from '../ego/vendor/rapier.mjs';
 
-import {initializeBallPhysics,createBallPhysics} from '../ego/BallPhysics.js?v=2026121405';
-import {FIELD,createMatch,pass,feint,step,beginShot,endShot,disposeMatch,drain} from '../ego/core.mjs?v=2026121405';
+import {initializeBallPhysics,createBallPhysics} from '../ego/BallPhysics.js?v=2026121604';
+import {FIELD,createMatch,pass,feint,step,beginShot,endShot,disposeMatch,drain} from '../ego/core.mjs?v=2026121604';
 import assert from 'node:assert/strict';
 await initializeBallPhysics(R,FIELD);
 const dt=1/120;

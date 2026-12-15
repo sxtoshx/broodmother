@@ -1,4 +1,4 @@
-import {PHYSICS_STEP as dt} from './BallPhysics.js?v=2026121405';
+import {PHYSICS_STEP as dt} from './BallPhysics.js?v=2026121604';
 import {spend,STAMINA} from './StaminaSystem.js?v=2';
 
 export const REACH=Object.freeze({radius:2.8,horizon:.25,deltaV:9,cooldown:.55});

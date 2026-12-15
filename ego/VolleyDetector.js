@@ -1,4 +1,5 @@
-import {createBallPhysics,PHYSICS_STEP} from './BallPhysics.js?v=2026121405';
+import {reachBonus} from './HeroAbilitySystem.js?v=2026121604';
+import {createBallPhysics,PHYSICS_STEP} from './BallPhysics.js?v=2026121604';
 
 export const VOLLEY_HORIZONTAL_RADIUS=4.8;
 export const VOLLEY_HEIGHT_RANGE=[.6,3.8];
@@ -10,7 +11,7 @@ export const VOLLEY=Object.freeze({
 });
 
 export const inAir=b=>!b.owner&&b.y>=VOLLEY.minY&&b.y<=VOLLEY.maxY;
-export const range=(g,p)=>p.human&&(g.effort>0||g.sprinting||g.burst>0)?VOLLEY.effortRadius:VOLLEY.radius;
+export const range=(g,p)=> (p.human&&(g.effort>0||g.sprinting||g.burst>0)?VOLLEY.effortRadius:VOLLEY.radius)*(p.human?reachBonus(g):1);
 const matches=(a,b)=>a&&['x','y','z','vx','vy','vz','spin','spinY'].every(k=>Math.abs(a[k]-b[k])<.001);
 
 // Keep the preview world one prediction horizon ahead. Rebuild only after a discontinuity
@@ -23,6 +24,9 @@ export class VolleyDetector {
   }
   dispose(){this.world.dispose();}
   scan(g,step=PHYSICS_STEP){
+    if(this.wall!==g.effects?.Fissure){
+      this.wall=g.effects?.Fissure;this.world.barrier(this.wall);this.valid=false;
+    }
     const count=Math.round(VOLLEY.horizon/step);
     if(step!==this.step){
       this.step=step;this.valid=false;
@@ -59,7 +63,7 @@ export class VolleyDetector {
     if(!inAir(target)||b.last===p&&b.free>ticks*step)return null;
     const distance=Math.hypot(target.x-p.x,target.z-p.z);
     // Launch at 3.5 m, or lead a fast ball crossing the player before impact.
-    if(d>VOLLEY.trigger){
+    if(d>VOLLEY.trigger*(p.human?reachBonus(g):1)){
       const crosses=(b.x-p.x)*(target.x-p.x)+(b.z-p.z)*(target.z-p.z)<=0;
       if(d>range(g,p)||!crosses)return null;
     }

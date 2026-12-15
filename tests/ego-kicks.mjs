@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import * as R from '../ego/vendor/rapier.mjs';
-import {initializeBallPhysics,PHYSICS_STEP as dt,createBallPhysics} from '../ego/BallPhysics.js?v=2026121405';
-import {createMatch,disposeMatch,step,beginShot,endShot,FIELD,drain} from '../ego/core.mjs?v=2026121405';
-import {applyBallKick,shotVelocity} from '../ego/ShotSystem.js?v=2026121405';
+import {initializeBallPhysics,PHYSICS_STEP as dt,createBallPhysics} from '../ego/BallPhysics.js?v=2026121604';
+import {createMatch,disposeMatch,step,beginShot,endShot,FIELD,drain} from '../ego/core.mjs?v=2026121604';
+import {applyBallKick,shotVelocity} from '../ego/ShotSystem.js?v=2026121604';
 
 await initializeBallPhysics(R,FIELD);
 const aim={x:0,z:-1},speed=b=>Math.hypot(b.vx,b.vy,b.vz);

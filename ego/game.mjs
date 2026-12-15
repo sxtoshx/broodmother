@@ -1,13 +1,16 @@
+import {abilityHud} from './AbilityVisuals.js?v=2026121604';
+import {mountDraft,heroes} from './Draft.mjs?v=2026121604';
 import {setupMouseLook} from './MouseLook.js?v=2';
 import {mountArenaConsole} from './ArenaConsole.js?v=1';
 import {ArenaRadio} from './ArenaRadio.js?v=2026121307';
-import {createMatch,disposeMatch,step,beginShot,endShot,cancelShot,pass,tackle,activate,drain,dist,clamp,FIELD,canKick,isVolley,feint} from './core.mjs?v=2026121405';
-import {createView} from './SceneSetup.js?v=2026121501';
-import {initializeBallPhysics,PHYSICS_STEP} from './BallPhysics.js?v=2026121405';
+import {castAbility,createMatch,disposeMatch,step,beginShot,endShot,cancelShot,pass,tackle,activate,drain,dist,clamp,FIELD,canKick,isVolley,feint} from './core.mjs?v=2026121604';
+import {createView} from './SceneSetup.js?v=2026121604';
+import {initializeBallPhysics,PHYSICS_STEP} from './BallPhysics.js?v=2026121604';
 import * as RAPIER from './vendor/rapier.mjs';
 const $=id=>document.getElementById(id);
-const ui=Object.fromEntries(['arena','pitch','pause','quality','mute','mapframe','radar','cross','flash','chant','matchhud','stamText','egoText','stamina','ego','shotMeter','power','bend','hint','skillState','radioPanel','radioStatus','radioTitle','radioPrev','radioToggle','radioNext','radioVolume','touch','stick','overlay','serial','title','intro','start','practice','manual','foot','home','away','clock'].map(id=>[id,$(id)]));
+const ui=Object.fromEntries(['arena','pitch','pause','quality','mute','mapframe','radar','cross','flash','chant','matchhud','stamText','ultText','stamina','ult','shotMeter','power','bend','hint','skillState','radioPanel','radioStatus','radioTitle','radioPrev','radioToggle','radioNext','radioVolume','touch','stick','overlay','serial','title','intro','start','practice','manual','foot','home','away','clock'].map(id=>[id,$(id)]));
 const keys=new Set(), touchInput={x:0,z:0,sprint:false};
+const drawAbilities=abilityHud($('abilities'),useSkill);
 const radar=ui.radar.getContext('2d');
 const label=(el,value)=>{const s=String(value);if(el.textContent!==s)el.textContent=s;};
 const touchMode=matchMedia('(pointer:coarse)').matches;
@@ -15,6 +18,7 @@ document.body.classList.toggle('touch',touchMode);
 let game,view,mode='menu',yaw=0,pitch=0,ballCam=false,last=performance.now(),acc=0,headlineUntil=0,lastTouch=null, nextRadar=0;
 let muted=false,audio=null,chantAudio=null,chantUntil=0,chantAt=0,nextChant=0;
 let chargeAim=null,chargeSpin={x:0,y:0},lastMove={x:0,z:-1},pad=null,padFormer=[],padShot=false;
+const draft=mountDraft((canvas,hero)=>view?.preview(canvas,hero),selection=>start(false,selection));
 const ops=mountArenaConsole({
   ready:()=>Boolean(view&&game),
   launch:practice=>start(practice),
@@ -63,7 +67,7 @@ function soundLabel(){
   ui.mute.setAttribute('aria-label',muted?'Включить звук':'Выключить звук');
   ui.mute.setAttribute('aria-pressed',String(!muted));
 }
-function freshMatch(practice=false){if(game)disposeMatch(game);game=createMatch(practice);}
+function freshMatch(practice=false,selection){if(game)disposeMatch(game);game=createMatch(practice,selection);}
 ui.start.disabled=ui.practice.disabled=true;
 ui.intro.textContent='Загружаем модели арены и физику мяча…';
 try{
@@ -95,7 +99,7 @@ document.addEventListener('ego:lobby-visible',()=>ops?.unblock(),{once:true});
 if(!ui.arena.inert)ops?.unblock();
 function beep(type){
   if(muted||!audio||audio.state!=='running')return;
-  const patterns={volley:[[120,.095],[330,.16]],effortShot:[[100,.11],[220,.17]],deflect:[[185,.065]],roulette:[[225,.09],[455,.11]],fake:[[260,.07],[143,.075]],rainbow:[[280,.07],[440,.08],[680,.19]],knockdown:[[106,.17]],slide:[[87,.12]],botPass:[[285,.055]],shot:[[150,.11]],curl:[[170,.12],[275,.1]],save:[[127,.08]],spiderSave:[[120,.13],[85,.1]],woodwork:[[805,.12],[320,.09]],ground:[[82,.034]],pass:[[335,.075]],control:[[430,.045]],board:[[100,.045]],steal:[[188,.06],[310,.085]],flow:[[240,.12],[390,.14],[640,.2]],goal:[[300,.11],[450,.12],[640,.18]],special:[[115,.14],[460,.2]],end:[[480,.1],[320,.18]]};
+  const patterns={volley:[[120,.095],[330,.16]],effortShot:[[100,.11],[220,.17]],deflect:[[185,.065]],roulette:[[225,.09],[455,.11]],fake:[[260,.07],[143,.075]],rainbow:[[280,.07],[440,.08],[680,.19]],knockdown:[[106,.17]],slide:[[87,.12]],botPass:[[285,.055]],shot:[[150,.11]],curl:[[170,.12],[275,.1]],save:[[127,.08]],spiderSave:[[120,.13],[85,.1]],woodwork:[[805,.12],[320,.09]],ground:[[82,.034]],pass:[[335,.075]],control:[[430,.045]],board:[[100,.045]],steal:[[188,.06],[310,.085]],ultimateReady:[[660,.08],[880,.09],[1320,.24]],ultimate:[[240,.12],[390,.14],[640,.2]],goal:[[300,.11],[450,.12],[640,.18]],special:[[115,.14],[460,.2]],end:[[480,.1],[320,.18]]};
   const notes=patterns[type];if(!notes)return;let t=audio.currentTime;
   for(const [hz,d] of notes){
     const o=audio.createOscillator(),gain=audio.createGain();o.type=type==='special'?'sawtooth':'triangle';o.frequency.setValueAtTime(hz,t);o.frequency.exponentialRampToValueAtTime(Math.max(45,hz*.57),t+d);
@@ -134,6 +138,7 @@ function padFrame(dt){
   try{pad=Array.from(navigator.getGamepads?.()??[]).find(p=>p?.connected&&p.mapping==='standard')??null;}catch{pad=null;}
   if(!pad){checkPads=false;if(padShot){cancelShot(game);padShot=false;}padFormer=[];return;}
   const pressed=i=>!!pad.buttons[i]?.pressed,edge=i=>pressed(i)&&!padFormer[i];
+  if(draft.pad(edge)){padFormer=Array.from(pad.buttons,b=>b.pressed);return;}
   const trigger=(pad.buttons[7]?.value??0)>.16;
   if(mode==='playing'){
     if(edge(9)){pause();}else{
@@ -143,7 +148,7 @@ function padFrame(dt){
       moveCam(axis(2)*590*dt,axis(3)*490*dt);
       if(edge(0))movementPass();if(edge(2))tackle(game,aim(),playerInput().sprint);
       if(edge(1))attemptSkill('roulette');if(edge(3))attemptSkill('rainbow');if(edge(13))attemptSkill('fake');if(edge(11))ballCam=!ballCam;
-      if(edge(12))activate(game);
+      if(edge(12))activate(game,aim());
     }
   }else if(mode==='paused'&&(edge(9)||edge(0)))resume();
   else if(mode==='menu'){if(edge(0))start(false);else if(edge(3))start(true);}
@@ -167,14 +172,23 @@ function setMode(m){
   if(m!=='playing'){clearInputs();cancelShot(game);mouse.reset();stopChant();ui.flash.textContent='';}
 }
 function menu(){
+  ops?.applyKit();
   setMode('menu');ui.serial.innerHTML='<span></span> ДОБРЯНКА ROLEPLAY <i>// 01</i>';
   ui.title.className='';ui.title.innerHTML='EGO<span>ARENA</span>';
   ui.intro.textContent='Аркадный футбол 3×3. Обойди защиту финтом, подкрути мяч и проверь, возьмёт ли его Брудмама.';
   ui.start.innerHTML='ИГРАТЬ 3×3 <span>01</span>';ui.practice.innerHTML='ТРЕНИРОВКА <span>02</span>';ui.manual.hidden=false;ui.foot.hidden=false;
 }
-function start(practice){
+function start(practice,selection){
   if(!view)return;
-  freshMatch(practice);yaw=0;pitch=0;ballCam=false;acc=0;lastMove={x:0,z:-1};setMode('playing');view.snap();ui.start.blur();ui.practice.blur();hud();
+  if(!practice&&!selection){draft.open();return;}
+  freshMatch(practice,selection);
+  const hero=heroes.find(h=>h.id===game.heroId);
+  ui.arena.dataset.heroId=game.heroId??'';
+  ui.arena.dataset.positionId=game.positionId??'';
+  if(hero)view.setKit(parseInt(hero.color.slice(1),16));
+  else ops?.applyKit();
+  $('draft-keys').textContent=hero?hero.name.toUpperCase()+' · Q/E приёмы · R ULT · T камера':'R ULT · Y радуга · V обманный замах';
+  yaw=0;pitch=0;ballCam=false;acc=0;lastMove={x:0,z:-1};setMode('playing');view.snap();ui.start.blur();ui.practice.blur();hud();
   say(practice?'ТРЕНИРОВКА':'МЯЧ В ИГРЕ',.9);
   audioReady();chant();
   if(!touchMode)mouse.request();
@@ -227,9 +241,15 @@ document.addEventListener('keydown',e=>{
     return;
   }
   if(e.ctrlKey||e.altKey||e.metaKey)return;
-  if(!['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyB','KeyZ','KeyX','KeyF','KeyG','KeyC','KeyR','KeyV','Space','KeyQ','KeyE','KeyP','Escape'].includes(e.code))return;
+  if(!['KeyY','KeyT','KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyB','KeyZ','KeyX','KeyF','KeyG','KeyC','KeyR','KeyV','Space','KeyQ','KeyE','KeyP','Escape'].includes(e.code))return;
   if(e.code==='Space'&&document.activeElement?.tagName==='BUTTON')return;
   e.preventDefault();keys.add(e.code);if(e.repeat)return;
+  if(game.heroId&&['KeyQ','KeyE','KeyR','KeyT'].includes(e.code)){
+    if(e.code==='KeyT'){ballCam=!ballCam;return;}
+    if(e.code==='KeyR'){if(!activate(game,aim()))say('НУЖНО 100% ULT',.8);return;}
+    useSkill(e.code==='KeyQ'?0:1);
+    return;
+  }
   switch(e.code){
     case 'Escape':case 'KeyP':pause();break;
     case 'KeyZ':chargeShot();break;
@@ -237,9 +257,9 @@ document.addEventListener('keydown',e=>{
     case 'KeyX':movementPass();break;
     case 'Space':case 'KeyF':tackle(game,aim(),playerInput().sprint);break;
     case 'KeyC':attemptSkill('roulette');break;
-    case 'KeyR':attemptSkill('rainbow');break;
+    case 'KeyY':attemptSkill('rainbow');break;
     case 'KeyV':attemptSkill('fake');break;
-    case 'KeyE':activate(game);break;
+    case 'KeyR':activate(game,aim());break;
     case 'KeyQ':ballCam=!ballCam;break;
   }
 });
@@ -269,7 +289,7 @@ for(const button of ui.touch.querySelectorAll('button')){
   button.addEventListener('pointerdown',e=>{
     if(mode!=='playing')return;
     e.preventDefault();button.setPointerCapture(e.pointerId);
-    if(act==='shoot')chargeShot();if(act==='sprint')touchInput.sprint=true;if(act==='pass')movementPass();if(act==='stance')touchInput.stance=true;if(act==='tackle')tackle(game,aim());if(act==='slide')tackle(game,aim(),true);if(act==='ego')activate(game);
+    if(act==='shoot')chargeShot();if(act==='sprint')touchInput.sprint=true;if(act==='pass')movementPass();if(act==='stance')touchInput.stance=true;if(act==='tackle')tackle(game,aim());if(act==='slide')tackle(game,aim(),true);if(act==='ultimate')activate(game,aim());
     if(act==='roulette'||act==='rainbow'||act==='fake')attemptSkill(act);
   });
   button.addEventListener('pointerup',()=>{if(act==='shoot')releaseShot();if(act==='sprint')touchInput.sprint=false;if(act==='stance')touchInput.stance=false;});
@@ -278,13 +298,21 @@ for(const button of ui.touch.querySelectorAll('button')){
 window.addEventListener('blur',()=>{if(mode==='playing')pause();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='playing')pause();});
 
+function useSkill(index){
+  if(mode!=='playing')return;
+  castAbility(game,index,aim(),playerInput(),view.groundTarget());
+}
 function hud(){
+  drawAbilities(game);
   ui.arena.classList.toggle('exhausted',game.isExhausted);
   ops?.sample(game.players[0].x,game.players[0].z);
   label(ui.home,game.score[0]);label(ui.away,game.score[1]);
   const secs=Math.ceil(game.time);label(ui.clock,game.practice?'ТРЕН':`${Math.floor(secs/60)}:${String(secs%60).padStart(2,'0')}`);
   ui.stamina.style.transform=`scaleX(${game.stamina/100})`;label(ui.stamText,`${Math.round(game.stamina)}%`);
-  ui.ego.style.transform=`scaleX(${game.flow>0?game.flow/6:game.ego})`;label(ui.egoText,game.flow>0?'АКТИВНО':game.ego>=.999?'E · ГОТОВО':`${Math.floor(game.ego*100)}%`);
+  const readyUlt=game.ultimate===100;
+  ui.ult.style.transform='scaleX('+game.ultimate/100+')';
+  ui.ult.closest('.meter').classList.toggle('charged',readyUlt);
+  label(ui.ultText,readyUlt?'ULTIMATE READY [R]':game.ultimate+'%');
   ui.shotMeter.hidden=!game.charging;ui.power.style.transform=`scaleX(${game.charge})`;
   const bend=game.charging?currentCurve():0;
   label(ui.bend,Math.abs(bend)<.12?'ПРЯМО':bend>0?'ПОДКРУТКА ВПРАВО':'ПОДКРУТКА ВЛЕВО');
@@ -321,7 +349,10 @@ function action(e){
   beep(e.type);view?.action(e);
   if(e.type==='goal'){say(e.team===0?'ГОООЛ!':'КРАСНЫЕ ЗАБИЛИ',1.45);chant();}
   if(e.type==='spiderSave')say('СЕЙВ BROODMOTHER',.72);
-  if(e.type==='flow')say('РЕЖИМ ЭГО',.88);
+  if(e.type==='ultimate'){
+    say(e.name.toUpperCase(),.85);
+    ui.arena.animate([{filter:'brightness(2.3) saturate(1.7)'},{filter:'brightness(1)'}],{duration:230,easing:'ease-out'});
+  }
   if(e.type==='steal'&&ui.flash.textContent!=='СБИТ С НОГ!')say('ПЕРЕХВАТ',.72);
   if(e.type==='knockdown'&&e.who===0)say('СБИТ С НОГ!',1.0);
   if(e.type==='knockdown'&&e.target===0)say('ТЕБЯ СБИЛИ',1.0);
@@ -329,7 +360,7 @@ function action(e){
   if(e.who===0&&e.type==='roulette')say('РУЛЕТКА',.85);
   if(e.who===0&&e.type==='fake')say('ЛОЖНЫЙ ЗАМАХ',.85);
   if(e.who===0&&e.type==='rainbow')say('РАДУГА',.85);
-  if(e.type==='special'&&e.who===0)say('ЭГО-УДАР',.85);
+  if(e.type==='special'&&e.who===0)say('ULT-УДАР',.85);
   if(e.type==='curl')say('КРУЧЁНЫЙ!',.72);
   if(e.type==='effortShot')say('УДАР С УСИЛИЕМ',.85);
   if(e.type==='volley')say('С ЛЁТА!',.85);

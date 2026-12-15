@@ -7,6 +7,7 @@
 <link rel="icon" href="../favicon.png"><link rel="stylesheet" href="style.css?v=2026121402">
 <link rel="stylesheet" href="loading.css?v=2">
 <link rel="stylesheet" href="industrial-ui.css?v=1">
+<link rel="stylesheet" href="draft.css?v=2026121604">
 </head>
 <body>
 <section id="arena-loading" class="arena-loading" aria-label="Загрузка EGO Arena">
@@ -48,17 +49,18 @@
 <div id="flash" aria-live="polite"></div>
 <div id="chant" hidden aria-live="polite"></div>
 <div id="matchhud" hidden>
+  <div id="abilities" hidden></div>
   <div class="meters"><div class="player-name"><span>07</span> ТВОЙ ИГРОК</div>
   <div class="meter"><div><label>РЫВОК</label><span id="stamText"></span></div><i><b id="stamina"></b></i></div>
-  <div class="meter ego"><div><label>ЭГО</label><span id="egoText">E</span></div><i><b id="ego"></b></i></div>
+  <div class="meter ult"><div><label>ULTIMATE</label><span id="ultText">0%</span></div><i><b id="ult"></b></i></div>
   <div class="meter shot" id="shotMeter" hidden><div><label>СИЛА УДАРА</label><span id="bend">ПРЯМО</span></div><i><b id="power"></b></i></div></div>
   <div id="skillState">ВОЗЬМИ МЯЧ ДЛЯ ФИНТА</div>
   <div id="hint">ДОГОНИ МЯЧ</div>
-  <div class="shortkeys"><b>WASD</b> бег <b>SHIFT</b> рывок <b>ЛКМ</b> удар <b>ПКМ</b> пас / головой <b>B</b> навес <b>F</b> отбор <b>⇧+F</b> подкат<br><b>C</b> рулетка <b>R</b> радуга <b>V</b> обманный замах</div>
+  <div class="shortkeys"><b>WASD</b> бег <b>SHIFT</b> рывок <b>ЛКМ</b> удар <b>ПКМ</b> пас / головой <b>B</b> навес <b>F</b> отбор <b>⇧+F</b> подкат<br><b>C</b> рулетка <span id="draft-keys"><b>Y</b> радуга <b>V</b> обманный замах</span></div>
 </div>
 <div id="touch" hidden aria-label="Сенсорное управление">
   <div id="stick" aria-label="Джойстик"><i></i></div>
-  <div class="touch-actions"><button data-act="roulette">РУЛЕТКА</button><button data-act="rainbow">РАДУГА</button><button data-act="fake">ЗАМАХ</button><button data-act="slide">ПОДКАТ</button><button data-act="ego">ЭГО</button><button data-act="stance">ПРИЁМ</button><button data-act="sprint">РЫВОК</button><button data-act="tackle">ОТБОР</button><button data-act="pass">ПАС</button><button data-act="shoot">УДАР</button></div>
+  <div class="touch-actions"><button data-act="roulette">РУЛЕТКА</button><button data-act="rainbow">РАДУГА</button><button data-act="fake">ЗАМАХ</button><button data-act="slide">ПОДКАТ</button><button data-act="ultimate">ULT</button><button data-act="stance">ПРИЁМ</button><button data-act="sprint">РЫВОК</button><button data-act="tackle">ОТБОР</button><button data-act="pass">ПАС</button><button data-act="shoot">УДАР</button></div>
 </div>
 <section id="overlay" class="overlay">
 <div class="ops-grid" aria-hidden="true"></div>
@@ -150,11 +152,11 @@
 <h1 id="title">EGO<span>ARENA</span></h1>
 <p id="intro">Аркадный футбол 3×3. Обойди защиту финтом, подкрути мяч и проверь, возьмёт ли его Брудмама.</p>
 <div id="menuBtns"><button id="start" type="button" disabled class="primary">ИГРАТЬ 3×3 <span>01</span></button><button id="practice" type="button" disabled class="secondary">ТРЕНИРОВКА <span>02</span></button></div>
-<details id="manual"><summary>УПРАВЛЕНИЕ</summary><div class="manual-body"><p><b>WASD</b> движение · <b>Мышь / ← →</b> камера · <b>Shift</b> рывок · <b>ЛКМ / Z</b> зажми и отпусти для удара · При зарядке центр прицела фиксируется: мышь / стрелки двигают точку вращения. Вверх — навес, вниз — нырок. <b>ПКМ / X</b> пас / головой · <b>B / G + пас</b> навес · <b>G</b> приём / стойка дриблинга · <b>F</b> отбор · <b>Shift + F</b> подкат · <b>C</b> рулетка (A/D задаёт сторону) · <b>R</b> радуга · <b>V</b> ложный замах · <b>E</b> режим ЭГО · <b>Q</b> камера на мяч · <b>Esc / P</b> пауза.</p><p><b>Геймпад:</b> левый стик — бег, правый — камера или вращение при зажатом RT/R2. A/✕ — пас, RB/R1 — рывок, LB/L1 — приём и стойка, LB/L1 + пас — навес, X/□ — отбор, B/○ — рулетка, Y/△ — радуга.</p><p><b>M / 2</b> — Добрянка FM · <b>1 / 3</b> — сменить трек · <b>Esc / P</b> — пауза и доступ к громкости. Для радио нужен интернет.</p><p>На телефоне веди игрока джойстиком, поворачивай камеру свайпом по полю.</p></div></details>
+<details id="manual"><summary>УПРАВЛЕНИЕ</summary><div class="manual-body"><p><b>WASD</b> движение · <b>Мышь / ← →</b> камера · <b>Shift</b> рывок · <b>ЛКМ / Z</b> зажми и отпусти для удара · При зарядке центр прицела фиксируется: мышь / стрелки двигают точку вращения. Вверх — навес, вниз — нырок. <b>ПКМ / X</b> пас / головой · <b>B / G + пас</b> навес · <b>G</b> приём / стойка дриблинга · <b>F</b> отбор · <b>Shift + F</b> подкат · <b>C</b> рулетка (A/D задаёт сторону) · <b>V</b> ложный замах · В матче <b>Q / E</b> приёмы героя · <b>R</b> ULTIMATE · <b>T</b> камера на мяч. На тренировке <b>R</b> Chaos Meteor · <b>Y</b> радуга · <b>Q</b> камера на мяч · <b>Esc / P</b> пауза.</p><p><b>Геймпад:</b> левый стик — бег, правый — камера или вращение при зажатом RT/R2. A/✕ — пас, RB/R1 — рывок, LB/L1 — приём и стойка, LB/L1 + пас — навес, X/□ — отбор, B/○ — рулетка, Y/△ — радуга.</p><p><b>M / 2</b> — Добрянка FM · <b>1 / 3</b> — сменить трек · <b>Esc / P</b> — пауза и доступ к громкости. Для радио нужен интернет.</p><p>На телефоне веди игрока джойстиком, поворачивай камеру свайпом по полю.</p></div></details>
 <p id="foot">СОЛО ПРОТИВ БОТОВ <i>•</i> БЕЗ РЕГИСТРАЦИИ</p>
 </div>
 </section>
 </main>
-<script type="module" src="loading.mjs?v=2026121501"></script>
+<script type="module" src="loading.mjs?v=2026121604"></script>
 <div id="breathFx" aria-hidden="true"></div>
 </body></html>
