@@ -1,47 +1,5 @@
 import * as T from './vendor/three.module.min.js';
 
-function twilight(scene){
-  scene.fog=new T.FogExp2(0x111827,.008);
-  const sky=new T.Mesh(new T.SphereGeometry(130,48,28),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,
-    uniforms:{zenith:{value:new T.Color(0x0d1526)},horizon:{value:new T.Color(0x2a1b3d)}},
-    vertexShader:`
-      varying vec3 ray;
-      void main(){
-        ray=position;
-        vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
-        gl_Position=p.xyww;
-      }`,
-    fragmentShader:`
-      uniform vec3 zenith,horizon;
-      varying vec3 ray;
-      float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-      float noise(vec2 p){
-        vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
-        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
-          mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);
-      }
-      void main(){
-        vec3 d=normalize(ray);
-        float h=max(0.,d.y);
-        float sun=pow(max(0.,dot(d,normalize(vec3(-.32,.10,-1.)))),5.);
-        vec3 c=mix(horizon,zenith,smoothstep(.04,.65,h));
-        c+=vec3(.08,.022,.205)*exp(-9.*abs(h-.15));
-        c+=vec3(1.05,.32,.052)*exp(-16.*abs(h-.135))*(.20+.8*sun);
-        vec2 uv=d.xz/(h+.12)*vec2(2.6,4.7);
-        float cloud=noise(uv)*.56+noise(uv*2.15)*.27+noise(uv*5.)*.12+noise(uv*11.)*.05;
-        float veil=smoothstep(.48,.82,cloud)*smoothstep(.0,.13,h)*(1.-smoothstep(.32,.68,h));
-        c=mix(c,c*.48+vec3(.05,.024,.07),veil);
-        c+=vec3(.27,.071,.036)*sun*veil;
-        gl_FragColor=vec4(c,1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`
-  }));
-  sky.frustumCulled=false;sky.renderOrder=-100;
-  scene.add(sky);
-}
-
 function floodBank(){
   const c=document.createElement('canvas');c.width=512;c.height=192;
   const ctx=c.getContext('2d');
@@ -56,7 +14,8 @@ function floodBank(){
 }
 
 export function stadiumLights(scene,canShadow){
-  twilight(scene);
+  scene.background=new T.Color(0x060913);
+  scene.fog=new T.FogExp2(0x060913,.006);
   const metal=new T.MeshStandardMaterial({color:0x465577,roughness:.48,metalness:.65});
   const lamps=floodBank(),spots=[];
   const pole=new T.CylinderGeometry(.13,.25,18,8);
@@ -71,7 +30,7 @@ export function stadiumLights(scene,canShadow){
     const box=new T.Mesh(fixture,metal);
     box.position.copy(pos);box.lookAt(target);scene.add(box);
     const face=new T.Mesh(panel,lamps);face.position.z=.22;box.add(face);
-    const light=new T.SpotLight(sx===sz?0xffead5:0xc2e2ff,1320,80,.72,.69,2);
+    const light=new T.SpotLight(sx===sz?0xe3faff:0xb6d6ff,1320,80,.72,.69,2);
     light.position.copy(pos);light.target.position.copy(target);
     light.castShadow=canShadow;
     light.shadow.mapSize.set(2048,2048);
@@ -95,7 +54,7 @@ export function stadiumLights(scene,canShadow){
           void main(){
             float edge=abs(dot(normalize(faceNormal),normalize(ray)));
             float density=pow(max(height,0.),1.65)*smoothstep(.0,.32,edge);
-            gl_FragColor=vec4(.47,.68,1.,density*.29);
+            gl_FragColor=vec4(.47,.68,1.,density*.084);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
           }`
@@ -103,8 +62,8 @@ export function stadiumLights(scene,canShadow){
     cone.position.lerpVectors(pos,target,.5);
     cone.quaternion.setFromUnitVectors(axis,along.normalize());scene.add(cone);
   }
-  scene.add(new T.HemisphereLight(0xfff2ee,0x8ca3d3,.87));
-  const key=new T.DirectionalLight(0xffeddf,.85);
+  scene.add(new T.HemisphereLight(0xcceaff,0x5774ac,.68));
+  const key=new T.DirectionalLight(0xf3ffff,1.14);
   key.position.set(-9,18,8);scene.add(key);
   const rim=new T.DirectionalLight(0x89caff,1.26);
   rim.position.set(6,7,-14);scene.add(rim);

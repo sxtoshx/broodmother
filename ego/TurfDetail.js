@@ -33,7 +33,7 @@ export function turfDetail(scene,extentX,extentZ){
         vec2 dir=vec2(cos(blade.w*6.283),sin(blade.w*6.283));
         vec2 p=root+dir*position.x*.026*visibility;
         p.y+=(stripe-.5)*height*.85;
-        grass=mix(vec3(.007,.062,.025),vec3(.058,.34,.094),blade.z)*(.72+stripe*.32+position.y*.25);
+        grass=mix(vec3(.007,.062,.025),vec3(.023,.35,.175),blade.z)*(.61+stripe*.54+position.y*.25);
         gl_Position=projectionMatrix*viewMatrix*vec4(p.x,height+.002,p.y,1.);
       }`,
     fragmentShader:`

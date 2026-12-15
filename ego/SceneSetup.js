@@ -1,12 +1,13 @@
-import {turfDetail} from './TurfDetail.js?v=2026121409';
-import {stadiumLights} from './StadiumLights.js?v=2026121409';
-import {pitchEffects} from './PitchEffects.js?v=2026121409';
+import {forceField} from './EnergyField.mjs?v=2026121501';
+import {turfDetail} from './TurfDetail.js?v=2026121501';
+import {stadiumLights} from './StadiumLights.js?v=2026121501';
+import {pitchEffects} from './PitchEffects.js?v=2026121501';
 import * as T from './vendor/three.module.min.js';
 import {FIELD,shotPreview} from './core.mjs?v=2026121405';
 import {createSupporters} from './spectacle.mjs?v=2026121306';
 import {GLTFLoader,cloneSkeleton} from './vendor/three-gltf.mjs';
 import {AnimatedPlayer} from './PlayerController.js?v=2026121405';
-import {CameraRig} from './CameraRig.js?v=2026121402';
+import {CameraRig} from './CameraRig.js?v=2026121501';
 import {shotHitAmount} from './ShotSystem.js?v=2026121405';
 const modelFiles={
   stadium:new URL('./assets/stadium.glb',import.meta.url).href,
@@ -18,8 +19,8 @@ async function loadModels(){
   const values=await Promise.all(Object.entries(modelFiles).map(async([name,path])=>[name,await loader.loadAsync(path)]));
   return Object.fromEntries(values);
 }
-import {buildArenaMaterials} from './pbr.mjs?v=2026121409';
-import {createPostFX} from './postfx.mjs?v=2026121409';
+import {buildArenaMaterials} from './pbr.mjs?v=2026121501';
+import {createPostFX} from './postfx.mjs?v=2026121501';
 const X=FIELD.x,Z=FIELD.z,G=FIELD.goal,H=FIELD.bar;
 const basic=(color,opacity=1)=>new T.MeshBasicMaterial({color,transparent:opacity<1,opacity,depthWrite:opacity===1});
 const blend=(a,b,t)=>a+(b-a)*t;
@@ -61,14 +62,14 @@ function arenaGeometry(scene,look,template){
   architecture.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
   scene.add(architecture);
   const pitch=new T.Group();scene.add(pitch);
-  const ink=basic(0xe5f2ee,.90);ink.side=T.DoubleSide;
+  const ink=look.neon(0xbafff7,1.65);ink.side=T.DoubleSide;
   const goalFrame=look.paint(0xe4f0f3,true);
   const plane=new T.PlaneGeometry(2*X+.32,2*Z+4.7);
   plane.setAttribute('uv1',plane.getAttribute('uv').clone());
   const floor=msh(pitch,plane,look.floor,0,.001,0);
   floor.rotation.x=-Math.PI*.5;floor.receiveShadow=true;
   rect(pitch,X-.75,Z-1.0,ink,.085);
-  fieldLine(pitch,-X+.75,0,X-.75,0,.085,ink);ring(pitch,5,.029,0xc0cef1,.68);
+  fieldLine(pitch,-X+.75,0,X-.75,0,.085,ink);msh(pitch,new T.RingGeometry(4.96,5.04,128),ink,0,.029,0).rotation.x=-Math.PI/2;
   const dot=msh(pitch,new T.CircleGeometry(.11,22),ink,0,.026,0);dot.rotation.x=-Math.PI*.5;
   const goalRod=(a,b,width=.067)=>{
     const start=new T.Vector3(...a),end=new T.Vector3(...b),dir=end.clone().sub(start);
@@ -124,25 +125,33 @@ export async function createView(where){
   arenaGeometry(scene,lookMat,models.stadium);
   const grass=turfDetail(scene,X,Z);
   const avatars=Array.from({length:6},(_,i)=>new AnimatedPlayer(T,i===5?models.keeper:models.player,cloneSkeleton,scene,{i,spider:i===5}));
-  function rim(material){
+  const fieldFX=forceField(scene,FIELD);
+  const teams=[new T.Color(0x00f0ff),new T.Color(0xff3b5c)];
+  const aura={value:0},ballTint={value:teams[0]};
+  function rim(material,tint,flash={value:0}){
     if(!material.isMeshStandardMaterial)return;
     material.onBeforeCompile=shader=>{
-      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-        float edgeLight=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
-        outgoingLight+=vec3(.12,.33,.64)*edgeLight;
+      shader.uniforms.teamTint=tint;
+      shader.uniforms.flash=flash;
+      shader.fragmentShader='uniform vec3 teamTint; uniform float flash;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        float edgeLight=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.45);
+        float key=dot(normal,normalize(mat3(viewMatrix)*vec3(-.5,1.,.44)));
+        outgoingLight*=.52+.46*smoothstep(.04,.11,key)+.18*smoothstep(.68,.75,key);
+        outgoingLight+=teamTint*(edgeLight*(1.85+flash*4.)+.39*flash);
         #include <opaque_fragment>
       `);
     };
   }
-  for(const avatar of avatars)avatar.model.traverse(o=>{
-    if(o.isMesh)for(const m of [o.material].flat())rim(m);
-  });
+  avatars.forEach((avatar,i)=>avatar.model.traverse(o=>{
+    if(o.isMesh)for(const m of [o.material].flat())rim(m,{value:teams[i<3?0:1]},i===0?aura:undefined);
+  }));
   const contacts=avatars.map((avatar,i)=>{
     const v=msh(avatar.root,new T.PlaneGeometry(i===5?3.5:1.9,i===5?2.45:1.3),lookMat.contact(i===5?.73:.82),0,.014,0);
     v.rotation.x=-Math.PI/2;return v;
   });
   const orb=football(scene,lookMat),supporters=createSupporters(T,scene),rig=new CameraRig(T,camera,FIELD);
-  rim(orb.ball.material);
+  rim(orb.ball.material,ballTint);
+  let impact=0,board=false;
   const marker=new T.Group();
   scene.add(marker);
   for(const [width,opacity] of [[.028,1],[.09,.29],[.15,.12]]){
@@ -163,8 +172,15 @@ export async function createView(where){
   resize();new ResizeObserver(resize).observe(where);
   function render(g,dt,{yaw=0,pitch=0,mode='menu',chargingAim=null,cheer=0}={}){
     const p=g.players[0],b=g.ball,t=g.clock;
-    if(lastG!==g){rig.snap();lastG=g;effects.reset();lights.refresh();lastClock=t;previewBeat=0;previewPoints=[];}
+    const reset=lastG!==g;
+    if(reset){impact=0;board=false;rig.snap();lastG=g;effects.reset();lights.refresh();lastClock=t;previewBeat=0;previewPoints=[];}
     rig.frame(g,dt,{mode,yaw,pitch});
+    aura.value=mode==='playing'&&!p.down?(g.burst||0)/.34:0;
+    ballTint.value=teams[(b.owner||b.last)?.team??0];
+    fieldFX(g,dt,mode==='playing',reset,board);
+    board=false;
+    const zoom=1+.052*impact;
+    if(camera.zoom!==zoom){camera.zoom=zoom;camera.updateProjectionMatrix();}
     crowdDelay+=dt;
     if(crowdDelay>=1/25){supporters.update(performance.now()*.001,cheer);crowdDelay=0;}
     previewBeat+=dt;
@@ -210,11 +226,14 @@ export async function createView(where){
     effects.update(g,camera,diff);
     grass.visible=cinema;
     lights.update(cinema);
-    post.render(scene,camera,{enabled:cinema});
+    post.render(scene,camera,{enabled:cinema,impact,burst:aura.value});
+    impact=Math.max(0,impact-dt*4.8);
   }
   where.dataset.rendererRevision=T.REVISION; where.dataset.shadowFilter='pcf-soft';
   where.dataset.quality=cinema?'cinema':'light';
   return {render,setKit(color){return avatars[0].setTeamTint(color);},snap(){rig.snap();},action(e){
+    if(e.type==='board')board=true;
+    if(e.type==='goal'||e.power>=.73||e.type==='special')impact=1;
     if(e.type==='aerial'){
       avatars[e.who].trigger(e.kind,e.duration);
     }else if(e.type==='airHit'&&e.who===0){

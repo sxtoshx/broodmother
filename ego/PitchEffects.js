@@ -35,7 +35,7 @@ export function pitchEffects(scene){
     const b=g.ball,p=g.players[0];
     head.set(b.x,b.y,b.z);
     const speed=Math.hypot(b.vx,b.vy,b.vz);
-    const active=!b.owner&&!g.freeze&&speed>(b.power>.54?12:21);
+    const active=!b.owner&&!g.freeze&&speed>(b.power>0?8:20);
     if(b.owner||g.freeze||size&&head.distanceToSquared(points[0])>12)size=0;
     sample+=dt;
     if(sample>=1/60){
@@ -48,15 +48,17 @@ export function pitchEffects(scene){
     }
     ribbon.visible=size>1;
     if(ribbon.visible){
+      const cool=Math.min(1,b.power*2),hot=Math.max(0,Math.min(1,(b.power-.65)/.31));
+      const red=2.3*(1-cool)+3.6*hot,green=2.2-2.03*hot,blue=2.7*(1-hot)+.03;
       for(let i=0;i<size;i++){
         const point=points[i],f=1-i/(size-1);
         eye.subVectors(camera.position,point);
         side.subVectors(points[Math.max(0,i-1)],points[Math.min(size-1,i+1)])
-          .cross(eye).normalize().multiplyScalar(.22*f);
+          .cross(eye).normalize().multiplyScalar((.29+.22*b.power)*Math.sqrt(f));
         for(let j=0;j<2;j++){
           const s=j?1:-1;
           pos.setXYZ(2*i+j,point.x+s*side.x,point.y+s*side.y,point.z+s*side.z);
-          colors.setXYZW(2*i+j,Math.abs(b.spin)>.15?2.8:1.55,j?2.5:1.1,j ? .32 : 1.6,.64*f*f);
+          colors.setXYZW(2*i+j,red,green,blue,.83*f*(j?1:.64));
         }
       }
       pos.needsUpdate=colors.needsUpdate=true;geometry.setDrawRange(0,6*(size-1));

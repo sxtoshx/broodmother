@@ -25,7 +25,7 @@ export function buildArenaMaterials(T,renderer,extentX,extentZ){
     const stripe=Math.floor(v*12)%2;
     const grain=(hash(x,y)-.5)*.064+(hash(x>>1,y>>2)-.5)*.055;
     const worn=.032*wave(u*4,v*6)+.025*wave(u*11,v*9);
-    return [.107+stripe*.035+grain+worn,.378+stripe*.073+grain+worn,.194+stripe*.039+grain+worn*.6];
+    return [.027+stripe*.021+grain+worn,.39+stripe*.14+grain+worn,.252+stripe*.091+grain+worn*.6];
   },{srgb:true});
   const turfLevel=(x,y)=>.52*hash(x,y>>1)+.26*hash(x>>1,y>>3)+.18*hash(x>>2,y>>2);
   const turfNormal=nmap(turfLevel,256,[9,15],1.05);
@@ -93,7 +93,6 @@ export function buildArenaMaterials(T,renderer,extentX,extentZ){
     if(!renderer.extensions.has('EXT_color_buffer_float'))return false;
     const pmrem=new T.PMREMGenerator(renderer);
     try{
-      // Capture the twilight dome and lamp panels before adding players and turf.
       const env=pmrem.fromScene(scene,.035,.1,160,{size:128});
       scene.environment=env.texture;scene.environmentIntensity=.68;
       return true;
