@@ -1,0 +1,79 @@
+:root {
+  --k-bg: #0d0a09;
+  --k-bg-rgb: 13, 10, 9;
+  --k-surface: #19130f;
+  --k-raised: #261c17;
+  --k-line: rgba(255, 236, 214, .09);
+  --k-text: #fff3e0;
+  --k-text-rgb: 255, 243, 224;
+  --k-muted: #a8978a;
+  --k-accent: #ff4d3d;
+  --k-accent-rgb: 255, 77, 61;
+  --k-accent-shade: #e04436;
+  --k-accent-tint: #ff5f50;
+  --k-on-accent: #fff8f0;
+  --k-second: #ffc83d;
+  --k-deep: #c21d5a;
+  --k-ring: conic-gradient(from 210deg, var(--k-second), var(--k-accent) 45%, var(--k-deep) 70%, var(--k-second));
+  --k-eat: linear-gradient(140deg, var(--k-second) 0%, var(--k-accent) 55%, var(--k-deep) 100%);
+  --k-glass: rgba(13, 10, 9, .84);
+  --k-shade: linear-gradient(180deg, transparent 45%, rgba(10, 6, 4, .78));
+  --k-ghost: rgba(255, 236, 214, .06);
+  --k-ui: "Wix Madefor Text", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --k-display: "Wix Madefor Display", "Wix Madefor Text", system-ui, sans-serif;
+  --k-logo: "Rubik Wet Paint", "Wix Madefor Display", system-ui, sans-serif;
+  --k-r-l: 24px;
+  --k-r-m: 16px;
+  --k-r-s: 10px;
+  --k-tile-r: 12px;
+  --k-gap: 4px;
+  --k-pad: 16px;
+  --k-col: 600px;
+  --k-out: cubic-bezier(.23, 1, .32, 1);
+}
+
+:root {
+  --ion-font-family: var(--k-ui);
+  --ion-background-color: var(--k-bg);
+  --ion-background-color-rgb: var(--k-bg-rgb);
+  --ion-text-color: var(--k-text);
+  --ion-text-color-rgb: var(--k-text-rgb);
+  --ion-color-primary: var(--k-accent);
+  --ion-color-primary-rgb: var(--k-accent-rgb);
+  --ion-color-primary-contrast: var(--k-on-accent);
+  --ion-color-primary-contrast-rgb: 255, 248, 240;
+  --ion-color-primary-shade: var(--k-accent-shade);
+  --ion-color-primary-tint: var(--k-accent-tint);
+  --ion-color-danger: #ff5a4e;
+  --ion-color-danger-rgb: 255, 90, 78;
+  --ion-color-danger-contrast: #fff;
+  --ion-color-danger-contrast-rgb: 255, 255, 255;
+  --ion-color-danger-shade: #e04f45;
+  --ion-color-danger-tint: #ff6b60;
+  --ion-toolbar-background: var(--k-glass);
+  --ion-toolbar-border-color: var(--k-line);
+  --ion-tab-bar-background: var(--k-glass);
+  --ion-tab-bar-border-color: var(--k-line);
+  --ion-tab-bar-color: var(--k-muted);
+  --ion-tab-bar-color-selected: var(--k-text);
+  --ion-item-background: var(--k-surface);
+  --ion-item-border-color: var(--k-line);
+  --ion-border-color: var(--k-line);
+  --ion-card-background: var(--k-surface);
+  --ion-placeholder-color: var(--k-muted);
+}
+:root.ion-palette-dark {
+  --ion-background-color: var(--k-bg);
+  --ion-background-color-rgb: var(--k-bg-rgb);
+  --ion-text-color: var(--k-text);
+  --ion-text-color-rgb: var(--k-text-rgb);
+  --ion-item-background: var(--k-surface);
+  --ion-toolbar-background: var(--k-glass);
+  --ion-tab-bar-background: var(--k-glass);
+  --ion-card-background: var(--k-surface);
+  --ion-color-primary: var(--k-accent);
+  --ion-color-primary-rgb: var(--k-accent-rgb);
+  --ion-color-primary-contrast: var(--k-on-accent);
+  --ion-color-primary-shade: var(--k-accent-shade);
+  --ion-color-primary-tint: var(--k-accent-tint);
+}
