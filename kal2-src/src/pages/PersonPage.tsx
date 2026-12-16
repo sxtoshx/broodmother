@@ -1,6 +1,5 @@
 import { useParams } from 'react-router-dom';
-import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonPage, IonTitle, IonToolbar, useIonRouter } from '@ionic/react';
-import { fadeBack } from '../ui/fade';
+import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonPage, IonTitle, IonToolbar } from '@ionic/react';
 import {
   barbellOutline, calendarOutline, eyeOffOutline, fastFoodOutline, flame, moonOutline, restaurant, ribbonOutline, settingsOutline, trophy,
 } from 'ionicons/icons';
@@ -99,18 +98,17 @@ export function Dossier({ id, own }: { id: number; own: boolean }) {
 
 export default function PersonPage() {
   const s = useApp();
-  const router = useIonRouter();
   const id = Number(useParams().id) || 0;
   const title = (s.people[id] && s.people[id]?.name) || (s.who[id] && s.who[id].name) || '';
   return (
     <IonPage>
-      <IonHeader translucent className="kal-header">
+      <IonHeader className="kal-header">
         <IonToolbar>
-          <IonButtons slot="start"><IonBackButton defaultHref={'/' + currentTab()} text="Назад" routerAnimation={router.canGoBack() ? undefined : fadeBack} /></IonButtons>
+          <IonButtons slot="start"><IonBackButton defaultHref={'/' + currentTab()} text="Назад" /></IonButtons>
           <IonTitle>{title}</IonTitle>
         </IonToolbar>
       </IonHeader>
-      <IonContent fullscreen><Dossier key={id} id={id} own={!!s.me && s.me.id === id} /></IonContent>
+      <IonContent><Dossier key={id} id={id} own={!!s.me && s.me.id === id} /></IonContent>
     </IonPage>
   );
 }
@@ -120,14 +118,13 @@ export function MePage() {
   const id = s.me ? s.me.id : 0;
   return (
     <IonPage>
-      <IonHeader translucent className="kal-header">
+      <IonHeader className="kal-header">
         <IonToolbar>
           <IonTitle>Моё досье</IonTitle>
           <IonButtons slot="end"><IonButton aria-label="Настройки" onClick={() => nav.push('/me/settings')}><IonIcon slot="icon-only" icon={settingsOutline} /></IonButton></IonButtons>
         </IonToolbar>
       </IonHeader>
-      <IonContent fullscreen>
-        <IonHeader collapse="condense"><IonToolbar><IonTitle size="large">Моё досье</IonTitle></IonToolbar></IonHeader>
+      <IonContent>
         {id ? <Dossier id={id} own /> : null}
       </IonContent>
     </IonPage>

@@ -115,15 +115,12 @@ export default function FeedPage() {
   const waiting = s.incoming.length;
   return (
     <IonPage>
-      <IonHeader translucent className="kal-header">
+      <IonHeader className="kal-header">
         <IonToolbar>
           <IonTitle><button type="button" className="logo-btn" aria-label="КАЛории, наверх" onClick={() => feedScroll.toTop()}><Logo /></button></IonTitle>
         </IonToolbar>
       </IonHeader>
-      <IonContent fullscreen ref={content} scrollEvents onIonScroll={(e) => { feedScroll.top = e.detail.scrollTop; maybeShowIncoming(); }}>
-        <IonHeader collapse="condense" className="kal-header-large">
-          <IonToolbar><IonTitle size="large"><Logo /></IonTitle></IonToolbar>
-        </IonHeader>
+      <IonContent ref={content} scrollEvents onIonScroll={(e) => { feedScroll.top = e.detail.scrollTop; maybeShowIncoming(); }}>
         <IonRefresher slot="fixed" onIonRefresh={(e) => { Promise.resolve(refreshHome()).finally(() => e.detail.complete()); }}>
           <IonRefresherContent />
         </IonRefresher>

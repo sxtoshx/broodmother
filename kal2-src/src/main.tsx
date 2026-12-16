@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { setupIonicReact } from '@ionic/react';
+import { createAnimation, iosTransitionAnimation, setupIonicReact, type TransitionOptions } from '@ionic/react';
 import '@ionic/react/css/core.css';
 import '@ionic/react/css/normalize.css';
 import '@ionic/react/css/structure.css';
@@ -19,7 +19,11 @@ import { festive } from './format';
 import { startLive } from './live';
 import { finishToast, forgetStaleSheets, onPopState, state } from './store';
 
-setupIonicReact({ mode: 'ios', swipeBackEnabled: true, hardwareBackButton: false });
+const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+const browserOwnsBack = (navEl: HTMLElement, opts: TransitionOptions) => (opts.direction === 'back'
+  ? createAnimation().addElement(opts.enteringEl).duration(0).fromTo('opacity', '1', '1')
+  : iosTransitionAnimation(navEl, opts));
+setupIonicReact({ mode: 'ios', swipeBackEnabled: standalone, hardwareBackButton: false, ...(standalone ? {} : { navAnimation: browserOwnsBack }) });
 
 document.documentElement.classList.add('ion-palette-dark');
 document.documentElement.classList.toggle('festive', festive(Date.now()));

@@ -16,7 +16,7 @@
   --k-deep: #c21d5a;
   --k-ring: conic-gradient(from 210deg, var(--k-second), var(--k-accent) 45%, var(--k-deep) 70%, var(--k-second));
   --k-eat: linear-gradient(140deg, var(--k-second) 0%, var(--k-accent) 55%, var(--k-deep) 100%);
-  --k-glass: rgba(13, 10, 9, .84);
+  --k-glass: #120d0b;
   --k-shade: linear-gradient(180deg, transparent 45%, rgba(10, 6, 4, .78));
   --k-ghost: rgba(255, 236, 214, .06);
   --k-ui: "Wix Madefor Text", system-ui, -apple-system, "Segoe UI", sans-serif;

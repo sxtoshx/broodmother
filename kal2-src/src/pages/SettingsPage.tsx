@@ -2,7 +2,7 @@ import {
   IonBackButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonNote, IonPage, IonTitle, IonToggle, IonToolbar,
 } from '@ionic/react';
 import {
-  arrowUndoOutline, barChartOutline, chatbubbleOutline, eyeOffOutline, flameOutline, happyOutline, logOutOutline, notificationsOutline, trashOutline, trophyOutline,
+  arrowUndoOutline, barChartOutline, helpCircleOutline, chatbubbleOutline, eyeOffOutline, flameOutline, happyOutline, logOutOutline, notificationsOutline, trashOutline, trophyOutline,
 } from 'ionicons/icons';
 import { api, messageOf } from '../api';
 import { crown } from '../icons';
@@ -10,6 +10,7 @@ import { checkPush, disablePush, enablePush, leave, PUSH_HINTS, syncPush } from 
 import { useLiveView } from '../live';
 import { openSheet, set, state, toast, useApp } from '../store';
 import { afterChange } from '../data';
+import { replayOnboarding } from '../onboarding';
 import type { Flag, SettingsData } from '../types';
 
 function setFlag(flag: Flag, on: boolean) {
@@ -44,13 +45,13 @@ export default function SettingsPage() {
   const hint = PUSH_HINTS[push];
   return (
     <IonPage>
-      <IonHeader translucent className="kal-header">
+      <IonHeader className="kal-header">
         <IonToolbar>
           <IonButtons slot="start"><IonBackButton defaultHref="/me" text="Досье" /></IonButtons>
           <IonTitle>Настройки</IonTitle>
         </IonToolbar>
       </IonHeader>
-      <IonContent fullscreen className="settings">
+      <IonContent className="settings">
         <IonList inset>
           <IonListHeader>Уведомления</IonListHeader>
           {hint ? (
@@ -67,6 +68,10 @@ export default function SettingsPage() {
           {flag('hide_rank', crown, 'Не участвовать в рейтингах')}
           {flag('hide_stats', barChartOutline, 'Скрыть мою статистику')}
           {flag('hide_kcal', eyeOffOutline, 'Скрыть мои калории')}
+        </IonList>
+        <IonList inset>
+          <IonListHeader>О приложении</IonListHeader>
+          <IonItem button detail={false} onClick={replayOnboarding}><IonIcon icon={helpCircleOutline} slot="start" /><IonLabel>Как тут всё устроено</IonLabel></IonItem>
         </IonList>
         <IonList inset>
           <IonListHeader>Аккаунт</IonListHeader>

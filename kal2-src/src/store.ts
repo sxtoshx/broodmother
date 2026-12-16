@@ -5,6 +5,7 @@ import type {
 import { currentSession } from './api';
 
 export const NUDGE_KEY = 'kalPushNudge';
+export const ONBOARDED_KEY = 'kalOnboarded';
 export type Sheet = 'edit' | 'ask' | 'say' | 'forget' | 'story';
 
 export interface State {
@@ -39,6 +40,7 @@ export interface State {
   botBusy: boolean;
   editing: Editing | null;
   sheets: Sheet[];
+  onboarded: boolean;
 }
 
 export let state: State = {
@@ -49,6 +51,7 @@ export let state: State = {
   story: null, toast: null, loadingMore: false, picking: null, threads: {}, saying: null, incoming: [], unread: null, inbox: null, highlight: null,
   settings: null, push: 'checking', nudgeHidden: localStorage.getItem(NUDGE_KEY) === '1', forgetting: false, forgetNote: '',
   bot: '', botLink: '', botBusy: false, editing: null, sheets: [],
+  onboarded: localStorage.getItem(ONBOARDED_KEY) === '1',
 };
 
 const listeners = new Set<() => void>();

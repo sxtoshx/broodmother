@@ -76,9 +76,8 @@ export default function InboxPage() {
   });
   return (
     <IonPage>
-      <IonHeader translucent className="kal-header"><IonToolbar><IonTitle>Колокольчик</IonTitle></IonToolbar></IonHeader>
-      <IonContent fullscreen>
-        <IonHeader collapse="condense"><IonToolbar><IonTitle size="large">Колокольчик</IonTitle></IonToolbar></IonHeader>
+      <IonHeader className="kal-header"><IonToolbar><IonTitle>Колокольчик</IonTitle></IonToolbar></IonHeader>
+      <IonContent>
         <IonRefresher slot="fixed" onIonRefresh={(e) => { loadInbox().finally(() => e.detail.complete()); }}><IonRefresherContent /></IonRefresher>
         <section className="inbox"><Nudge /><Body box={s.inbox} /></section>
       </IonContent>

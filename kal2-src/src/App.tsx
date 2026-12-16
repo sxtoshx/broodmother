@@ -16,6 +16,7 @@ import BoardPage from './pages/BoardPage';
 import InboxPage from './pages/InboxPage';
 import SettingsPage from './pages/SettingsPage';
 import GatePage from './pages/GatePage';
+import { Onboarding } from './pages/OnboardingPage';
 import { AskSheet, EditSheet, ForgetSheet } from './sheets/Sheets';
 import { SaySheet } from './sheets/SaySheet';
 import { StorySheet } from './sheets/StorySheet';
@@ -114,10 +115,10 @@ export default function App() {
           <Route path="/*" element={<Tabs />} />
         </IonRouterOutlet>
       </IonReactHashRouter>
-      <button type="button" className={'eat' + (s.pending ? ' busy' : '')} disabled={!!s.pending} onClick={pick}
+      {s.onboarded ? <button type="button" className={'eat' + (s.pending ? ' busy' : '')} disabled={!!s.pending} onClick={pick}
         aria-label={s.pending ? 'Нейросеть считает твою тарелку' : 'Я поел: добавить фото еды'}>
         {s.pending ? <IonSpinner name="crescent" /> : <IonIcon icon={add} />}
-      </button>
+      </button> : null}
       <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => {
         const list = Array.from(e.target.files || []);
         e.target.value = '';
@@ -129,6 +130,7 @@ export default function App() {
       <SaySheet presenting={presenting} />
       <ForgetSheet presenting={presenting} />
       <StorySheet />
+      <Onboarding />
       <Toast />
     </IonApp>
   );

@@ -13,11 +13,10 @@ export default function BoardPage() {
   const m = b ? b.mayor : null, list = b ? b[period] || [] : [];
   return (
     <IonPage>
-      <IonHeader translucent className="kal-header">
+      <IonHeader className="kal-header">
         <IonToolbar><IonTitle>Обжоры</IonTitle></IonToolbar>
       </IonHeader>
-      <IonContent fullscreen>
-        <IonHeader collapse="condense"><IonToolbar><IonTitle size="large">Обжоры</IonTitle></IonToolbar></IonHeader>
+      <IonContent>
         <section className="board">
           <IonSegment className="board-segment" value={period} onIonChange={(e) => set({ period: e.detail.value === 'all' ? 'all' : 'week' })}>
             <IonSegmentButton value="week"><IonLabel>Неделя</IonLabel></IonSegmentButton>

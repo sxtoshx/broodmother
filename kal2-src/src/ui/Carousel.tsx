@@ -8,7 +8,7 @@ import { state } from '../store';
 import type { Meal } from '../types';
 import { Photo } from './bits';
 
-const DOUBLE_TAP_MS = 320, DRAG_START_PX = 8, RUBBER = 0.55, DECELERATION = 0.998, TRAIL = 5, VELOCITY_MS = 100;
+const EDGE_PX = 28, DOUBLE_TAP_MS = 320, DRAG_START_PX = 8, RUBBER = 0.55, DECELERATION = 0.998, TRAIL = 5, VELOCITY_MS = 100;
 const rubberband = (over: number, size: number) => (over * size * RUBBER) / (size + RUBBER * Math.abs(over));
 const projected = (velocity: number) => ((velocity / 1000) * DECELERATION) / (1 - DECELERATION);
 const shownOffset = (el: HTMLElement) => {
@@ -55,6 +55,7 @@ export function Carousel({ meal }: { meal: Meal }) {
     setView({ id, shot: to });
   };
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.clientX < EDGE_PX) return;
     const many = shots.length > 1 && strip.current;
     const from = many && strip.current ? shownOffset(strip.current) : 0;
     if (many && strip.current && Math.abs(from + shot * width()) > 0.5) { strip.current.classList.add('drag'); place(from); }

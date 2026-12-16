@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
-  IonBackButton, IonButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonPage, IonTitle, IonToolbar, useIonActionSheet, useIonRouter,
+  IonBackButton, IonButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonPage, IonTitle, IonToolbar, useIonActionSheet,
 } from '@ionic/react';
-import { fadeBack } from '../ui/fade';
 import { createOutline, ellipsisHorizontalCircleOutline, paperPlaneOutline, trashOutline } from 'ionicons/icons';
 import { messageOf } from '../api';
 import { kcalHidden, middle, number, when } from '../format';
@@ -23,7 +22,6 @@ export default function PostPage() {
   const content = useRef<HTMLIonContentElement>(null);
   const meal = s.known[id];
   const [ownMenu] = useIonActionSheet();
-  const router = useIonRouter();
   const [missing, setMissing] = useState('');
   useEffect(() => {
     setMissing('');
@@ -38,9 +36,9 @@ export default function PostPage() {
   const editable = !!meal && meal.mine && !!meal.detail && Date.now() < meal.detail.until;
   return (
     <IonPage>
-      <IonHeader translucent className="kal-header">
+      <IonHeader className="kal-header">
         <IonToolbar>
-          <IonButtons slot="start"><IonBackButton defaultHref={'/' + currentTab()} text="Назад" routerAnimation={router.canGoBack() ? undefined : fadeBack} /></IonButtons>
+          <IonButtons slot="start"><IonBackButton defaultHref={'/' + currentTab()} text="Назад" /></IonButtons>
           <IonTitle>Тарелка</IonTitle>
           {meal && meal.mine && !gone ? (
             <IonButtons slot="end">
@@ -56,7 +54,7 @@ export default function PostPage() {
           ) : null}
         </IonToolbar>
       </IonHeader>
-      <IonContent fullscreen ref={content} className="post-content">
+      <IonContent ref={content} className="post-content">
         {!meal && missing ? (
           <p className="empty">{missing}</p>
         ) : !meal ? (
@@ -85,7 +83,7 @@ export default function PostPage() {
         )}
       </IonContent>
       {meal && !gone ? (
-        <IonFooter translucent className="kal-footer">
+        <IonFooter className="kal-footer">
           <IonToolbar>
             <button type="button" className="write" onClick={() => openSay(meal.id)}><span>Написать комментарий…</span><IonIcon icon={paperPlaneOutline} /></button>
           </IonToolbar>
