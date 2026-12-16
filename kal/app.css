@@ -457,6 +457,13 @@ dialog::backdrop{background:rgba(8,5,4,.78);-webkit-backdrop-filter:blur(6px);ba
 .inbox-row.wait i{display:block;height:12px;margin-top:6px;border-radius:6px;background:var(--card)}
 .inbox-row.wait i:first-child{width:70%}
 .inbox-row.wait i:last-child{width:45%}
+.nudge{display:flex;align-items:flex-start;gap:12px;margin:14px var(--pad) 0;padding:14px 6px 14px 14px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.nudge-text{display:grid;flex:1;gap:3px;min-width:0;padding-top:1px}
+.nudge-text b{font:700 15px/1.3 var(--display)}
+.nudge-text small{color:var(--muted);font-size:13px;line-height:1.4}
+.nudge-text .btn{justify-self:start;min-height:40px;margin-top:9px;padding:8px 18px}
+.nudge .icon-btn{flex:none;margin:-8px 0 -8px -6px;background:none;color:var(--muted)}
+.nudge .icon-btn .ic{width:18px;height:18px}
 html.festive :is(.logo,.gate-logo) b{position:relative}
 html.festive :is(.logo,.gate-logo) b::before{content:"";position:absolute;left:-.14em;top:-.3em;width:.8em;height:.64em;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 32'%3E%3Cpath d='M5 25C9 12 19 4 33 5c-6 4-6 12-3 20z' fill='%23D93226'/%3E%3Cpath d='M5 25C9 12 19 4 33 5c-3 2-5 4-6 7C20 11 13 16 10 25z' fill='%23C21D5A' opacity='.4'/%3E%3Crect x='2' y='22' width='31' height='8' rx='4' fill='%23FFF3E0'/%3E%3Ccircle cx='34' cy='6' r='4.5' fill='%23FFF3E0'/%3E%3C/svg%3E") no-repeat center/contain;transform:rotate(-16deg);pointer-events:none}
 html.festive .bar::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.55;background-image:radial-gradient(circle,rgba(255,243,224,.8) 1.2px,transparent 1.7px),radial-gradient(circle,rgba(255,243,224,.5) .9px,transparent 1.3px);background-size:46px 46px,29px 29px;background-position:0 0,13px 7px;animation:snow 14s linear infinite}

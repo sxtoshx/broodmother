@@ -2,7 +2,7 @@ import { html, render, useState, useEffect, useLayoutEffect, useRef } from './ve
 
 const ORIGIN = 'https://broodmother.nouten.ru', API = ORIGIN + '/api/food';
 const LOGIN_SCRIPT = 'https://oauth.telegram.org/js/telegram-login.js?6';
-const SESSION_KEY = 'bmFoodSession', SEEN_KEY = 'kalSeen';
+const SESSION_KEY = 'bmFoodSession', SEEN_KEY = 'kalSeen', NUDGE_KEY = 'kalPushNudge';
 const CHANNEL = '«Добрянка RolePlay»';
 const SIDE = 1024;
 const DOUBLE_TAP_MS = 320, TAP_MS = 280, SWIPE_PX = 60, DAY_MS = 864e5, ZONE = 'Asia/Yekaterinburg', ZONE_MS = 5 * 36e5;
@@ -41,7 +41,7 @@ let state = {
   me: null, home: null, known: {}, who: {}, hidden: {}, pending: null,
   layers: [], viewing: { id: 0 }, editing: null, people: {}, board: null, period: 'week',
   story: null, toast: null, loadingMore: false, picking: null, threads: {}, saying: null, incoming: [], unread: null, inbox: null, highlight: null,
-  settings: null, push: 'checking', forgetting: false, forgetNote: '',
+  settings: null, push: 'checking', nudgeHidden: localStorage.getItem(NUDGE_KEY) === '1', forgetting: false, forgetNote: '',
   bot: '', botLink: '', botBusy: false,
 };
 let rerender = () => {};
@@ -159,6 +159,7 @@ function applyState(s) {
     const me = { id: s.id, name: s.name || 'кто-то', avatar: s.avatar || '' };
     set((st) => ({ phase: 'app', me, who: Object.assign({}, st.who, { [me.id]: { name: me.name, avatar: me.avatar } }) }));
     refreshHome();
+    checkPush();
     if (pendingLink) {
       const link = pendingLink;
       pendingLink = '';
@@ -381,7 +382,7 @@ function openSettings() {
   if (topKind() === 'settings') return;
   openLayer('settings');
   api('/settings').then((r) => set({ settings: r }), (err) => toast(err.message));
-  checkPush();
+  checkPush().then(syncPush);
 }
 function setFlag(flag, on) {
   const before = state.settings;
@@ -421,6 +422,7 @@ function openInbox() {
   set({ inbox: null });
   openLayer('inbox');
   loadInbox();
+  checkPush();
 }
 function openInboxItem(item) {
   if (item.kind === 'mayor') return openBoard();
@@ -703,20 +705,20 @@ const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window &&
 const keyBytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (b64.length % 4)) % 4)), (c) => c.charCodeAt(0));
 const currentSubscription = () => navigator.serviceWorker.getRegistration().then((reg) => (reg ? reg.pushManager.getSubscription() : null));
 function checkPush() {
-  if (!canPush()) return set({ push: IOS && !STANDALONE ? 'install' : 'unsupported' });
-  if (Notification.permission === 'denied') return set({ push: 'denied' });
-  currentSubscription().then((sub) => {
-    set({ push: sub ? 'on' : 'off' });
-    if (sub) api('/push', sub.toJSON()).catch(() => {});
-  }, () => set({ push: 'off' }));
+  const settle = (push, sub) => { set({ push }); return sub; };
+  if (!canPush()) return Promise.resolve(settle(IOS && !STANDALONE ? 'install' : 'unsupported', null));
+  if (Notification.permission === 'denied') return Promise.resolve(settle('denied', null));
+  return currentSubscription().then((sub) => settle(sub ? 'on' : 'off', sub), () => settle('off', null));
 }
+const syncPush = (sub) => { if (sub) api('/push', sub.toJSON()).catch(() => {}); };
 function enablePush() {
   if (!vapidKey) {
     prepare();
-    return toast('Секунду, уведомления ещё грузятся.');
+    toast('Секунду, уведомления ещё грузятся.');
+    return Promise.resolve();
   }
   set({ push: 'busy' });
-  Notification.requestPermission().then((permission) => {
+  return Notification.requestPermission().then((permission) => {
     if (permission !== 'granted') return set({ push: permission === 'denied' ? 'denied' : 'off' });
     return navigator.serviceWorker.ready
       .then((reg) => reg.pushManager.getSubscription().then((old) => old || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(vapidKey) })))
@@ -733,7 +735,17 @@ function disablePush() {
     if (!sub) return null;
     const endpoint = sub.endpoint;
     return sub.unsubscribe().then(() => api('/unpush', { endpoint }));
-  }).then(() => set({ push: 'off' }), (err) => { set({ push: 'on' }); toast(err.message); });
+  }).then(() => { set({ push: 'off' }); hideNudge(); }, (err) => { set({ push: 'on' }); toast(err.message); });
+}
+function hideNudge() {
+  try { localStorage.setItem(NUDGE_KEY, '1'); } catch (e) {}
+  set({ nudgeHidden: true });
+}
+function enableFromNudge() {
+  enablePush().then(() => {
+    if (state.push === 'on') toast('Уведомления включены');
+    if (state.push === 'denied') toast(PUSH_HINTS.denied);
+  });
 }
 function leave() {
   const lookup = canPush() ? currentSubscription().catch(() => null) : Promise.resolve(null);
@@ -1488,17 +1500,27 @@ function InboxRow({ i }) {
     ${i.photo ? html`<span class="inbox-thumb"><${Photo} src=${ORIGIN + i.photo} lazy=${true} /></span>` : null}
   </button></li>`;
 }
-function Inbox() {
-  const box = state.inbox;
-  if (!box) {
-    return html`<section id="inbox" class="inbox"><h3>${BLANK}</h3><ul class="inbox-list">${Array.from({ length: GHOST_INBOX }, (_, k) => html`<li key=${k}><span class="inbox-row wait"><span class="ava"></span><span class="inbox-text"><i></i><i></i></span></span></li>`)}</ul></section>`;
-  }
-  if (!box.items.length) return html`<section id="inbox" class="inbox"><p class="empty">${box.error || 'Пока тихо.'}</p></section>`;
+function PushNudge() {
+  const push = state.push, install = push === 'install';
+  if (state.nudgeHidden || !(install || push === 'off' || push === 'busy')) return null;
+  return html`<div id="pushNudge" class="nudge">
+    <span class="inbox-badge"><${Icon} name="bell" /></span>
+    <span class="nudge-text"><b>Уведомления выключены</b>
+      <small>${install ? PUSH_HINTS.install : 'Ответы, реакции и победы ждут здесь, пока не заглянешь. Включи, и узнаешь сразу.'}</small>
+      ${install ? null : html`<button type="button" class="btn main" disabled=${push === 'busy'} onClick=${enableFromNudge}>Включить</button>`}
+    </span>
+    <button type="button" class="icon-btn" aria-label="Скрыть" onClick=${hideNudge}><${Icon} name="x" /></button>
+  </div>`;
+}
+function InboxBody({ box }) {
+  if (!box) return html`<h3>${BLANK}</h3><ul class="inbox-list">${Array.from({ length: GHOST_INBOX }, (_, k) => html`<li key=${k}><span class="inbox-row wait"><span class="ava"></span><span class="inbox-text"><i></i><i></i></span></span></li>`)}</ul>`;
+  if (!box.items.length) return html`<p class="empty">${box.error || 'Пока тихо.'}</p>`;
   const fresh = box.items.filter((i) => box.fresh.includes(i.id)), old = box.items.filter((i) => !box.fresh.includes(i.id));
-  return html`<section id="inbox" class="inbox">
-    ${fresh.length ? html`<h3>Новые</h3><ul class="inbox-list">${fresh.map((i) => html`<${InboxRow} key=${i.id} i=${i} />`)}</ul>` : null}
-    ${old.length ? html`<h3>Раньше</h3><ul class="inbox-list">${old.map((i) => html`<${InboxRow} key=${i.id} i=${i} />`)}</ul>` : null}
-  </section>`;
+  return html`${fresh.length ? html`<h3>Новые</h3><ul class="inbox-list">${fresh.map((i) => html`<${InboxRow} key=${i.id} i=${i} />`)}</ul>` : null}
+    ${old.length ? html`<h3>Раньше</h3><ul class="inbox-list">${old.map((i) => html`<${InboxRow} key=${i.id} i=${i} />`)}</ul>` : null}`;
+}
+function Inbox() {
+  return html`<section id="inbox" class="inbox"><${PushNudge} /><${InboxBody} box=${state.inbox} /></section>`;
 }
 
 function StoryCard({ s }) {
