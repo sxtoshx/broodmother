@@ -4,6 +4,10 @@ import { DAY, MODES, CLASSIC_HINTS, EXTRA_HINT_AT, dayAt, nextDayAt, dailyPuzzle
   matchRank, normalize, classicCompare, screenScale, restore, readMode, winStats, abilitySettings } from './core.mjs?v=5';
 
 const $ = id => document.getElementById(id);
+let oracle;
+if(window.BroodMotion?.enabled())import('./oracle.mjs?v=2026121601').then(module=>{
+  oracle=module.createOracle();
+}).catch(()=>{});
 const form = $('guess-form');
 const input = $('hero-query');
 const options = $('hero-options');
@@ -304,6 +308,7 @@ function cell(row, value, result, release) {
 }
 function showMode() {
   const current='#'+(resultsOpen?'results':mode);
+  $('riddle').dataset.mode=current.slice(1);
   for(const link of modeLinks) {
     if(link.hash===current)link.setAttribute('aria-current','true');
     else link.removeAttribute('aria-current');
@@ -362,7 +367,9 @@ function quoteView(item, alwaysHear=false, trackAudio=true) {
 }
 function abilityView(item, options=false, showName=false) {
   const box=make('div'), icon=mediaImage(abilityCdn+item.key+'.png','Иконка загаданной способности','clue-icon');
-  box.append(icon);
+  const seal=make('div','','ability-seal');
+  seal.append(icon);
+  box.append(seal);
   const controlsByKey=new Map();
   function paint() {
     const settings=challengeSettings();
@@ -463,7 +470,10 @@ function resetReveal() {
   document.querySelectorAll('.guess-victory').forEach(el=>el.classList.remove('guess-victory'));
 }
 function celebrate(target) {
-  if(window.BroodMotion?.enabled()) target.classList.add('guess-victory');
+  if(window.BroodMotion?.enabled()) {
+    target.classList.add('guess-victory');
+    oracle?.celebrate(target);
+  }
 }
 function finishMutedReveal() {
   if(!window.BroodMotion?.enabled())revealAnimations.forEach(animation=>{
@@ -474,11 +484,13 @@ window.addEventListener('bm:fx-change',finishMutedReveal);
 window.addEventListener('storage',finishMutedReveal);
 function revealAnswer(solved) {
   const run=revealRun, cells=[...(rows.firstElementChild?.querySelectorAll('td')||[])];
+  if(window.BroodMotion?.enabled())oracle?.answer(solved,mode);
   if(window.BroodMotion?.enabled() && cells[0]?.animate) {
     revealAnimations=cells.map((cell,index)=>cell.animate([
-      {opacity:0,transform:'perspective(500px) rotateX(-65deg)'},
-      {opacity:1,transform:'perspective(500px) rotateX(0deg)'}
-    ],{duration:240,delay:index*110,easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'}));
+      {opacity:.05,transform:'perspective(640px) rotateX(-91deg) translateZ(-12px)'},
+      {opacity:1,transform:'perspective(640px) rotateX(6deg)',offset:.74},
+      {opacity:1,transform:'perspective(640px) rotateX(0deg)'}
+    ],{duration:380,delay:index*78,easing:'cubic-bezier(.2,.72,.26,1)',fill:'backwards'}));
   }
   Promise.all(revealAnimations.map(animation=>animation.finished.catch(()=>{}))).then(()=>{
     if(run!==revealRun || !solved)return;
@@ -523,7 +535,7 @@ function render() {
   requestAnimationFrame(updateBoardNavigation);
   winner.hidden=!solved; form.hidden=solved;
   renderStats(solved); renderDailyResult();
-  if(solved) $('win-text').textContent='Угадал: '+answer.name+'! Попыток: '+guesses.length+'.'+(mode==='ability'&&inChallenge()?' Челлендж.':'');
+  if(solved) $('win-text').replaceChildren(portrait(answer),'Угадал: '+answer.name+'! Попыток: '+guesses.length+'.'+(mode==='ability'&&inChallenge()?' Челлендж.':''));
   setStatus(solved?'Возвращайся завтра за новым героем или выбери другой режим.':
     guesses.length?'Попыток: '+guesses.length+(classic?'. Смотри подсказки в таблице.':'.'):
       'Попыток сколько угодно. Два раза одного героя назвать нельзя.');
@@ -595,6 +607,7 @@ window.addEventListener('hashchange',()=>{
     tab.style.setProperty('--tab-y',dy+'px');
     tab.style.setProperty('--tab-width',from?.width && to.width ? from.width/to.width : 1);
     const direction=Math.sign(current-previous);
+    oracle?.turn(direction);
     window.BroodMotion.enter($('mode-intro'),{x:direction*9,y:0,opacity:.4,duration:210});
     window.BroodMotion.enter(resultsOpen?resultsView:playView,{
       x:dy ? 0 : direction*18,y:dy ? direction*12 : 0,opacity:.56,duration:260

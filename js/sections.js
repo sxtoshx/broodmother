@@ -71,7 +71,7 @@
       button: section.button, panel: panel, wasInert: panel.inert, inert: [],
       width: innerWidth, height: innerHeight,
       external: section.external, animations: [],
-      duration: section.external ? 470 : (innerWidth < 720 ? 580 : 660)
+      duration: section.external ? 750 : (innerWidth < 720 ? 1040 : 1130)
     };
     if (fixed) {
       home.forEach(function (node) { run.inert.push([node, node.inert]); node.inert = true; });
@@ -121,12 +121,13 @@
   }
   addEventListener('pageswap', function (event) {
     // The full-screen cover already completed the transition to the next page.
-    if (event.viewTransition && root.classList.contains('menu-link-departure')) {
+    if (event.viewTransition && root.matches('.menu-link-departure,.game-crossing')) {
       event.viewTransition.ready.catch(function () {});
       event.viewTransition.skipTransition();
     }
   });
   function openMenuLink(event) {
+    if (document.readyState!=='complete') return;
     if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey ||
         event.altKey || !web() || !effects() || portal || active) return;
     event.preventDefault();
@@ -135,6 +136,26 @@
   }
   food.addEventListener('click', openMenuLink);
   donate.addEventListener('click', openMenuLink);
+  document.querySelector('#gamesView .games').addEventListener('click', function (event) {
+    var card = event.target.closest('[data-gate]');
+    if (!card || event.defaultPrevented || event.button || !web() || !effects() || !window.menuSilk?.crossGame) return;
+    if (card.href && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
+    if (portal?.closing || backPending || root.classList.contains('game-crossing')) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    stopPortal(false);
+    event.bmSectionMotion = true;
+    if (card.href) {
+      event.preventDefault();
+      window.menuSilk.crossGame(card);
+    } else if (card.id === 'roshan' && !card.classList.contains('alive')) {
+      window.menuSilk.cooldown(card);
+    } else {
+      event.bmGate = function (launch) { window.menuSilk.crossGame(card, launch); };
+    }
+  }, true);
   addEventListener('pageshow', function (event) {
     if (!history.state || !(history.state.bmMenuReturn || history.state.bmFoodReturn)) return;
     var state = Object.assign({}, history.state);
@@ -158,6 +179,7 @@
     root.classList.toggle('bt-open', !!active && active.id === 'broodtifyView');
     root.classList.toggle('section-open', !!active);
     root.classList.toggle('sheet-open', !!active && web());
+    dispatchEvent(new CustomEvent('bm:scene',{detail:active?.panel || null}));
     if (active && !web()) active.panel.before(bar);
     else marker.after(bar);
   }
@@ -263,6 +285,7 @@
     if (active && focused) focusBack();
   });
   addEventListener('keydown', function (e) {
+    if (root.classList.contains('game-crossing')) return;
     if (e.key === 'Escape' && portal && portal.external) {
       if (!portal.closing) playPortal(portal, true);
       return;
@@ -279,5 +302,57 @@
     e.preventDefault();
     target.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
+  if (web() && effects()) {
+    let wheelAt = 0, distance = 0, swipe;
+    function boundary(event, direction) {
+      if (!effects() || portal || backPending || root.matches('.silk-held,.menu-link-departure,.game-crossing') ||
+          document.body.classList.contains('gta') ||
+          document.querySelector('dialog[open],.lightbox:not([hidden]),.login-wrap:not([hidden])') ||
+          event.target.closest('input,select,textarea,video,[contenteditable],.cookie,.bm-player,.bt-player,.home-controls,.bt-sidebar,.hero-switch,.bt-menu')) return false;
+      if (!active) return direction > 0;
+      const scroller = active.id==='broodtifyView' ? document.getElementById('btMain') : active.panel;
+      if (!scroller.contains(event.target) && event.target!==scroller) return false;
+      for (let node=event.target; node && node!==scroller; node=node.parentElement) {
+        if (node.scrollHeight>node.clientHeight+1 && /scroll|auto/.test(getComputedStyle(node).overflowY)) return false;
+      }
+      return direction>0 ? scroller.scrollTop+scroller.clientHeight>=scroller.scrollHeight-1 : scroller.scrollTop<=1;
+    }
+    function step(direction) {
+      const available = sections.filter(item=>!item.button.hidden);
+      const index = available.indexOf(active)+direction;
+      if (index===-1 && active) close();
+      else if (available[index]) available[index].button.click();
+    }
+    addEventListener('wheel',event=>{
+      if (event.ctrlKey || event.metaKey || event.defaultPrevented || Math.abs(event.deltaX)>=Math.abs(event.deltaY)) return;
+      const now=performance.now(), fresh=now-wheelAt>180;
+      wheelAt=now;
+      const delta=event.deltaY*(event.deltaMode===1?18:event.deltaMode===2?innerHeight:1);
+      if (fresh) distance=0;
+      if (!boundary(event,Math.sign(delta))) { distance=null; return; }
+      if (distance===null) return;
+      distance+=delta;
+      if (Math.abs(distance)>=70) {
+        step(Math.sign(distance));
+        distance=null;
+      }
+    },{capture:true,passive:true});
+    addEventListener('touchstart',event=>{
+      swipe=null;
+      if (event.touches.length!==1) return;
+      const {clientX:x,clientY:y}=event.touches[0];
+      swipe={x,y,active,down:boundary(event,1),up:boundary(event,-1)};
+    },{passive:true});
+    addEventListener('touchcancel',()=>{swipe=null});
+    addEventListener('bm:silk',e=>{if(e.detail.grab)swipe=null});
+    addEventListener('touchend',event=>{
+      const start=swipe;
+      swipe=null;
+      if (!start || start.active!==active || event.touches.length || portal || visualViewport?.scale>1) return;
+      const {clientX,clientY}=event.changedTouches[0], dy=start.y-clientY;
+      if (Math.abs(dy)<72 || Math.abs(dy)<Math.abs(start.x-clientX)*1.6) return;
+      if ((dy>0 ? start.down : start.up) && boundary(event,Math.sign(dy))) step(Math.sign(dy));
+    },{passive:true});
+  }
   sync();
 })();

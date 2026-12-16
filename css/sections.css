@@ -229,7 +229,7 @@ html.web #heroesView .card .ah .ic { margin-bottom:0 }
 html.web #heroesView .b { border-radius:2px }
 html.web #heroesView :is(.neutrals,.leak,.hero-panel) { padding-bottom:12px }
 html.web #heroesView .leak button { text-transform:capitalize }
-html.web #heroesView .media-placeholder,html.web #gallery .gallery-empty {
+html.web #gallery .gallery-empty {
   border-radius:3px; background:#0b0806cc; border:1px solid var(--line);
 }
 html.web:not(.fx-muted) #heroesView .hero-arriving .art { animation:hero-turn .42s var(--bm-out) both }

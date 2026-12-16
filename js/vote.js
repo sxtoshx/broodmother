@@ -108,7 +108,7 @@
   }
   function loadGsap() {
     var src = function (n) { return 'js/gsap/' + n + '.min.js?v=' + GSAP_V; };
-    return script(src('gsap'))
+    return (window.gsap ? Promise.resolve() : window.bmGsap || script(src('gsap')))
       .then(function () { return Promise.all(['CustomEase', 'SplitText', 'Physics2DPlugin'].map(function (n) { return script(src(n)); })); })
       .then(function () { return script(src('CustomWiggle')); })
       .then(function () {

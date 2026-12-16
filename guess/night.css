@@ -32,11 +32,6 @@ main > header {
   border-radius:0;
   isolation:isolate;
 }
-.oracle {
-  position:absolute; right:6%; top:0; z-index:-1;
-  width:40%; height:100%; object-fit:cover; object-position:50% 8%;
-  mask-image:radial-gradient(ellipse 52% 66% at 50% 45%,black 37%,transparent 84%);
-}
 .hero-copy { width:56%; text-shadow:0 2px 6px #000 }
 .overline {
   display:flex; align-items:center; gap:12px; color:var(--gold);
@@ -119,7 +114,7 @@ html.bm-guess #share-dialog .share-close { color:var(--gold); background:var(--b
 footer { margin:24px auto 0; font-size:13px; text-shadow:0 1px 4px #000 }
 footer a { color:var(--gold) }
 html.bm-guess:not(.fx-muted,.serious) .hero-copy { animation:rise .37s var(--bm-out) backwards }
-html.bm-guess:not(.fx-muted,.serious) .oracle { animation:oracle-in .65s var(--bm-out) backwards }
+html.bm-guess:not(.fx-muted,.serious) .seer img { animation:oracle-in .65s var(--bm-out) backwards; transform-origin:54% 16% }
 html.bm-guess:not(.fx-muted,.serious) .modes a[aria-current]::after {
   z-index:1; transform-origin:left; pointer-events:none;
   animation:mode-thread .32s cubic-bezier(.22,.85,.23,1);
@@ -130,7 +125,7 @@ html.bm-guess:not(.fx-muted,.serious) .modes a[aria-current]::after {
   to { transform:none }
 }
 html.bm-guess:not(.fx-muted,.serious) :is(.challenge,#hero-options,.share-preview,details[open] p) { animation:rise .2s var(--bm-out) backwards }
-@keyframes oracle-in { from { opacity:0; scale:1.04 } }
+@keyframes oracle-in { from { opacity:.15; scale:1.23 } }
 @media (max-width:740px) {
   html.bm-guess #riddle .modes { grid-template-columns:1fr 1fr; gap:1px; background:#735434 }
   html.bm-guess #riddle .modes a[href] { font-size:14px; min-height:47px }
@@ -140,7 +135,6 @@ html.bm-guess:not(.fx-muted,.serious) :is(.challenge,#hero-options,.share-previe
   .brand { font-size:17px; gap:5px }
   .brand svg { width:21px; height:21px }
   .hero-copy { width:100% }
-  .oracle { width:45%; height:180px; right:-6%; object-position:center 4% }
   .overline { font-size:10px; letter-spacing:.09em; gap:7px }
   h1 { font-size:clamp(32px,9vw,54px); width:74%; margin:.22em 0 }
   #mode-intro { width:72%; font-size:14px; line-height:1.45; min-height:4.35em }

@@ -14,6 +14,74 @@
   const shift = (p,v,k) => ({x:p.x+v.x*k, y:p.y+v.y*k});
   const curve = (a,c,b,t) => mix(mix(a,c,t),mix(c,b,t),t);
   let frame, hover, grip, width, height, reach;
+  const pulses=[];
+  let mouse, cursorSpeed=0, signal;
+  const notify=detail=>dispatchEvent(new CustomEvent('bm:silk',{detail}));
+
+  function ripple(x,y,energy){
+    if(pulses.length>=5)pulses.shift();
+    pulses.push({x,y,energy,time:performance.now()});
+    wake();
+  }
+  function disturb(now){
+    const bass=document.body.classList.contains('adhd') && window.BMusic?.siteLevels()?.[0] || 0;
+    for(let i=pulses.length-1;i>=0;i--){
+      if(now-pulses[i].time>1050)pulses.splice(i,1);
+    }
+    for(const n of nodes){
+      if(n.pinned)continue;
+      const depth=.36+.64*n.alpha;
+      let x=0,y=0;
+      if(mouse){
+        const dx=n.x-mouse.x,dy=n.y-mouse.y,r=Math.hypot(dx,dy);
+        const force=clamp(1-r/152)**2*(16+cursorSpeed*18)/Math.max(r,5);
+        x+=dx*force;
+        y+=dy*force;
+      }
+      for(const pulse of pulses){
+        const dx=n.x-pulse.x,dy=n.y-pulse.y,d=Math.hypot(dx,dy);
+        const age=(now-pulse.time)/1000;
+        const phase=age-d/640;
+        if(phase<0)continue;
+        const energy=pulse.energy*Math.exp(-phase*7-d/280)*clamp(1-age);
+        const force=Math.sin(phase*29)*energy*36/Math.max(1,d);
+        x+=dx*force;y+=dy*force;
+        n.heat=Math.max(n.heat,energy);
+      }
+      n.pos={x:n.x+depth*(x+bass*8*Math.sin(n.y*.08+now*.009)),y:n.y+depth*y};
+      n.heat+=bass*.35;
+    }
+    cursorSpeed*=.82;
+    if(bass || pulses.length || cursorSpeed>.01 || (document.body.classList.contains('adhd') && window.BMusic?.current.playing))wake();
+  }
+  function trace(now){
+    if(!signal)return;
+    const t=clamp((now-signal.time)/710), end=signal.end;
+    const control={x:width*.52,y:signal.y+(end.y-signal.y)*.25-64};
+    silk(signal,control,end,.32*(1-t),.13*(1-t));
+    for(let i=0;i<14;i++){
+      const u=clamp(t-i*.009);
+      const energy=Math.sin(Math.PI*u)*(1-i/14);
+      bead(curve(signal,control,end,u),.5+energy*1.6,energy,energy*.9);
+    }
+    if(t<1)wake();
+    else {signal=null;notify({impact:.28})}
+  }
+  function follow(e){
+    const button=e.target.closest('.menu-btn');
+    if(!button || button.contains(e.relatedTarget) || !available() || e.pointerType==='touch')return;
+    const box=button.getBoundingClientRect();
+    const art=document.querySelector('.den');
+    const h=art?.clientHeight||height;
+    signal={x:box.left,y:box.top+box.height/2,time:performance.now(),
+      end:{x:h<height-5?width-h*.47:width*.74,y:h*.51}};
+    ripple(signal.x,signal.y,.58);
+  }
+  const menu=document.getElementById('menu');
+  menu.addEventListener('pointerover',follow);
+  menu.addEventListener('focusin',follow);
+  document.addEventListener('play',wake,true);
+  addEventListener('bm:adhd-change',wake);
 
   function connect(a,b,bend) {
     const middle = shift(mix(a,b,.5),bend,1);
@@ -47,6 +115,27 @@
     }
   }
 
+  function weaveCrown(){
+    const h=Math.min(width*.22,height*.32);
+    const w=Math.min(width*.64,height*1.35);
+    let previous;
+    for(let i=0;i<12;i++){
+      const t=i/11, row=[];
+      const x=width-w*(1-t);
+      const span=h*(.16+.76*t**3+.08*Math.sin(11*t));
+      for(let j=0;j<4;j++){
+        const depth=j/3;
+        const p={x:x-width*.08*depth*(1-t),y:span*depth-4,
+          pearl:j===2&&i%3===0,alpha:(.19+.45*t)*(1-depth*.63),pinned:j===0};
+        nodes.push(p);
+        row.push(p);
+        if(j)connect(row[j-1],p,{x:-6*t,y:1});
+        if(previous&&j)connect(previous[j],p,{x:-4*t,y:(7+j*3)*(.5+t)});
+      }
+      previous=row;
+    }
+  }
+
   function layout() {
     reset();
     width = web.clientWidth;
@@ -61,12 +150,13 @@
     reach = Math.min(340,Math.max(114,width*.22),width*.34);
     weaveSide(1);
     weaveSide(-1);
+    weaveCrown();
     draw(performance.now());
   }
 
   function nearest(e) {
     const x = e.clientX, y = e.clientY;
-    if (Math.min(x,width-x)>reach || e.target.closest(controls)) return;
+    if (e.target.closest(controls)) return;
     let best, distance = (e.pointerType === 'touch' ? 24 : 13)**2;
     for (const s of strands) {
       if (s.alpha < .07 || s.motion?.torn) continue;
@@ -96,9 +186,9 @@
       ctx.globalAlpha = heat*.14;
       ctx.stroke();
     }
-    ctx.lineWidth = .95+heat*.9;
+    ctx.lineWidth = .58+alpha*.83+heat*.9;
     ctx.strokeStyle = heat>.72 ? '#fff2bf' : heat>.12 ? '#ffcd80' : '#f1bb81';
-    ctx.globalAlpha = clamp(alpha*.4+heat);
+    ctx.globalAlpha = clamp(alpha*.55+heat);
     ctx.stroke();
   }
 
@@ -183,10 +273,12 @@
   function draw(now) {
     frame = 0;
     ctx.clearRect(0,0,width,height);
+    if(!available())return;
     for (const n of nodes) {
       n.pos = n;
       n.heat = 0;
     }
+    disturb(now);
     let moving = false;
     for (const s of strands) {
       if (s.motion) tension(s.motion,now);
@@ -205,6 +297,7 @@
     for (const n of nodes) {
       if (n.alpha>.04) bead(n.pos,n.pearl ? 1.75 : 1,n.alpha*(n.pearl ? .94 : .45)+n.heat,n.heat);
     }
+    trace(now);
     if (moving) wake();
   }
 
@@ -224,6 +317,8 @@
     const id = grip.id;
     grip.time = performance.now();
     grip.torn = torn;
+    ripple(grip.point.x,grip.point.y,torn?1.7:.6+grip.pull);
+    notify({impact:torn?1.55:grip.pull*.52});
     grip = null;
     root.classList.remove('silk-held');
     if (!torn && document.body.hasPointerCapture(id)) document.body.releasePointerCapture(id);
@@ -233,6 +328,8 @@
   function reset() {
     highlight(null);
     release();
+    mouse=signal=null;
+    pulses.length=cursorSpeed=0;
     cancelAnimationFrame(frame);
     frame = 0;
     for (const s of strands) s.motion = null;
@@ -244,7 +341,15 @@
     if (!available() || e.button!==0 || grip) return;
     const hit = nearest(e);
     highlight(null);
-    if (!hit) return;
+    if (!hit) {
+      if(!e.target.closest(controls)){
+        ripple(e.clientX,e.clientY,.95);
+        if(document.body.classList.contains('adhd'))notify({impact:1});
+      }
+      return;
+    }
+    notify({grab:true,impact:.21});
+    ripple(hit.point.x,hit.point.y,.62);
     e.preventDefault();
     document.body.setPointerCapture(e.pointerId);
     root.classList.add('silk-held');
@@ -259,7 +364,13 @@
   window.addEventListener('pointermove', e => {
     if (!available()) return;
     if (!grip) {
-      if (e.pointerType!=='touch' && !e.buttons) highlight(nearest(e));
+      if (e.pointerType!=='touch' && !e.buttons) {
+        const near=e.clientY<height*.35 || Math.min(e.clientX,width-e.clientX)<reach+120;
+        if(mouse||near)wake();
+        cursorSpeed=mouse?clamp(Math.hypot(mouse.x-e.clientX,mouse.y-e.clientY)/35):0;
+        mouse=near?{x:e.clientX,y:e.clientY}:null;
+        highlight(nearest(e));
+      }
       return;
     }
     if (grip.id!==e.pointerId) return;
@@ -268,6 +379,7 @@
     const scale = grip.limit/Math.max(distance,grip.limit);
     grip.offset = {x:dx*scale,y:dy*scale};
     grip.pull = clamp(distance/grip.limit);
+    notify({pull:grip.pull});
     if (grip.pull>=1) release(true);
     wake();
   },{passive:true});
@@ -279,7 +391,8 @@
     });
   }
   web.addEventListener('weave',layout);
-  document.addEventListener('pointerleave',() => highlight(null));
+  document.addEventListener('pointerleave',() => {mouse=null;highlight(null);wake()});
+  addEventListener('bm:scene',wake);
   document.addEventListener('visibilitychange',reset);
   for (const event of ['blur','view:open','pagehide','bm:fx-change']) window.addEventListener(event,reset);
   layout();

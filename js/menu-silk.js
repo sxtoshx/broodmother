@@ -46,7 +46,186 @@
     return layer;
   }
 
+  let gate;
+  const root=document.documentElement;
+  if(root.matches('.web:not(.serious,.fx-muted)') && window.WebGL2RenderingContext){
+    requestAnimationFrame(()=>{
+      import('./gate.mjs?v=2026121603').then(module=>module.makeGate()).then(value=>{gate=value}).catch(()=>{});
+    });
+  }
+
+  function passage(kind,button,rect,duration,animations){
+    const card=!!button.dataset.gate, treasure=kind==='roshan';
+    const leave=card&&!treasure;
+    let draw;
+    if(gate?.available() && !gate.canvas.isConnected){
+      const icon=button.querySelector('use')?.getAttribute('href')?.split('#')[1];
+      try{draw=gate.start(kind||icon,icon,rect,button.querySelector('img'))}catch{}
+    }
+    if(!draw&&!card)return;
+    const stage=document.createElement('div');
+    stage.className='menu-silk depth-stage';
+    stage.dataset.chapter=kind;
+    if(card)stage.classList.add('card-stage');
+    stage.setAttribute('aria-hidden','true');
+    const shade=document.createElement('div');
+    shade.className='gate-veil';
+    stage.append(shade);
+    document.body.append(stage);
+    function track(node,frames){
+      const anim=node.animate(frames,{duration,fill:'both'});
+      animations.push(anim);
+      return anim;
+    }
+    const timer=track(shade,[
+      {opacity:0},{opacity:1,offset:.29},{opacity:1,offset:treasure?.8:.51},
+      {opacity:leave?1:0,offset:treasure?.995:.86},{opacity:leave?1:0}
+    ]);
+    let frame;
+    if(draw){
+      stage.append(gate.canvas);
+      track(gate.canvas,[
+        {opacity:card?1:0},{opacity:1,offset:.12},{opacity:1,offset:treasure?.88:.83},{opacity:0}
+      ]);
+      function advance(){
+        const t=Math.max(0,Math.min(1,(timer.currentTime||0)/duration));
+        draw(t);
+        if(stage.isConnected&&timer.playState!=='finished')frame=requestAnimationFrame(advance);
+      }
+      frame=requestAnimationFrame(advance);
+    }else{
+      const flip=document.createElement('div');
+      flip.className='gate-flip';
+      flip.dataset.mark={dvizh:'ДВИЖ',gta:'VI',ego:'3×3',roshan:'◆'}[kind]||'';
+      flip.append(button.querySelector('img').cloneNode());
+      stage.append(flip);
+      const x=rect.left+rect.width/2-innerWidth/2,y=rect.top+rect.height/2-innerHeight/2;
+      const w=Math.min(innerWidth*.48,innerHeight*.38);
+      track(flip,[
+        {transform:'translate('+x+'px,'+y+'px) rotateY(0deg) scale('+rect.width/w+')'},
+        {transform:'translateZ(95px) rotateY(-180deg) rotateZ(9deg)',offset:.42,easing:sweep},
+        {transform:'translateZ(490px) rotateY(-280deg)',opacity:0,offset:.78},{opacity:0}
+      ]);
+      for(let i=0;i<5;i++){
+        const halo=document.createElement('i');
+        halo.className='gate-halo';
+        stage.append(halo);
+        track(halo,[
+          {opacity:0,transform:'translateZ(-1200px) rotateX(90deg)'},
+          {opacity:1,transform:'translateZ(-'+i*224+'px) rotateX(16deg) rotateY('+i*9+'deg) rotateZ(90deg)',offset:.4},
+          {opacity:0,transform:'translateZ(855px) rotateY(-17deg) rotateZ(210deg)',offset:.68+.07*i},
+          {opacity:0}
+        ]);
+      }
+    }
+    if(leave){
+      const star=document.createElement('div');
+      star.className='gate-afterglow';
+      stage.append(star);
+      track(star,[
+        {opacity:0,scale:'.12'},{opacity:0,scale:'.12',offset:.7},
+        {opacity:1,scale:'1',offset:.91},{opacity:1,scale:'1.38'}
+      ]);
+    }
+    return ()=>{
+      cancelAnimationFrame(frame);
+      stage.remove();
+      if(draw)gate.canvas.remove();
+    };
+  }
+
+  function descend(run,origin,bar){
+    const {button,panel,animations,duration}=run;
+    const dispose=passage(panel.id,button,origin.rect,duration,animations);
+    if(!dispose)return;
+    const track=(node,frames)=>animations.push(node.animate(frames,{duration,fill:'both'}));
+    const turn=panel.id==='heroesView'?-1:1;
+    const start='perspective(1350px) translateZ(-840px) rotateY('+turn*24+'deg) rotateX(12deg)';
+    track(panel,[
+      {opacity:0,transform:start},{opacity:0,transform:start,offset:.49,easing:sweep},
+      {opacity:1,transform:'perspective(1350px) translateZ(-132px) rotateY('+turn*4+'deg)',offset:.78,easing:out},
+      {opacity:1,transform:'none'}
+    ]);
+    track(document.getElementById('bgPurple'),[
+      {transform:'scale(1)'},{transform:'scale(1.13)',offset:.55},{transform:'scale(1.13)'}
+    ]);
+    if(!run.external){
+      track(bar,[{opacity:0,translate:'0 -18px'},{opacity:0,translate:'0 -18px',offset:.72,easing:out},{opacity:1,translate:'0 0'}]);
+      const nodes=panel.querySelectorAll('.games .menu-btn,.hero-panel.active .intro,.bt-sidebar,.bt-main,#gallery .shot,.vt-title');
+      Array.from(nodes).slice(0,10).forEach((el,i)=>{
+        const pitch=panel.id==='gamesView'?(i-2)*17:turn*13;
+        const from='perspective(1000px) translate3d(0,60px,-245px) rotateY('+pitch+'deg) rotateX(-19deg)';
+        track(el,[{opacity:0,transform:from},{opacity:0,transform:from,offset:.57+Math.min(i,5)*.032,easing:out},
+          {opacity:1,transform:'none'}]);
+      });
+    }
+    return dispose;
+  }
+
+  function cooldown(button){
+    const label=button.querySelector('#roshanState');
+    button.animate([
+      {transform:'perspective(850px) rotateY(0)'},{transform:'perspective(850px) rotateY(-12deg) translateZ(-28px)',offset:.22},
+      {transform:'perspective(850px) rotateY(7deg)',offset:.6},{transform:'perspective(850px) rotateY(0)'}
+    ],{duration:420,easing:'ease-out'});
+    label.animate([{color:'#fff6d2',textShadow:'0 0 15px #fd7637'},{color:getComputedStyle(label).color,textShadow:'none'}],{duration:740});
+  }
+  function crossGame(button,launch){
+    if(root.matches('.serious,.fx-muted,.game-crossing'))return;
+    const kind=button.dataset.gate;
+    const duration={oracle:1480,dvizh:1300,ego:1340,gta:1420,roshan:1560}[kind];
+    const rect=button.getBoundingClientRect();
+    const animations=[];
+    const dispose=passage(kind,button,rect,duration,animations);
+    const panel=document.getElementById('gamesView');
+    const wasInert=panel.inert;
+    panel.inert=true;
+    button.classList.add('gate-source');
+    root.classList.add('game-crossing');
+    let closing=false,done=false,committed=false;
+    const interrupts=['pagehide','bm:scene','resize','bm:fx-change','popstate','hashchange'];
+    function cleanup(){
+      if(done)return;
+      done=true;
+      dispose();
+      animations.forEach(a=>a.cancel());
+      panel.inert=wasInert;
+      button.classList.remove('gate-source');
+      root.classList.remove('game-crossing');
+      if(!panel.hidden&&!document.querySelector('dialog[open]'))button.focus({preventScroll:true});
+      removeEventListener('keydown',back,true);
+      for(const type of interrupts)removeEventListener(type,cleanup,true);
+    }
+    function back(event){
+      if(event.key!=='Escape'||committed)return;
+      event.stopImmediatePropagation();
+      if(closing)return;
+      closing=true;
+      animations.forEach(a=>{a.playbackRate=-1.85;a.play()});
+    }
+    addEventListener('keydown',back,true);
+    for(const type of interrupts)addEventListener(type,cleanup,true);
+    animations[0].onfinish=async ()=>{
+      if(done)return;
+      if(closing){cleanup();return}
+      committed=true;
+      if(launch){
+        if(kind==='gta')document.querySelector('.card-stage')?.classList.add('gate-loading');
+        try{await launch()}finally{cleanup()}
+        return;
+      }
+      if(kind==='oracle')try{sessionStorage.setItem('bmOracleArrival',String(Date.now()))}catch{}
+      if(document.readyState==='complete')location.assign(button.href);
+      else{
+        history.pushState(history.state,'',location.href);
+        location.replace(button.href);
+      }
+    };
+  }
+
   window.menuSilk = function (run,origin,bar) {
+    const passageDone=descend(run,origin,bar);
+    if(passageDone)return passageDone;
     const {button,panel,width,height,duration} = run;
     const rect = origin.rect;
     const x = rect.left+rect.width/2, y = rect.top+rect.height/2;
@@ -54,6 +233,10 @@
     const dx = x-cx, dy = y-cy;
     const layer = ornament(button);
     const seal = layer.querySelector('.silk-seal');
+    layer.dataset.chapter=panel.id;
+    const orbit=document.createElement('span');
+    orbit.className='orbit';
+    seal.append(orbit);
     const shade = document.createElement('div');
     shade.className = 'silk-shadow';
     shade.setAttribute('aria-hidden','true');
@@ -63,6 +246,46 @@
       run.animations.push(node.animate(frames,{duration,fill:'both',...options}));
     }
 
+    const round=panel.id==='broodtifyView', camera=panel.id==='photosView';
+    const hero=panel.id==='heroesView',wax=panel.id==='voteView';
+    if(hero||wax){
+      for(const side of [-1,1]){
+        const leaf=document.createElement('span');
+        leaf.className=wax?'seal-fragment':'silk-veil';
+        leaf.style.scale=side+' 1';
+        if(wax)seal.prepend(leaf);
+        else layer.prepend(leaf);
+        track(leaf,[
+          {opacity:0,translate:'0 0'},
+          {opacity:1,translate:'0 0',offset:.27,easing:sweep},
+          {opacity:0,translate:side*(wax?55:82)+(wax?'px':'vw')+' 0',offset:.73},
+          {opacity:0}
+        ]);
+      }
+    }
+    if(round||camera){
+      for(let i=0;i<(round?5:6);i++){
+        const blade=document.createElement('span');
+        blade.className=round?'vinyl-groove':'shutter-blade';
+        layer.prepend(blade);
+        const angle=i*60;
+        track(blade,[
+          {opacity:0,transform:'rotate('+angle+'deg) scale(.05)'},
+          {opacity:round?.63:.93,transform:'rotate('+(angle+30)+'deg) scale('+(round?1+i*.23:1)+')',offset:.32,easing:sweep},
+          {opacity:0,transform:'rotate('+(angle+126)+'deg) scale('+(round?5+i:4)+')',offset:.71},
+          {opacity:0}
+        ]);
+      }
+    }
+    const sides=round?48:camera?6:0;
+    const outline=(x,y,w,h,t)=>{
+      if(!sides)return lens(x,y,w,h);
+      const points=Array.from({length:sides},(_,i)=>{
+        const angle=i*2*Math.PI/sides+(camera?t*.82:0);
+        return (x+Math.cos(angle)*w*1.1)+'px '+(y+Math.sin(angle)*h*1.1)+'px';
+      });
+      return 'polygon('+points.join(',')+')';
+    };
     const aperture = [
       {offset:0, x,y, w:0, h:0, easing:'cubic-bezier(.2,.65,.3,1)'},
       {offset:.15, x:x-dx*.13, y:y-dy*.13, w:Math.min(190,width*.28), h:7, easing:'cubic-bezier(.38,.08,.56,.8)'},
@@ -70,7 +293,17 @@
       {offset:.78, x:cx, y:cy, w:width*.91, h:height*.81},
       {offset:1, x:cx, y:cy, w:width*.91, h:height*.81}
     ];
-    track(panel,aperture.map(({offset,x,y,w,h,easing}) => ({offset,easing,clipPath:lens(x,y,w,h)})));
+    track(panel,aperture.map(({offset,x,y,w,h,easing}) => ({offset,easing,clipPath:outline(x,y,w,h,offset)})));
+    if(sides)layer.querySelector('.silk-rim').style.visibility='hidden';
+    track(orbit,[
+      {transform:'rotate(-60deg) scale(.3)',opacity:0},
+      {transform:'rotate(20deg) scale(1)',opacity:1,offset:.34},
+      {transform:'rotate('+(round?285:110)+'deg) scale(2.4)',opacity:0,offset:.6},
+      {opacity:0}
+    ]);
+    track(document.getElementById('bgPurple'),[
+      {transform:'scale(1)'},{transform:'scale(1.16)',offset:.7},{transform:'scale(1.2)'}
+    ],{easing:sweep});
     track(layer.querySelector('.silk-rim'),aperture.map(({offset,x,y,w,h,easing}) => ({
       offset,easing,transform:`translate(${x-cx}px,${y-cy}px) scale(${w/cx},${h/cy})`
     })));
@@ -84,21 +317,22 @@
     track(shade,[{opacity:0},{opacity:.83,offset:.5},{opacity:1}]);
     track(seal,aperture.map(({offset,x,y,easing}) => ({offset,easing,translate:`${x-cx}px ${y-cy}px`})));
     track(seal,[
-      {transform:'scale(.24)', opacity:0, easing:out},
-      {transform:'scale(.69)', opacity:1, offset:.15, easing:sweep},
-      {transform:'scale(1)',opacity:1,offset:.41,easing:out},
-      {transform:'scale(1.34)',opacity:0,offset:.6},
-      {transform:'scale(1.34)',opacity:0}
+      {transform:'perspective(850px) translateZ(-600px) rotateY(-245deg) scale(.24)',opacity:0,easing:out},
+      {transform:'perspective(850px) translateZ(-210px) rotateY(-121deg) scale(.78)',opacity:1,offset:.15,easing:sweep},
+      {transform:'perspective(850px) translateZ(52px) rotateY(0deg) scale(1)',opacity:1,offset:.41,easing:sweep},
+      {transform:'perspective(850px) translateZ(650px) rotateY(24deg) scale(1.34)',opacity:0,offset:.65},
+      {transform:'perspective(850px) translateZ(650px) rotateY(24deg) scale(1.34)',opacity:0}
     ]);
     track(seal.querySelector('i'),[{transform:'rotate(-75deg)'},{transform:'rotate(45deg)',offset:.58},{transform:'rotate(45deg)'}],{easing:out});
     track(seal.querySelector('b'),[{transform:'scaleX(0)'},{transform:'scaleX(1)',offset:.24},{transform:'scaleX(0)',offset:.56},{transform:'scaleX(0)'}]);
 
-    if (document.body.classList.contains('adhd')) {
-      for (let i=0; i<18; i++) {
+    {
+      const count=document.body.classList.contains('adhd')?36:14;
+      for (let i=0; i<count; i++) {
         const spark = document.createElement('span');
         spark.className = 'silk-ember';
         seal.append(spark);
-        const angle = `rotate(${i*20}deg)`;
+        const angle = `rotate(${i*360/count}deg)`;
         track(spark,[
           {opacity:0,offset:0},
           {transform:angle+' translateY(-.46em)',opacity:0,offset:.21},
@@ -156,4 +390,6 @@
     }
     return () => { layer.remove(); shade.remove(); };
   };
+  window.menuSilk.crossGame=crossGame;
+  window.menuSilk.cooldown=cooldown;
 })();

@@ -1,0 +1,223 @@
+html.serious :is(.den,.path-hint,.web-layer,.menu-silk,.silk-shadow,.grave-seal,.grave-skill span) {display:none!important}
+html.web .grave-seal {
+  display:grid;place-items:center;position:relative;
+  width:100%;aspect-ratio:1.28;isolation:isolate;
+  background:linear-gradient(#04131759,#0b0c0ed1),url(../img/hall/keep.webp) 70% 40%/cover;
+  mask-image:radial-gradient(ellipse closest-side,#000 64%,transparent 100%);
+}
+html.web .grave-seal span {
+  position:relative;display:grid;place-items:center;aspect-ratio:1;width:42%;
+  font:600 clamp(56px,8vw,108px)/1 Cinzel,Georgia,serif;color:#ffdfa8;
+  text-shadow:0 6px 18px #011b23;border:1px solid #a49166;border-radius:50%;
+  background:radial-gradient(#47757f80,#0e2429cc);box-shadow:0 5px 35px #72cedb57;
+}
+.grave-seal span::after,.grave-seal span::before {content:"";position:absolute;inset:7%;border:1px solid #e4bb80a8;rotate:45deg}
+.grave-seal span::before {inset:-6%;border-radius:50%;border-style:dashed;animation:grave-ring 60s linear infinite}
+@keyframes grave-ring {to{rotate:405deg}}
+html.web .grave-skill {width:102px;text-align:center;color:var(--bone);font:500 13px/1.3 var(--bm-ui);text-underline-offset:4px}
+html.web .grave-skill span {
+  display:grid;place-items:center;width:52px;aspect-ratio:1;border:1px solid #748887;border-radius:50%;margin:0 auto 10px;
+  color:#cee8e5;background:radial-gradient(#325461,#0c1319);font:600 23px Cinzel,Georgia,serif;
+}
+html.web a.grave-skill span {color:var(--gold);border-color:#b48952}
+html.web a.grave-skill:is(:focus-visible,:hover) span {box-shadow:0 3px 15px #8cd0e34d}
+@media(max-width:500px){html.web .grave-skill{width:29%;font-size:12px;overflow-wrap:anywhere}}
+html.web #bgPurple {overflow:hidden;pointer-events:none}
+html.web .den {
+  position:absolute; inset:0; width:100%; height:var(--art,100%);
+  opacity:0; transition:opacity .55s ease;
+}
+html.web .den.lit {opacity:1}
+html.web #bgPurple:has(.den.lit)::after {
+  content:""; position:absolute; inset:0; height:var(--art,100%);
+  background:linear-gradient(0deg,#070504 0%,#080504d9 8%,transparent 30%,transparent 78%,#090505ad),
+    linear-gradient(90deg,#09070785 12%,#0a0606b0 29%,transparent 62%);
+}
+html.web:not(.sheet-open) .still-den::before {
+  content:""; position:absolute; inset:0; height:var(--art,100%);
+  background:radial-gradient(ellipse at 74% 48%,#ff230029,transparent 35%);
+  animation:den-pulse 4.2s ease-in-out infinite alternate;
+}
+@keyframes den-pulse {from{opacity:.08}to{opacity:.96}}
+html.web:not(.section-open) .path-hint {
+  position:fixed; bottom:calc(var(--base) + 72px); left:50%; translate:-50% 0;
+  display:flex; flex-direction:column; align-items:center; gap:4px;
+  color:#efd3a7; text-shadow:0 2px 6px #000; pointer-events:none;
+  font:500 11px var(--bm-ui); text-transform:uppercase; letter-spacing:.16em;
+}
+.path-hint {display:none}
+.path-hint svg {width:27px;height:15px;animation:den-descent 2s ease-in-out infinite}
+@keyframes den-descent {50%{translate:0 4px;opacity:.5}}
+@media(max-width:1050px),(max-height:680px){
+  html.web:not(.section-open) .path-hint {display:none}
+}
+@media (max-aspect-ratio:9/10),(max-width:480px) and (min-height:521px) {
+  html.web #bgPurple:has(.den.lit)::after {
+    background:linear-gradient(#060303b0,transparent 32%,transparent 53%,#090605 100%);
+  }
+}
+@media(max-width:480px) and (max-height:600px){
+  html.web body #cookie {
+    top:calc(env(safe-area-inset-top) + 55px); width:calc(100vw - 24px);
+    padding:6px 9px; font-size:12px; line-height:1.26;
+  }
+  html.web #cookie div { margin-top:5px; gap:5px }
+  html.web #cookie button { padding:3px 4px }
+}
+html.web #heroesView .hero-picker {
+  appearance:none; color:var(--ivory); background-color:#100b09;
+  background-image:linear-gradient(45deg,transparent 50%,var(--gold) 50%),linear-gradient(135deg,var(--gold) 50%,transparent 50%);
+  background-size:5px 5px; background-repeat:no-repeat;
+  background-position:calc(100% - 17px) 51%,calc(100% - 12px) 51%;
+  padding:0 28px 0 12px;
+}
+html.web #heroesView .intro {perspective:960px}
+html.web:not(.fx-muted) #heroesView .hero-arriving .art {animation:none}
+html.web #heroesView .hero-panel.active .art {
+  background:radial-gradient(ellipse closest-side,var(--ember,#eb7a37) 0%,transparent 98%);
+  background:radial-gradient(ellipse closest-side,color-mix(in srgb,var(--ember,#eb7a37) 23%,transparent),transparent);
+}
+html.web .lenis {scroll-behavior:auto!important}
+html.web :is(#heroesView,#photosView,#btMain,#gamesView) {scrollbar-color:#91633c #120c09;scrollbar-width:thin}
+html.web #gamesView .games .menu-btn {
+  --tilt-x:0; --tilt-y:0;
+  transition:transform .32s var(--bm-out),border-color .2s,box-shadow .25s,scale .14s;
+}
+@media (hover:hover) and (pointer:fine) {
+  html.web:not(.fx-muted) body:not(.adhd) #gamesView .games .menu-btn:hover {
+    transform:perspective(900px) translateY(-8px) rotateY(calc(var(--tilt-x)*23deg)) rotateX(calc(var(--tilt-y)*-19deg));
+    box-shadow:calc(var(--tilt-x)*-22px) 18px 34px #050201cf;
+    transition-duration:.16s;
+  }
+  html.web #gamesView .games .menu-btn img,html.web #gamesView .games .menu-btn b {
+    transition:translate .24s var(--bm-out),scale .4s var(--bm-out);
+  }
+  html.web #gamesView .games .menu-btn:hover img {translate:calc(var(--tilt-x)*-5%) calc(var(--tilt-y)*-4%)}
+  html.web #gamesView .games .menu-btn:hover b {display:block;translate:calc(var(--tilt-x)*9px) calc(var(--tilt-y)*7px)}
+  html.web #gamesView .games .menu-btn:hover::after {
+    background:radial-gradient(ellipse 75% 52% at calc(50% + var(--tilt-x)*100%) calc(50% + var(--tilt-y)*100%),#ffeac248,transparent);
+    mask-image:none;mix-blend-mode:screen;
+  }
+}
+html.game-crossing #gamesView .games .gate-source {visibility:hidden}
+html.web #announcer.pit-result {
+  font:700 clamp(26px,min(7.6vw,11vh),92px)/1.08 var(--display,Georgia,serif);
+  color:#ffe1a3;text-shadow:0 2px 6px black,0 0 34px #fb540a;
+  background:radial-gradient(ellipse at center,#1d0501d9,transparent 69%);
+}
+html.web #announcer.pit-result.show {animation:pit-result 1.35s both}
+@keyframes pit-result {
+  0% {transform:perspective(900px) translateZ(-180px);opacity:0}
+  21%,60% {transform:perspective(900px) translateZ(0);opacity:1}
+  100% {transform:perspective(900px) translateZ(45px);opacity:0}
+}
+html.web #gamesView .games #roshanState {max-width:calc(100% - 20px);white-space:normal}
+html.web .depth-stage {
+  z-index:200;perspective:930px;isolation:isolate;
+  pointer-events:none;touch-action:none;overscroll-behavior:none;
+}
+html.web.game-crossing .depth-stage {pointer-events:auto}
+.depth-stage canvas,.depth-stage .gate-veil,.depth-stage .gate-afterglow {
+  width:100%;height:100%;inset:0;pointer-events:none;
+}
+.depth-stage .gate-veil {
+  background:radial-gradient(ellipse at 50% 50%,#1a0606ee 3%,#491409e8 26%,#160403f4 57%,#040202fa);
+}
+.card-stage {--gate-core:#58220a;--gate-edge:#180a07;--gate-ink:#080402;--gate-flash:#de7417;--gate-line:#ffda8b}
+.card-stage[data-chapter="gta"] {--gate-core:#253762;--gate-edge:#100f26;--gate-ink:#060413;--gate-flash:#537bfa;--gate-line:#9eefff}
+.card-stage[data-chapter="ego"] {--gate-core:#005168;--gate-edge:#021f29;--gate-ink:#010a12;--gate-flash:#00c0d8;--gate-line:#74fafa}
+.card-stage[data-chapter="dvizh"] {--gate-core:#732309;--gate-edge:#281008;--gate-ink:#0c0504;--gate-flash:#ff4e10;--gate-line:#ffa263}
+.card-stage[data-chapter="roshan"] {--gate-core:#871e04;--gate-edge:#300601;--gate-ink:#0a0202;--gate-line:#ff8336}
+.card-stage .gate-veil {
+  background:radial-gradient(ellipse at 50% 50%,var(--gate-core),var(--gate-edge) 33%,var(--gate-ink) 73%);
+}
+.card-stage:not([data-chapter="oracle"]) .gate-afterglow {
+  background:radial-gradient(ellipse 32% 3%,#fff,var(--gate-line) 8%,transparent 66%),
+    radial-gradient(ellipse 38% 62%,white 1%,var(--gate-flash) 9%,var(--gate-core) 25%,var(--gate-edge) 51%,var(--gate-ink) 97%);
+}
+.card-stage.gate-loading::after {
+  content:"Загрузка Добрянки…";position:absolute;bottom:14%;color:#eaf7ff;letter-spacing:.08em;
+  font:500 17px var(--bm-ui);animation:gate-wait .23s .32s both;
+}
+@keyframes gate-wait {from{opacity:0}to{opacity:1}}
+.gate-afterglow {
+  background:radial-gradient(ellipse 32% 3%,#fff5b4 0%,#d87b27a1 10%,#b0471000 68%),
+    radial-gradient(ellipse 38% 62%,#ffe4a8 1%,#de7417 6%,#6b2109 21%,#140706 49%,#080506 97%);
+}
+.gate-flip,.gate-halo {width:min(48vw,38vh);transform-style:preserve-3d}
+.gate-flip {aspect-ratio:.6}
+.gate-flip img,.gate-flip::before {
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+  backface-visibility:hidden;border:4px double #f5cb91;box-shadow:0 12px 45px #0501019c;
+}
+.gate-flip::before {
+  content:"";transform:rotateY(180deg);
+  background:radial-gradient(ellipse 8% 30%,#100501 37%,transparent 42%),
+    radial-gradient(closest-side circle,#fff6a4 4%,#e37f21 20%,#380f05 49%,#f2ab62 50%,#150803 53%,#23130c);
+}
+.card-stage:not([data-chapter="oracle"]) .gate-flip::before {
+  content:attr(data-mark);display:grid;place-items:center;box-sizing:border-box;
+  color:var(--gate-line);border-color:currentColor;text-shadow:0 0 16px var(--gate-core);
+  font:800 min(9vw,7vh) var(--bm-ui);background:repeating-radial-gradient(circle,var(--gate-ink) 0 18px,var(--gate-core) 19px 21px);
+}
+.card-stage:not([data-chapter="oracle"]) .gate-halo {border-color:var(--gate-line);outline-color:var(--gate-line)}
+.gate-halo {
+  aspect-ratio:1;border:8px double #edb262;outline:2px dashed #ca812e;outline-offset:9px;
+  border-radius:50%;box-shadow:0 0 32px #ffc05444,inset 0 0 25px #ffc05444;
+}
+html.web #gamesView .games .menu-btn:active {scale:.962}
+html.web:not(.fx-muted) :is(.sheet-bar,.hero-switch,.bt-player,.bt-dialog) button:active {scale:.95}
+html.web #btNowView #btBigArt {
+  --pulse:.14;
+  border-radius:50%;border:3px solid #100c0c;isolation:isolate;
+  background:repeating-radial-gradient(circle,#0c080a 0 2px,#2a2424 2.5px 3px,#141112 3.5px 5px);
+  box-shadow:0 16px 30px #0009,0 0 34px rgb(252 94 27 / var(--pulse));
+}
+html.web #btNowView #btBigArt .bt-art-fade {inset:28%;border-radius:50%;overflow:hidden;z-index:1}
+html.web #btBigArt::before,html.web #btBigArt::after {content:"";position:absolute;inset:0;border-radius:50%}
+html.web #btBigArt::before {background:conic-gradient(from 25deg,transparent 9%,#fddca539 19%,transparent 26% 57%,#fff5dc30 68%,transparent 76%)}
+html.web #btBigArt::after {inset:48%;background:#160f0c;border:1px solid #edc693;z-index:2}
+html.web #lightbox img {touch-action:pan-y pinch-zoom}
+#lightbox .photo-step {position:absolute;top:50%;translate:0 -50%;width:44px;height:44px;padding:8px;display:grid;place-items:center}
+#lightbox .photo-step[hidden] {display:none}
+#lightbox [data-slide="-1"] {left:max(10px,env(safe-area-inset-left))}
+#lightbox [data-slide="1"] {right:max(10px,env(safe-area-inset-right))}
+#lightbox .photo-step svg {width:22px;height:22px}
+#lightbox .photo-step:disabled {opacity:.36;cursor:default}
+html.web .silk-seal .orbit {
+  width:168%;height:168%;border-radius:50%;border:1px solid #e8b675;
+  background:repeating-conic-gradient(#ffdc9c 0 1deg,transparent 1deg 9deg);
+  mask-image:radial-gradient(closest-side,transparent 90%,#000 91%);
+}
+html.web .menu-silk[data-chapter="broodtifyView"] .silk-seal i {
+  border-radius:50%;background:repeating-radial-gradient(#1b0e0a 0 3px,#8c5a35 4px,#170b07 5px);
+}
+html.web .menu-silk[data-chapter="photosView"] .silk-seal i {
+  border-radius:50%;background:repeating-conic-gradient(from 12deg,#a36b40,#150d0a 60deg);
+}
+html.web .menu-silk[data-chapter="voteView"] .silk-seal i {
+  border-radius:43%;background:radial-gradient(#75180e,#b9361d 67%,#5f0d07 72%);
+}
+html.web .menu-silk[data-chapter="heroesView"] .silk-seal i {
+  background:radial-gradient(#704328,#190e09);box-shadow:0 10px 38px #dc6c2a8a;
+}
+html.web .menu-silk[data-chapter="gamesView"] .silk-seal i {
+  box-shadow:inset 0 0 20px #e8a14887,0 6px 28px #d5621645;
+}
+.silk-veil {
+  width:100vw;height:120vh;
+  background:repeating-radial-gradient(ellipse 52% 70% at 100% 50%,transparent 0 12%,#f2b566ab 12.15% 12.29%,transparent 12.44% 15%),
+    repeating-conic-gradient(from 13deg at 100% 50%,transparent 0 10deg,#ffd69d96 10.1deg 10.23deg,transparent 10.33deg 19deg);
+  mask-image:linear-gradient(90deg,transparent 50%,#000);
+}
+.seal-fragment {
+  width:120%;aspect-ratio:1;border-radius:50%;
+  background:radial-gradient(#a32312 45%,#580a06 59%,#c14b25 63%,#480404);
+  clip-path:polygon(51% 0,48% 26%,56% 43%,47% 60%,54% 76%,50% 100%,100% 100%,100% 0);
+}
+.vinyl-groove,.shutter-blade {width:clamp(120px,24vmin,255px);aspect-ratio:1}
+.vinyl-groove {border:1px solid #ffca7f;border-radius:50%;box-shadow:0 0 9px #ff923974}
+.shutter-blade {
+  background:linear-gradient(45deg,#25140e 35%,#9f6b3d 56%,#e0ad72 57%,#502c17);
+  clip-path:polygon(50% 50%,52% 2%,93% 25%,86% 37%);
+}
