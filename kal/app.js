@@ -101,10 +101,14 @@ const isMayor = (id) => !!(state.home && state.home.mayor && state.home.mayor.id
 const isMyName = (name) => !!state.me && name === state.me.name;
 const visibleIds = (ids) => ids.filter((id) => !state.hidden[id] && state.known[id]);
 
+const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const APP_TAG = 'app=v1-' + (STANDALONE ? 'home' : 'tab');
+const tagged = (path) => path + (path.includes('?') ? '&' : '?') + APP_TAG;
+
 function api(path, body, keepalive) {
   const headers = { 'content-type': 'application/json' };
   if (session) headers.authorization = 'Session ' + session;
-  return fetch(API + path, { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body), keepalive: !!keepalive })
+  return fetch(API + tagged(path), { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body), keepalive: !!keepalive })
     .then((res) => res.json().catch(() => null).then((data) => {
       if (res.status === 401 && session) signOut();
       if (!res.ok) throw Object.assign(new Error((data && data.error) || 'Сервер не ответил. Попробуй ещё раз.'), { status: res.status });
@@ -700,7 +704,6 @@ function addMeal(files) {
 }
 
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const keyBytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (b64.length % 4)) % 4)), (c) => c.charCodeAt(0));
 const currentSubscription = () => navigator.serviceWorker.getRegistration().then((reg) => (reg ? reg.pushManager.getSubscription() : null));

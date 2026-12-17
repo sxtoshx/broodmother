@@ -1,4 +1,4 @@
-import { api, messageOf } from './api';
+import { STANDALONE, api, messageOf } from './api';
 import { NUDGE_KEY, set, state, toast } from './store';
 import type { PushState } from './types';
 import { prepare, signOut, gateNote } from './auth';
@@ -7,7 +7,6 @@ let vapidKey: string | null = null;
 export const setVapid = (key: string | null) => { vapidKey = key; };
 
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const STANDALONE = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const keyBytes = (b64: string) => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (b64.length % 4)) % 4)), (c) => c.charCodeAt(0));
 const currentSubscription = () => navigator.serviceWorker.getRegistration().then((reg) => (reg ? reg.pushManager.getSubscription() : null));

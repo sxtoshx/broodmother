@@ -216,6 +216,13 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
   - The only nudge is a «Уведомления выключены» card at the top of the inbox (owner's choice: nothing in the feed, no dot on the bell). It shows while this device can turn pushes on and they're off, or in iPhone Safari with the Home Screen hint. ✕ or switching pushes off in Settings hides it on this device for good (`kalPushNudge`). The push state is read at sign-in without re-sending the subscription; only Settings re-sends it, because `savePush` moves `at`, which is the push horizon.
   - `kal/index.html` uses the `black-translucent` status bar, unlike ДВИЖ; if iOS layout looks short in the installed app, check this first.
 - **Live data:** the app polls the first `/feed` page every 20 s while visible and an open post's comments every 5 s. New plates never shift a scrolled grid; they wait behind the «N новых» pill.
+- **Usage metrics (for the owner's reports, never shown in the app):**
+  - Both apps add `app=v1-home|v1-tab|v2-home|v2-tab` to every API call (`tagged()` in `api()`): the version and whether it runs from the Home Screen. On today's iPhones an installed app sends Safari's User-Agent, so only the page itself knows.
+  - It is a query parameter, not a header, so a client can ship before the server and old servers ignore it.
+  - `sessionUser` writes `visits(user, day, what, app, n)`: one row per person, Perm day, route and app; repeats only raise `n`. `what` is the route after `/api/food/`. A route is fetched only while its screen is open, so a route row means the screen was opened, and `n` counts launches only for `me`. An unknown or missing tag is stored as `''`.
+  - Plates, reactions and comments are not duplicated there: reports read them from their own tables.
+  - `attempts` keeps every model call with `kind` (`estimate`/`fix`), `meal`, `cost` and `ms`. After 2 days `prune()` sets `user = 0` instead of deleting, so the daily limits still hold. An old call still points to its plate through `meal`, and so to the author while that plate exists. The link goes when the plate does.
+  - «Удалить все мои данные» deletes the person's `visits`.
 - **Comment branches and mentions:**
   - `comments.parent` is the branch root, flattened when the reply is written, so branches are two levels deep. `reply_to` stays a user id (the person answered); the web's old flat `reply_to` still works.
   - `comments.mentions` is a JSON list of user ids, kept only for real people whose `@Name` stands in the text. Clients send the ids picked from suggestions; never parse names out of text, they have spaces and repeat.

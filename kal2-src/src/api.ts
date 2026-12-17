@@ -1,6 +1,9 @@
 export const ORIGIN = 'https://broodmother.nouten.ru';
 const API = ORIGIN + '/api/food';
 export const SESSION_KEY = 'bmFoodSession';
+export const STANDALONE = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+const APP_TAG = 'app=v2-' + (STANDALONE ? 'home' : 'tab');
+const tagged = (path: string) => path + (path.includes('?') ? '&' : '?') + APP_TAG;
 
 let session = localStorage.getItem(SESSION_KEY) || '';
 let onUnauthorized: () => void = () => {};
@@ -24,7 +27,7 @@ export function api<T>(path: string, body?: unknown, keepalive?: boolean): Promi
   if (session) headers.authorization = 'Session ' + session;
   const init: RequestInit = { method: body === undefined ? 'GET' : 'POST', headers, keepalive: !!keepalive };
   if (body !== undefined) init.body = JSON.stringify(body);
-  return fetch(API + path, init).then(
+  return fetch(API + tagged(path), init).then(
     (res) => res.json().catch(() => null).then((data: unknown) => {
       if (res.status === 401 && session) onUnauthorized();
       const failure = data && typeof data === 'object' && 'error' in data ? String((data as { error: unknown }).error) : '';

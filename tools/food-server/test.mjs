@@ -79,7 +79,7 @@ const serve = async (t, options = {}) => {
   const like = (session, id, liked = true) => call('/api/food/like', { body: { id, liked }, session });
   const react = (session, id, kind) => call('/api/food/like', { body: { id, kind }, session });
   const feed = async (session) => (await (await call('/api/food/feed', { session })).json()).meals;
-  return { url, call, login, upload, publish, post, fix, like, react, feed, dir, clock, notify: app.notify, port: server.address().port };
+  return { url, call, login, upload, publish, post, fix, like, react, feed, dir, clock, notify: app.notify, prune: app.prune, port: server.address().port };
 };
 
 test('only real JPEG bytes pass, whatever the data URL claims', () => {
@@ -1196,8 +1196,13 @@ test('forgetting removes the person\'s plates and comments, keeps their votes, a
   await say(app, await at('2026-12-08T12:04:00', 'token-ann'), b, 'моё');
   await say(app, await at('2026-12-08T12:05:00', 'token-bob'), b, 'твоё');
   const ann = await at('2026-12-09T10:00:00', 'token-ann');
+  assert.equal((await app.call('/api/food/feed?app=v1-tab', { session: ann })).status, 200);
   assert.equal((await app.call('/api/food/forget', { body: {}, session: ann })).status, 200);
   assert.equal((await app.call('/api/food/feed', { session: ann })).status, 401);
+  const { DatabaseSync: Sqlite } = await import('node:sqlite');
+  const gone = new Sqlite(join(app.dir, 'food.db'));
+  assert.equal(gone.prepare('SELECT count(*) AS n FROM visits WHERE user = 101').get().n, 0);
+  gone.close();
   const eve = await at('2026-12-09T12:00:00', 'token-eve');
   const story = await stories(app, eve);
   assert.deepEqual([winner(story.day), story.day.meal.likes, story.day.meal.likers], [b, 1, ['Ева']]);
@@ -1971,4 +1976,50 @@ test('the config names the bot once Telegram has said its username', async (t) =
   assert.equal((await (await app.call('/api/food/config')).json()).bot, 'kal_test_bot');
   const plain = await serve(t);
   assert.equal('bot' in (await (await plain.call('/api/food/config')).json()), false);
+});
+
+const visitsOf = async (dir, user) => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(join(dir, 'food.db'));
+  const rows = db.prepare('SELECT day, what, app, n FROM visits WHERE user = ? ORDER BY day, what, app').all(user).map((r) => ({ ...r }));
+  db.close();
+  return rows;
+};
+
+test('each request leaves one row per person, day, route and app, repeats only count up, and the day turns at midnight in Perm', async (t) => {
+  const clock = { now: Date.parse('2026-12-07T23:58:00+05:00') };
+  const app = await serve(t, { clock });
+  const ann = await app.login('token-ann');
+  for (const path of ['/api/food/feed?app=v2-home', '/api/food/feed?app=v2-home', '/api/food/inbox?app=v2-home', '/api/food/feed', '/api/food/feed?app=v9-moon', '/api/food/person?id=101&app=v1-tab']) {
+    assert.equal((await app.call(path, { session: ann })).status, 200, path);
+  }
+  assert.equal((await app.call('/api/food/feed?app=v1-home')).status, 401);
+  clock.now = Date.parse('2026-12-08T00:01:00+05:00');
+  await app.call('/api/food/feed?app=v2-home', { session: ann });
+  const monday = Date.parse('2026-12-07T00:00:00+05:00'), tuesday = Date.parse('2026-12-08T00:00:00+05:00');
+  assert.deepEqual(await visitsOf(app.dir, 101), [
+    { day: monday, what: 'feed', app: '', n: 2 },
+    { day: monday, what: 'feed', app: 'v2-home', n: 2 },
+    { day: monday, what: 'inbox', app: 'v2-home', n: 1 },
+    { day: monday, what: 'person', app: 'v1-tab', n: 1 },
+    { day: tuesday, what: 'feed', app: 'v2-home', n: 1 },
+  ]);
+});
+
+test('model calls keep their kind, plate, cost and time, and lose the person after two days', async (t) => {
+  const app = await serve(t);
+  const ann = await app.login('token-ann');
+  const id = await app.post(ann, jpeg(1));
+  assert.equal((await app.fix(ann, id)).status, 200);
+  const { DatabaseSync } = await import('node:sqlite');
+  const rows = () => {
+    const db = new DatabaseSync(join(app.dir, 'food.db'));
+    const all = db.prepare('SELECT user, kind, meal, cost, ms FROM attempts ORDER BY id').all().map((r) => ({ ...r }));
+    db.close();
+    return all;
+  };
+  assert.deepEqual(rows(), [{ user: 101, kind: 'estimate', meal: id, cost: 0.009, ms: 0 }, { user: 101, kind: 'fix', meal: id, cost: 0.009, ms: 0 }]);
+  app.clock.now += 3 * 24 * 3600_000;
+  app.prune();
+  assert.deepEqual(rows().map((r) => [r.user, r.kind]), [[0, 'estimate'], [0, 'fix']]);
 });

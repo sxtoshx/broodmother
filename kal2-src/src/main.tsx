@@ -13,17 +13,17 @@ import './theme/fonts.css';
 import './theme/tokens.css';
 import './theme/app.css';
 import App from './App';
+import { STANDALONE } from './api';
 import { holdLink, check, prepare } from './auth';
 import { flushEdit, openLink, routeOfLink } from './data';
 import { festive } from './format';
 import { startLive } from './live';
 import { finishToast, forgetStaleSheets, onPopState, state } from './store';
 
-const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 const browserOwnsBack = (navEl: HTMLElement, opts: TransitionOptions) => (opts.direction === 'back'
   ? createAnimation().addElement(opts.enteringEl).duration(0).fromTo('opacity', '1', '1')
   : iosTransitionAnimation(navEl, opts));
-setupIonicReact({ mode: 'ios', swipeBackEnabled: standalone, hardwareBackButton: false, ...(standalone ? {} : { navAnimation: browserOwnsBack }) });
+setupIonicReact({ mode: 'ios', swipeBackEnabled: STANDALONE, hardwareBackButton: false, ...(STANDALONE ? {} : { navAnimation: browserOwnsBack }) });
 
 document.documentElement.classList.add('ion-palette-dark');
 document.documentElement.classList.toggle('festive', festive(Date.now()));

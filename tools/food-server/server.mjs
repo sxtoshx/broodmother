@@ -50,6 +50,8 @@ const BOT_NAME = /^[A-Za-z0-9_]{5,32}$/;
 const BOT_CODE_MS = 5 * 60_000;
 const BOT_CODE_TRIES = 5;
 const BOT_CODES_PER_PERSON = 3;
+const APPS = ['v1-home', 'v1-tab', 'v2-home', 'v2-tab'];
+const API_PREFIX = '/api/food/';
 const BOT_CODES_LIVE = 1000;
 const BOT_TAKEN = 'Этот вход уже подтвердил другой аккаунт. Начни вход на сайте заново.';
 const BOT_BUSY = 'Слишком много кодов подряд. Подожди пять минут и начни вход заново.';
@@ -341,6 +343,8 @@ export function createApp({
     CREATE INDEX IF NOT EXISTS blocks_blocked ON blocks (blocked);
     CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, user INTEGER NOT NULL, at INTEGER NOT NULL, meal INTEGER, comment INTEGER, text TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS reports_user ON reports (user, at);
+    CREATE TABLE IF NOT EXISTS visits (user INTEGER NOT NULL, day INTEGER NOT NULL, what TEXT NOT NULL, app TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (user, day, what, app)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS visits_day ON visits (day);
   `);
   db.function('period_start', { deterministic: true }, (kind, t) => PERIODS[kind].start(t));
   db.function('period_end', { deterministic: true }, (kind, t) => PERIODS[kind].end(t));
@@ -366,6 +370,8 @@ export function createApp({
   addColumn('comments', 'mentions', "TEXT NOT NULL DEFAULT '[]'");
   if (addColumn('users', 'push_replies', 'INTEGER NOT NULL DEFAULT 1')) db.exec('UPDATE users SET push_replies = push_comments');
   addColumn('users', 'push_reactions', 'INTEGER NOT NULL DEFAULT 1');
+  addColumn('attempts', 'kind', "TEXT NOT NULL DEFAULT ''");
+  for (const [column, type] of [['meal', 'INTEGER'], ['cost', 'REAL'], ['ms', 'INTEGER']]) addColumn('attempts', column, type);
   if (addColumn('users', 'inbox_at', 'INTEGER NOT NULL DEFAULT 0')) db.prepare('UPDATE users SET inbox_at = ?').run(now());
   if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'picture')) {
     db.exec("ALTER TABLE users ADD COLUMN picture TEXT NOT NULL DEFAULT ''");
@@ -373,11 +379,13 @@ export function createApp({
   const q = {
     saveUser: db.prepare('INSERT INTO users (id, name, seen, picture) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, seen = excluded.seen, picture = excluded.picture'),
     userName: db.prepare('SELECT name FROM users WHERE id = ?'),
-    attempt: db.prepare('INSERT INTO attempts (user, at) VALUES (?, ?)'),
+    attempt: db.prepare('INSERT INTO attempts (user, at, kind) VALUES (?, ?, ?)'),
+    attemptDone: db.prepare('UPDATE attempts SET meal = ?, cost = ?, ms = ? WHERE id = ?'),
+    anonymizeAttempts: db.prepare('UPDATE attempts SET user = 0 WHERE user != 0 AND at < ?'),
+    visit: db.prepare('INSERT INTO visits (user, day, what, app) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET n = n + 1'),
     unattempt: db.prepare('DELETE FROM attempts WHERE id = ?'),
     userAttempts: db.prepare('SELECT count(*) AS n FROM attempts WHERE user = ? AND at >= ?'),
     allAttempts: db.prepare('SELECT count(*) AS n FROM attempts WHERE at >= ?'),
-    forgetAttempts: db.prepare('DELETE FROM attempts WHERE at < ?'),
     seenPhoto: db.prepare("SELECT id FROM meals WHERE user = ? AND instr(' ' || hash || ' ', ' ' || ? || ' ') > 0 AND at >= ? AND published = 1 AND id != ? LIMIT 1"),
     saveMeal: db.prepare('INSERT INTO meals (user, at, kcal, kcal_min, kcal_max, protein, fat, carbs, confidence, items, hash, media, base, joke, ideas, shots, published) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)'),
     fixMeal: db.prepare('UPDATE meals SET kcal = ?, kcal_min = ?, kcal_max = ?, protein = ?, fat = ?, carbs = ?, confidence = ?, items = ?, base = ?, joke = ?, ideas = ? WHERE id = ? AND photo = 1'),
@@ -461,7 +469,7 @@ export function createApp({
     forgetUser: ['DELETE FROM meals WHERE user = ?', 'DELETE FROM comments WHERE user = ?',
       'DELETE FROM hidden WHERE user = ?', 'DELETE FROM pushes WHERE user = ?', 'DELETE FROM sent WHERE user = ?',
       'DELETE FROM apns WHERE user = ?', 'DELETE FROM blocks WHERE user = ?', 'DELETE FROM reports WHERE user = ?',
-      'DELETE FROM avatars WHERE user = ?', 'DELETE FROM users WHERE id = ?'].map((sql) => db.prepare(sql)),
+      'DELETE FROM avatars WHERE user = ?', 'DELETE FROM visits WHERE user = ?', 'DELETE FROM users WHERE id = ?'].map((sql) => db.prepare(sql)),
     residentTotals: db.prepare('SELECT count(*) AS total, max(at) AS last FROM meals WHERE user = ? AND published = 1'),
     earlierPlates: db.prepare('SELECT count(*) AS n FROM meals WHERE user = ? AND published = 1 AND id < ?'),
     residentMeals: db.prepare(`SELECT m.id, m.user, m.at, m.kcal_min, m.kcal_max, m.protein, m.fat, m.carbs, m.confidence, m.items, m.base, m.joke, m.ideas, m.shots, u.name, u.picture, u.hide_kcal, u.hide_stats FROM meals m JOIN users u ON u.id = m.user
@@ -540,8 +548,12 @@ export function createApp({
   const sessionUser = (req) => {
     const m = /^Session (\d+)\.(\d+)\.([\w-]{43})$/.exec(req.headers.authorization || '');
     if (!m || Number(m[2]) < now() || !matches(m[3], `session:${m[1]}.${m[2]}`) || !q.resident.get(Number(m[1]))) throw new Fail(401, 'Войди через Telegram.');
-    q.touch.run(now(), Number(m[1]));
-    return Number(m[1]);
+    const user = Number(m[1]);
+    q.touch.run(now(), user);
+    const url = new URL(req.url, 'http://x');
+    const app = url.searchParams.get('app');
+    q.visit.run(user, dayStart(now()), url.pathname.slice(API_PREFIX.length), APPS.includes(app) ? app : '');
+    return user;
   };
   const member = async (req) => {
     const user = sessionUser(req);
@@ -573,7 +585,7 @@ export function createApp({
       dropShots(meal);
       q.dropMeal.run(meal.id);
     }
-    q.forgetAttempts.run(now() - 2 * DAY);
+    q.anonymizeAttempts.run(now() - 2 * DAY);
     q.forgetSent.run(now() - SENT_DAYS * DAY);
   };
 
@@ -651,14 +663,16 @@ export function createApp({
   const readBody = (req, limit) => readRaw(req, limit).then(parsed);
 
   let inflight = 0;
-  const spend = async (user, work) => {
+  const spend = async (user, kind, work) => {
     if (left(user) <= 0) throw new Fail(429, `Оценки на сегодня кончились. Завтра снова ${limitOf(user)}.`);
     if (q.allAttempts.get(dayStart(now())).n >= dailyLimit) throw new Fail(429, 'Нейросеть на сегодня объелась. Приходи завтра.');
     if (inflight >= inflightLimit) throw new Fail(429, 'Нейросеть жуёт чужие тарелки. Попробуй через минуту.');
     inflight += 1;
-    const attempt = q.attempt.run(user, now()).lastInsertRowid;
+    const started = now();
+    const attempt = q.attempt.run(user, started, kind).lastInsertRowid;
+    const record = (meal, cost) => q.attemptDone.run(meal, cost ?? null, now() - started, attempt);
     try {
-      return await work();
+      return await work(record);
     } catch (err) {
       if (err.unpaid) q.unattempt.run(attempt);
       if (err instanceof Fail) throw err;
@@ -694,7 +708,7 @@ export function createApp({
     const { images, hashes } = picturesIn(await readBody(req, ESTIMATE_BODY));
     const repeated = 'Это фото уже было. Сфоткай новую тарелку.';
     if (seenBefore(user, hashes)) throw new Fail(409, repeated);
-    return spend(user, async () => {
+    return spend(user, 'estimate', async (record) => {
       const started = now();
       const { estimate: result, cost } = await ask(images);
       let id = null;
@@ -711,6 +725,7 @@ export function createApp({
           throw err;
         }
       }
+      record(id, cost);
       logger(`food user ${user} ${images.length} photos ${result.items.length} items ${result.kcal_min}-${result.kcal_max} kcal ${now() - started}ms cost ${cost ?? '?'}`);
       return { ...withoutIdeas(result), id, published: !!id, left: left(user), post: id ? present(q.post.get(id), user, new Map()) : null };
     });
@@ -726,13 +741,14 @@ export function createApp({
     if (!meal || meal.user !== user || !meal.photo) throw new Fail(404, 'Нет такого фото.');
     if (now() >= editableUntil(meal.at)) throw new Fail(409, LATE);
     const images = Array.from({ length: meal.shots || 1 }, (_, shot) => ({ media: meal.media, data: readFileSync(photoPath(meal.id, meal.media, shot)).toString('base64') }));
-    return spend(user, async () => {
+    return spend(user, 'fix', async (record) => {
       const started = now();
       const { estimate: result, cost } = await ask(images, correction(meal, note));
       if (!result.items.length) throw new Fail(422, 'После поправки нейросеть не нашла еды. Опиши по-другому.');
       const saved = q.fixMeal.run(midpoint(result), result.kcal_min, result.kcal_max, result.protein, result.fat, result.carbs,
         result.confidence, JSON.stringify(result.items), baseJson(result), result.joke, JSON.stringify(result.ideas), meal.id);
       if (!saved.changes) throw new Fail(404, 'Нет такого фото.');
+      record(meal.id, cost);
       logger(`food fix user ${user} meal ${meal.id} ${result.items.length} items ${result.kcal_min}-${result.kcal_max} kcal ${now() - started}ms cost ${cost ?? '?'}`);
       return { ...withoutIdeas(result), id: meal.id, published: !!q.meal.get(meal.id)?.published, left: left(user), post: present(q.post.get(meal.id), user, winsById()) };
     });
