@@ -1,6 +1,6 @@
 import { strategies, items, branches } from './data.mjs?v=2';
 import { heroes, souvenirs, augments, general } from './catalog.mjs?v=2';
-import { decodeRuns, recommend } from './builds.mjs?v=2';
+import { decodeRuns, recommend, recommendStart, startingOptions } from './builds.mjs?v=3';
 
 const roster = document.querySelector('#roster');
 const selection = document.querySelector('#selection');
@@ -131,7 +131,7 @@ async function loadRuns(openArchive = false) {
   button.textContent = 'Загружаем сборки…';
   let data;
   try {
-    const response = await fetch(`runs/${hero.id}.json?v=2`, { signal: controller.signal });
+    const response = await fetch(`runs/${hero.id}.json?v=3`, { signal: controller.signal });
     if (!response.ok) throw new Error(response.status);
     data = await response.json();
   } catch {
@@ -193,6 +193,37 @@ function selectGroup(group) {
   reveal(affix ? build : modifiers);
 }
 
+function showStarters(grid, query) {
+  const list = startingOptions(hero).filter(o =>
+    normalize([o.name, o.ability?.name, o.effect || o.tip].join(' ')).includes(query));
+  if (!list.length) {
+    grid.replaceChildren();
+    return;
+  }
+  const personal = list.filter(o => o.ability);
+  const common = list.filter(o => !o.ability);
+  grid.innerHTML = `
+    <div class="personal" role="group" aria-label="Усиления способностей героя"></div>
+    ${common.length ? `<details ${query ? 'open' : ''}>
+      <summary>Общие стартовые сувениры · ${common.length}</summary>
+      <div class="common" role="group" aria-label="Общие стартовые сувениры"></div>
+    </details>` : ''}`;
+  function choose(prize) {
+    for (const button of grid.querySelectorAll(prize.ability ? '.common button' : '.personal button')) {
+      button.setAttribute('aria-pressed', false);
+    }
+    current = { starter: prize.id };
+    showBuild();
+    reveal(build);
+  }
+  buttons(grid.querySelector('.personal'), personal, o => `
+    <span class="prize-name">${art(o.icon || o.id)}<span><b>${o.name}</b><small>${o.ability.name}</small></span>${tier(o.ability.tier)}</span>
+    <span class="effect">${o.effect}</span>`, choose);
+  if (common.length) {
+    buttons(grid.querySelector('.common'), common, o => `${art(o.id)}<b>${o.name}</b>`, choose);
+  }
+}
+
 function showOptions() {
   resetBuild();
   const grid = document.querySelector('#abilities');
@@ -201,10 +232,12 @@ function showOptions() {
     const { title, kind, requires } = augments[id];
     return normalize([id, label(id), title, kind, requires].join(' ')).includes(query);
   };
-  if (category === 2) {
+  if (category === 0) {
+    showStarters(grid, query);
+  } else if (category === 3) {
     buttons(grid, general.filter(matches), describe, affix => selectGroup({ affix }));
   } else {
-    const skills = category === 0;
+    const skills = category === 1;
     const list = skills ? hero.skills : hero.relics.map(id => ({ id, ...souvenirs[id] }))
       .sort((a, b) => Number(!hero.skills.some(s => s.souvenir === a.id)) - Number(!hero.skills.some(s => s.souvenir === b.id)));
     const filtered = list.filter(o => normalize(o.name).includes(query) || o.affixes.some(matches));
@@ -230,13 +263,14 @@ function showHero(selected) {
     if (runs) showArchive(runs);
     else loadRuns(true);
   };
-  const headings = ['Выберите первую выпавшую абилку', 'Выберите сувенир героя', 'Предметы, проклятия и события'];
+  const headings = ['Что вы взяли бесплатно до первого боя?', 'Примочки на способности', 'Все сувениры за забег', 'Предметы, проклятия и события'];
   tabs(document.querySelector('#groups'), document.querySelector('#options'),
-    ['Способности', 'Сувениры', 'Общие'],
+    ['Старт', 'Способности', 'Все сувениры', 'Общие примочки'],
     i => `<div class="toolbar enter"><h4 id="prompt">${headings[i]}</h4>
-      <input type="search" id="filter" placeholder="Поиск по примочкам" aria-label="Поиск по названиям и эффектам"></div>
-      ${i === 2 ? '<p>Значения для предметов указаны по уровням I – IV. Проклятия дают штраф.</p>' : ''}
-      <div id="abilities" class="${i === 2 ? 'general' : ''}" role="group" aria-labelledby="prompt"></div>`,
+      <input type="search" id="filter" placeholder="${i === 0 ? 'Сувенир или способность' : 'Поиск по примочкам'}" aria-label="Поиск по названиям и эффектам"></div>
+      <p>${i === 0 ? 'Найдите свой вариант из трёх предложенных Помятышем. Усиления способностей героя идут первыми.' :
+        'Здесь учитывается весь забег. Для бесплатного выбора до первой волны откройте «Старт».'}</p>
+      <div id="abilities" class="${i === 0 ? 'starters' : i === 3 ? 'general' : ''}" role="group" aria-labelledby="prompt"></div>`,
     i => {
       category = i;
       document.querySelector('#filter').oninput = showOptions;
@@ -259,6 +293,70 @@ function showRoster() {
     `${heroes.length} герой · ${Object.keys(souvenirs).length} сувенира · ${Object.keys(augments).length} примочек`;
 }
 
+function rollTarget(ids, matches) {
+  const sorted = ids.filter(id => !augments[id].disabled && !augments[id].requires)
+    .map(id => ({ id, count: matches.filter(row => row.affixes.has(id)).length }))
+    .sort((a,b) => b.count - a.count);
+  if (!sorted.length) return '';
+  return augments[sorted[0].id].stats.map(([name]) =>
+    name.replace('Снижение · перезарядка', 'Сокращение перезарядки')
+      .replace('Снижение · расход маны', 'Снижение расхода маны')
+      .replace('Снижение · восстановление заряда', 'Ускорение восстановления заряда')
+      .replace(/ %$/, '')
+  ).join(', ');
+}
+
+function openingBuild({ prize, focus, matches, exact, meta, early, boss, orders }) {
+  const title = prize.ability ? focus.title || focus.name : focus.name;
+  const roll = rollTarget(focus.affixes, matches);
+  const upgrade = rollTarget(prize.affixes, matches);
+  const description = prize.ability ? focus.plan : prize.tip;
+  const evidence = exact ? 'Только победы с этим бесплатным выбором' :
+    'Авторский закуп. В архиве нет шести итоговых слотов с этим стартом.';
+  build.innerHTML = `
+    <article class="panel enter">
+      <div class="summary opening">
+        <div>
+          <div class="eyebrow">До первого боя · ${hero.name}</div>
+          <div class="build-head">
+            <h3>${prize.name}</h3>
+            <span>Эффективность билда: ${tier(focus.tier)}</span>
+          </div>
+          <p><b>${title}</b> · ${description}</p>
+          ${prize.orbs ? `<p class="picked">Сферы для ${focus.name} · ${prize.orbs}</p>` : ''}
+        </div>
+        <aside>
+          ${art(prize.icon || prize.id)}
+          <div><span class="eyebrow">Что искать в лавке</span>
+            <p><b>${focus.name}</b> · ${roll}</p>
+            <p><b>${prize.name}</b> · ${upgrade}</p>
+          </div>
+        </aside>
+      </div>
+      ${exact ? '' : `<p class="editorial">${evidence}</p>`}
+      <div class="tabs" id="branches" role="tablist" aria-label="Ветка закупа"></div>
+      <div id="shopping" role="tabpanel" tabindex="0"></div>
+      <div class="toolbar results">
+        <span>${exact ? evidence : 'Победы с таким стартом · ' + matches.length}</span>
+        ${matches.length ? `<button class="link" id="open-runs">Смотреть сборки · ${matches.length} ↓</button>` : ''}
+      </div>
+    </article>`;
+  const hints = ['Основные предметы по частоте в победных сборках с этим стартом.',
+    'Первые компоненты, основа и цель на лейт.', 'Все шесть слотов к финальному боссу.'];
+  tabs(document.querySelector('#branches'), document.querySelector('#shopping'),
+    branches.map(([title]) => title), i => {
+      const run = [meta, early, boss][i];
+      const sequence = run ? `
+        <div class="sequence enter">
+          <p><b>Первые уровни</b> ${run.order.join(' → ')}</p>
+          <p><b>Стартовый закуп</b> ${run.start.map(id => items[id][0]).join(' → ')}</p>
+        </div>` : `<p class="sequence enter">Приоритет прокачки · ${focus.name}</p>`;
+      const hint = run ? `${hints[i]} Пример с уровня сложности ${run.difficulty}.` : branches[i][1];
+      return sequence + shopping(orders[i], hint);
+    });
+  if (matches.length) document.querySelector('#open-runs').onclick = () => showArchive(matches, current);
+}
+
 function showBuild() {
   archive.hidden = true;
   if (!runs) {
@@ -266,6 +364,7 @@ function showBuild() {
     if (!pending) loadRuns();
     return;
   }
+  if (current.starter) return openingBuild(recommendStart(hero, runs, current.starter));
   const { skill, relic, affix } = current;
   const { matches, focus, exact, curated, orders, meta, early, boss } = recommend(hero, runs, current);
   const id = relic || focus.souvenir;
@@ -320,14 +419,16 @@ function loadout(row, choice) {
       <div>${art(key)}<b>${items[key][0]}</b></div>
       ${row.sockets[i].map(({ id, level }) => {
         const active = choice?.affix ? choice.affix === id :
-          (choice?.skill || souvenirs[choice?.relic])?.affixes.includes(id);
+          (choice?.skill || souvenirs[choice?.relic || choice?.starter])?.affixes.includes(id);
         const prefix = owners.get(id)?.join(' / ') || augments[id].kind;
         return `<p class="${active ? 'picked' : ''}"><b>${prefix}</b> · ${label(id)}${level <= 4 ? ` · ур. ${level}` : ''}</p>`;
       }).join('')}
     </div>`).join('');
   return `<div class="enter">
     <h4>Сложность ${row.difficulty}</h4>
-    <p><b>Старт</b> ${row.start.map(id => items[id][0]).join(' → ') || 'Нет данных'}</p>
+    <p><b>Бесплатный выбор</b> ${row.starter ? souvenirs[row.starter].name : 'Нет записи'}</p>
+    ${row.starter ? `<p><b>Ещё предлагали</b> ${row.offered.filter(id => id !== row.starter).map(id => souvenirs[id].name).join(' · ')}</p>` : ''}
+    <p><b>Стартовый закуп</b> ${row.start.map(id => items[id][0]).join(' → ') || 'Нет данных'}</p>
     <p><b>Прокачка</b> ${row.order.join(' → ') || 'Нет данных'}</p>
     <div class="relics">${row.relics.map(key => `<span>${art(souvenirs[key].icon || key)}${souvenirs[key].name}</span>`).join('')}</div>
     <div class="inventory">${inventory || '<p>Финальные предметы в записи отсутствуют.</p>'}</div>
@@ -341,7 +442,8 @@ function showArchive(rows, choice) {
   const affixes = [...new Set(rows.flatMap(row => [...row.affixes]))].filter(id => id !== choice?.affix)
     .map(id => [id, `${owners.get(id)?.join(' / ') || augments[id].kind} · ${label(id)}`])
     .sort((a,b) => a[1].localeCompare(b[1], 'ru'));
-  const scope = choice?.skill?.name || souvenirs[choice?.relic]?.name;
+  const scope = choice?.starter ? `Бесплатный выбор · ${souvenirs[choice.starter].name}` :
+    choice?.skill?.name || souvenirs[choice?.relic]?.name;
   archive.hidden = false;
   archive.innerHTML = `<div class="toolbar">
     <h3>${hero.name} · ${rows.length}</h3>

@@ -1,12 +1,15 @@
 import { souvenirs } from './catalog.mjs?v=2';
+import { abilityPrizes, excludedFromStart, suggestedStarts } from './starters.mjs?v=1';
 
 export function decodeRuns({ rows, items, affixes, relics, skills }) {
-  return rows.map(([difficulty, gear, trophies, slots, purchases, order]) => {
+  return rows.map(([difficulty, gear, trophies, slots, purchases, order, pick, offers]) => {
     const sockets = slots.map(slot => slot.map(code => ({
       id: affixes[Math.floor(code / 10)], level: code % 10
     })));
     return {
       difficulty, sockets,
+      offered: offers.map(i => relics[i]),
+      starter: pick == null ? null : relics[offers[pick]],
       affixes: new Set(sockets.flat().map(socket => socket.id)),
       gear: gear.map(i => items[i]),
       start: purchases.map(i => items[i]),
@@ -14,6 +17,15 @@ export function decodeRuns({ rows, items, affixes, relics, skills }) {
       order: order.map(i => skills[i])
     };
   });
+}
+
+export function startingOptions(hero) {
+  return hero.relics.filter(id => !excludedFromStart.includes(id)).map(id => ({
+    id, ...souvenirs[id],
+    ability: hero.skills.find(skill => skill.id === abilityPrizes[id]?.skill),
+    effect: abilityPrizes[id]?.effect,
+    orbs: abilityPrizes[id]?.orbs
+  }));
 }
 
 function best(rows, score) {
@@ -52,6 +64,36 @@ function routes(rows, affix) {
     if (core.join() === budget.join()) core.splice(0, 1);
   }
   return { orders: [core, budget, boss.gear], meta, boss, early };
+}
+
+export function recommendStart(hero, runs, starter) {
+  const prize = startingOptions(hero).find(option => option.id === starter);
+  if (!prize) throw new RangeError('Недоступный стартовый сувенир');
+  const matches = runs.filter(row => row.starter === starter);
+  const full = matches.filter(row => row.gear.length === 6);
+  if (full.length) {
+    const normalize = name => name.toLowerCase().replaceAll('’', "'");
+    const learned = new Map();
+    for (const row of full) {
+      for (const name of row.order) {
+        const key = normalize(name);
+        learned.set(key, (learned.get(key) || 0) + 1);
+      }
+    }
+    const focus = prize.ability || best(hero.skills, skill => learned.get(normalize(skill.name)) || 0);
+    const withSkill = full.filter(row => row.order.some(name => normalize(name) === normalize(focus.name)));
+    return { ...routes(withSkill.length ? withSkill : full), prize, focus, matches, exact: true };
+  }
+
+  const plan = suggestedStarts[hero.id].find(row => row.prizes.includes(starter));
+  const focus = hero.skills.find(s => s.id === plan.skill);
+  const gear = plan.gear.split(' ');
+  const orders = [
+    gear.slice(0, 5),
+    ['boots', plan.component, gear[0], gear[1], gear.at(-1)],
+    gear
+  ];
+  return { orders, prize, focus, matches, exact: false };
 }
 
 export function recommend(hero, runs, { skill, relic, affix }) {

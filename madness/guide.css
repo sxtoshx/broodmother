@@ -104,6 +104,7 @@ h2::after {
   transform:translateX(calc(100% * var(--tab)));
 }
 #topics::after { width:calc(100% / 6) }
+#groups::after { width:25% }
 #tips { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:4%; padding:20px 26px 23px }
 #tips h3 { font:600 16px/1.4 var(--bm-ui); color:var(--gold); margin-bottom:5px }
 #tips p, .summary p { text-wrap:pretty }
@@ -175,6 +176,26 @@ input[type="search"] { width:265px }
 }
 #abilities button { display:flex; align-items:center; gap:10px; padding:8px; font-size:14px; line-height:1.25; overflow-wrap:anywhere }
 #abilities img { width:44px; height:44px; border-radius:2px }
+#abilities.starters { display:block }
+.personal,.common { display:grid; gap:10px }
+.personal { grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)) }
+.common { grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr)) }
+#abilities .personal button { flex-direction:column; align-items:stretch; gap:12px; padding:14px }
+.prize-name { display:flex; align-items:center; gap:10px }
+.prize-name b { font-size:15px }
+.prize-name small { font-size:13px }
+.prize-name .tier { padding:4px 6px; font-size:14px; min-width:28px; min-height:26px; margin-left:auto }
+.prize-name > span { min-width:0 }
+.effect { color:var(--muted); font-size:13px; line-height:1.45 }
+.starters details { margin-top:12px }
+.starters summary { cursor:pointer; padding:10px 0; color:var(--gold); font-size:14px }
+.starters summary:hover { color:var(--ivory) }
+.opening .eyebrow { margin-bottom:9px }
+.opening p b,.sequence b { color:var(--ivory); font-weight:600 }
+.sequence { padding:12px 16px; border-left:2px solid #aa7339; background:#100c0b; margin-bottom:14px; font-size:14px }
+.sequence p+p { margin-top:6px }
+.sequence b { margin-right:8px; color:var(--gold) }
+.editorial { margin:0 20px 16px; color:var(--gold); font-size:14px }
 small { display:block; color:var(--gold); font-size:12px; margin-top:4px }
 #abilities.general,#effects { grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)) }
 #effects button,#abilities.general button {
@@ -250,6 +271,7 @@ button:active,nav a:active { scale:.97 }
 :is(.fx-muted,.serious) .card:hover, :is(.fx-muted,.serious) .card:hover img { transform:none }
 :is(.fx-muted,.serious) button:active, :is(.fx-muted,.serious) a:active { scale:1 }
 @media (max-width:1050px) {
+  .personal { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .run-filters { grid-template-columns:repeat(2,minmax(0,1fr)) }
   #roster { grid-template-columns:repeat(6,minmax(0,1fr)) }
   #roster button { aspect-ratio:1; padding:9px }
@@ -307,6 +329,14 @@ button:active,nav a:active { scale:.97 }
   ol { grid-template-columns:repeat(2,1fr) }
 }
 @media (max-width:540px) {
+  #groups { grid-template-columns:repeat(2,1fr); grid-auto-flow:row }
+  #groups::after { display:none }
+  #groups button[aria-selected="true"] { box-shadow:inset 0 -2px #f09452 }
+  .personal,.common { grid-template-columns:1fr; gap:8px }
+  #abilities .personal button { gap:7px; padding:10px }
+  #abilities .personal img { width:40px; height:40px }
+  #abilities .personal small { font-size:12px }
+  .sequence b { display:block }
   nav span { font-size:14px }
   nav a:last-child { font-size:12px }
   nav .bm-back { padding-inline:8px!important }

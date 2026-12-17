@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { heroes, souvenirs, augments, general } from '../madness/catalog.mjs';
 import { items, branches } from '../madness/data.mjs';
-import { decodeRuns, recommend } from '../madness/builds.mjs';
+import { decodeRuns, recommend, startingOptions, recommendStart } from '../madness/builds.mjs';
+import { abilityPrizes, suggestedStarts } from '../madness/starters.mjs';
 
 const ranks = new Set(['F', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS']);
 
@@ -15,6 +16,82 @@ function load(hero) {
   const path = new URL(`../madness/runs/${hero.id}.json`, import.meta.url);
   return decodeRuns(JSON.parse(readFileSync(path)));
 }
+
+test('Балаган · только выбор в нулевом раунде определяет старт', () => {
+  const mars = heroes.find(h => h.id === 'mars');
+  const rows = load(mars);
+  const run = rows.find(r => r.starter === 'colosseum' && r.gear.length === 6);
+  const later = { ...run, starter: 'boomstick' };
+  const missing = { ...run, starter: null };
+  const exchanged = { ...run, relics: [] };
+  const result = recommendStart(mars, [later, missing, exchanged], 'colosseum');
+  assert.deepEqual(result.matches, [exchanged]);
+  assert.equal(result.focus.id, 'mars_arena_of_blood');
+  for (const id of ['shopkeepers_favor', 'goblins_greed', 'froglings', 'unknown']) {
+    assert.throws(() => recommendStart(mars, rows, id), RangeError);
+  }
+});
+
+test('Балаган · все бесплатные варианты и три ветки для каждого старта', () => {
+  let total = 0, unique = 0, exact = 0, confirmed = 0, unknown = 0;
+  const prizes = new Set();
+  const editorial = new Set();
+  for (const hero of heroes) {
+    const rows = load(hero);
+    const options = startingOptions(hero);
+    const offered = new Set();
+    for (const row of rows) {
+      if (!row.starter) {
+        unknown++;
+        assert.equal(row.offered.length, 0);
+        continue;
+      }
+      assert.equal(row.offered.length, 3);
+      assert.ok(row.offered.includes(row.starter));
+      for (const id of row.offered) {
+        assert.ok(souvenirs[id]);
+        if (hero.relics.includes(id)) offered.add(id);
+      }
+    }
+    assert.deepEqual(new Set(options.map(p => p.id)), offered);
+    assert.ok([4, 5].includes(options.filter(p => p.ability).length));
+    for (const prize of options) {
+      total++;
+      prizes.add(prize.id);
+      const result = recommendStart(hero, rows, prize.id);
+      const { matches, focus, orders } = result;
+      assert.ok(hero.skills.includes(focus));
+      assert.deepEqual(matches, rows.filter(row => row.starter === prize.id));
+      confirmed += matches.length;
+      if (prize.ability) {
+        unique++;
+        assert.equal(focus.souvenir, prize.id);
+        assert.ok(prize.effect && focus.plan && result.exact);
+      } else assert.ok(prize.tip);
+      assert.equal(orders.length, 3);
+      assert.equal(new Set(orders.map(order => order.join())).size, 3);
+      assert.equal(orders[2].length, 6);
+      for (const order of orders) {
+        assert.ok(order.length >= 2 && order.length <= 6);
+        for (const id of order) assert.ok(items[id], id);
+      }
+      if (result.exact) {
+        exact++;
+        for (const run of [result.meta, result.early, result.boss]) {
+          assert.ok(matches.includes(run));
+          assert.ok(run.start.length && run.order.length === 6);
+        }
+      } else {
+        assert.ok(!matches.some(row => row.gear.length === 6));
+        editorial.add(hero.id + '/' + prize.id);
+      }
+    }
+  }
+  assert.deepEqual(editorial, new Set(Object.entries(suggestedStarts).flatMap(([hero, plans]) =>
+    plans.flatMap(plan => plan.prizes.map(id => hero + '/' + id)))));
+  assert.equal(unique, Object.keys(abilityPrizes).length);
+  assert.deepEqual([total, prizes.size, unique, exact, confirmed, unknown], [966, 182, 125, 888, 21301, 60]);
+});
 
 test('Балаган · все примочки доступны из ростера', () => {
   assert.equal(new Set(heroes.map(h => h.id)).size, 31);
