@@ -1196,7 +1196,7 @@ test('forgetting removes the person\'s plates and comments, keeps their votes, a
   await say(app, await at('2026-12-08T12:04:00', 'token-ann'), b, 'моё');
   await say(app, await at('2026-12-08T12:05:00', 'token-bob'), b, 'твоё');
   const ann = await at('2026-12-09T10:00:00', 'token-ann');
-  assert.equal((await app.call('/api/food/feed?app=v1-tab', { session: ann })).status, 200);
+  assert.equal((await app.call('/api/food/feed?app=tab', { session: ann })).status, 200);
   assert.equal((await app.call('/api/food/forget', { body: {}, session: ann })).status, 200);
   assert.equal((await app.call('/api/food/feed', { session: ann })).status, 401);
   const { DatabaseSync: Sqlite } = await import('node:sqlite');
@@ -1990,19 +1990,19 @@ test('each request leaves one row per person, day, route and app, repeats only c
   const clock = { now: Date.parse('2026-12-07T23:58:00+05:00') };
   const app = await serve(t, { clock });
   const ann = await app.login('token-ann');
-  for (const path of ['/api/food/feed?app=v2-home', '/api/food/feed?app=v2-home', '/api/food/inbox?app=v2-home', '/api/food/feed', '/api/food/feed?app=v9-moon', '/api/food/person?id=101&app=v1-tab']) {
+  for (const path of ['/api/food/feed?app=home', '/api/food/feed?app=home', '/api/food/inbox?app=home', '/api/food/feed', '/api/food/feed?app=v2-home', '/api/food/person?id=101&app=tab']) {
     assert.equal((await app.call(path, { session: ann })).status, 200, path);
   }
-  assert.equal((await app.call('/api/food/feed?app=v1-home')).status, 401);
+  assert.equal((await app.call('/api/food/feed?app=home')).status, 401);
   clock.now = Date.parse('2026-12-08T00:01:00+05:00');
-  await app.call('/api/food/feed?app=v2-home', { session: ann });
+  await app.call('/api/food/feed?app=home', { session: ann });
   const monday = Date.parse('2026-12-07T00:00:00+05:00'), tuesday = Date.parse('2026-12-08T00:00:00+05:00');
   assert.deepEqual(await visitsOf(app.dir, 101), [
     { day: monday, what: 'feed', app: '', n: 2 },
-    { day: monday, what: 'feed', app: 'v2-home', n: 2 },
-    { day: monday, what: 'inbox', app: 'v2-home', n: 1 },
-    { day: monday, what: 'person', app: 'v1-tab', n: 1 },
-    { day: tuesday, what: 'feed', app: 'v2-home', n: 1 },
+    { day: monday, what: 'feed', app: 'home', n: 2 },
+    { day: monday, what: 'inbox', app: 'home', n: 1 },
+    { day: monday, what: 'person', app: 'tab', n: 1 },
+    { day: tuesday, what: 'feed', app: 'home', n: 1 },
   ]);
 });
 

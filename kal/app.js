@@ -102,7 +102,7 @@ const isMyName = (name) => !!state.me && name === state.me.name;
 const visibleIds = (ids) => ids.filter((id) => !state.hidden[id] && state.known[id]);
 
 const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const APP_TAG = 'app=v1-' + (STANDALONE ? 'home' : 'tab');
+const APP_TAG = 'app=' + (STANDALONE ? 'home' : 'tab');
 const tagged = (path) => path + (path.includes('?') ? '&' : '?') + APP_TAG;
 
 function api(path, body, keepalive) {

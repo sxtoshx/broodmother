@@ -40,7 +40,7 @@ bot updates: tools/vote-server getUpdates loop ─► /start kal_… ─► sign
 | `js/gsap/`, `js/three.min.js`, `js/phaser.min.js` | Vendored libraries. Never replace them with CDN or npm |
 | `dvizh/` | ДВИЖ: daily PWA game. `app.js` (DOM UI), `fight.js` (Phaser fight), `games.js`, `rules.js` (shared with server), `sw.js` |
 | `kal/` | КАЛории: food-photo social PWA. `app.js` (Preact 11 + htm), `app.css`, `vendor/preact.js` |
-| `kal2-src/`, `kal2/` | КАЛории v2: the same app rewritten in Ionic React, same server. Source in `kal2-src/`, built output committed in `kal2/` (served at `/kal2/`) |
+| `kal2/` | Only `index.html`: forwards old КАЛории v2 links and Home Screen icons to `kal/`, keeping a plate's `#p<id>` |
 | `guess/` | Угадай героя: four daily modes. `game.js`, pure logic in `core.mjs`, `results.mjs`, `share.mjs`, data JSON, `DATA.md` |
 | `supabase/` | `setup.sql` (tables, RLS, storage), `music.sql`. Run in the Supabase SQL editor by the project owner |
 | `tools/*-server/` | Node servers (Node 24 in Docker, `node:sqlite`, no deps) with a `Dockerfile` that builds from the repo root |
@@ -104,7 +104,7 @@ The servers run in Docker on the owner's host, behind HTTPS at the API origin ab
   - Add any new fixed or decorative element to the big `html.serious … {display:none!important}` list in `index.html`.
   - Make sure the content still reads as part of the document.
 - `html.serious *` kills all animations and transitions. Make sure nothing depends on `animationend`/`transitionend` firing.
-- **Exempt: КАЛории and КАЛории v2** (the owner's decision). It has no 1С, FX, music or СДВГ, and does not load the shared motion files.
+- **Exempt: КАЛории** (the owner's decision). It has no 1С, FX, music or СДВГ, and does not load the shared motion files.
 - ДВИЖ and Угадай героя have no 1С look either, but they load `js/motion-preferences.js` and `css/motion.css`. So 1С (or an old FX-off value) still switches off the shared transitions there.
 
 ## Cache-busting `?v=` tokens
@@ -118,7 +118,6 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
 - `dvizh/index.html` → `app.js?v=`. `dvizh/app.js` passes the same `V` to `rules.js`, `fight.js`, `games.js`, `js/phaser.min.js`, the icon atlas and the store banner, so one bump covers them all.
 - `guess/index.html` → `game.js?v=` and `game.css?v=`. `guess/game.js` also imports `core.mjs`, `results.mjs` and `share.mjs` with their own `?v=`: bump those too.
 - `kal/index.html` → `app.js?v=` and `app.css?v=`. `kal/vendor/preact.js` is vendored once and unversioned; if you ever replace it, add a token.
-- `kal2/` needs no tokens: Vite puts a content hash in every asset name. Rebuild and commit the whole `kal2/` folder.
 - `css/motion.css` and `js/motion-preferences.js` are included from `index.html`, `dvizh/index.html` and `guess/index.html` with separate tokens. Bump all three.
 
 ## ДВИЖ (`dvizh/`, `tools/dvizh-server/`)
@@ -217,8 +216,8 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
   - `kal/index.html` uses the `black-translucent` status bar, unlike ДВИЖ; if iOS layout looks short in the installed app, check this first.
 - **Live data:** the app polls the first `/feed` page every 20 s while visible and an open post's comments every 5 s. New plates never shift a scrolled grid; they wait behind the «N новых» pill.
 - **Usage metrics (for the owner's reports, never shown in the app):**
-  - Both apps add `app=v1-home|v1-tab|v2-home|v2-tab` to every API call (`tagged()` in `api()`): the version and whether it runs from the Home Screen. On today's iPhones an installed app sends Safari's User-Agent, so only the page itself knows.
-  - It is a query parameter, not a header, so a client can ship before the server and old servers ignore it.
+  - The app adds `app=home|tab` to every API call (`tagged()` in `api()`): whether it runs from the Home Screen. On today's iPhones an installed app sends Safari's User-Agent, so only the page itself knows.
+  - It is a query parameter, not a header, so the client can ship before the server and an old server ignores it.
   - `sessionUser` writes `visits(user, day, what, app, n)`: one row per person, Perm day, route and app; repeats only raise `n`. `what` is the route after `/api/food/`. A route is fetched only while its screen is open, so a route row means the screen was opened, and `n` counts launches only for `me`. An unknown or missing tag is stored as `''`.
   - Plates, reactions and comments are not duplicated there: reports read them from their own tables.
   - `attempts` keeps every model call with `kind` (`estimate`/`fix`), `meal`, `cost` and `ms`. After 2 days `prune()` sets `user = 0` instead of deleting, so the daily limits still hold. An old call still points to its plate through `meal`, and so to the author while that plate exists. The link goes when the plate does.
@@ -238,23 +237,10 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
   - Food keeps codes in memory: 6 digits, 5 minutes after Start, 5 tries, one-time, at most 3 live per person. `POST /api/food/bot/login {secret, code}` returns the same response as `/login`, so the subscription check is unchanged. The browser never names a Telegram id.
   - `/config` shows the button only when food knows the bot username (`getMe`). Vote forwards only when its `FOOD_API` env is set.
 
-## КАЛории v2 (`kal2-src/`, `kal2/`)
+## КАЛории v2 (removed)
 
-- **What it is (owner, 2026-12-16):** a separate frontend for the same food server, rewritten in Ionic React 9 + React 19 + react-router 7 + TypeScript, at `broodmother.ru/kal2/`. v1 in `kal/` stays live and unchanged; they share the origin, so the session (`bmFoodSession`), `kalSeen` and `kalPushNudge` carry over.
-- **The one npm build on the site** (owner's choice of Ionic). Source and `package.json` live in `kal2-src/`; `npm run build` type-checks and writes `kal2/`, which is committed because Pages builds nothing. `kal2-src/node_modules/` is ignored by `kal2-src/.gitignore`. Never edit `kal2/` by hand.
-- **Onboarding (owner's choice, from the Ionic skill):** three Swiper slides over a looping background video (`public/onboarding.mp4`/`.webm`, made with ffmpeg) in a full-screen `IonModal` shown while `kalOnboarded` is unset, once per device; «Как тут всё устроено» in settings shows it again. It is an overlay, not a route, so links and the current page stay underneath. The slides and Swiper are a lazy chunk. The skill's paywall, ads, i18n and Capacitor are not used (owner).
-- **Look:** «Ночной ларёк», chosen by the owner from three: tokens in `kal2-src/src/theme/tokens.css`, everything else reads them. Same fonts as v1 from `/fonts/`, Ionic iOS mode on every platform.
-- **Logic:** `data.ts`, `auth.ts` and `push.ts` are ports of `kal/app.js` and keep its rules (see КАЛории above): turn counters, optimistic reactions, the edit outbox flushed with `keepalive` on `pagehide`, undo toasts that delete on expiry, the «N новых» pill, the inbox cursor, the bot sign-in. One store (`store.ts`, `useSyncExternalStore`), `set(patch)` like v1.
-- **Navigation:** `IonReactHashRouter` (Pages has no SPA fallback). Tabs `#/feed`, `#/top`, `#/inbox`, `#/me`; plates and people are pages inside the current tab (`<tab>/p/:id`, `<tab>/u/:id`), settings is `#/me/settings`. Overlays (edit, recount, comment, forget, stories) are `IonModal`s in `state.sheets`; opening one pushes a same-URL history entry, so Back closes exactly one sheet (Ionic's router ignores a POP to the same URL). Navigate after closing sheets only through `closeSheetsThen`.
-- **Links:** the server's push URLs and v1 share links (`#p<id>`, `#board`, `#inbox`) are turned into routes on load, on a pasted hash and on the worker's `{open}` message. Share links stay `…/kal2/#p<id>`.
-- **PWA:** own manifest (`id` `/kal2/`) and a copy of v1's push-only worker in `kal2-src/public/`. Someone with both v1 and v2 on the Home Screen has two subscriptions and gets each push twice; fixing that needs the server.
-- **Ionic pitfalls found here:**
-  - Seen in Playwright WebKit, cause unknown: with two `ion-button`s in one `ion-buttons` of the plate toolbar, the second sometimes never hydrated (invisible, no click). It depended on the navigation path. Workaround in place: one button per toolbar side, the own-plate actions sit behind one «•••» action sheet. After toolbar changes, check in WebKit that every `ion-*` element has the `hydrated` class.
-  - No `collapse="condense"` large titles. Ionic's large-title transition copies `innerText` into a cloned `ion-title` it looks up in the outlet; inside the tabs outlet the clone can be missing, the transition throws in commit, a plain-text title clone and the leaving page (with its footer) stay on screen, and navigation breaks. Toolbars are solid (no `translucent`, no `backdrop-filter`) for the same reason and for frame time on iPhone.
-  - Gestures: Ionic's swipe-back is on only in the Home Screen app (`display-mode: standalone`). In a Safari tab the browser's own edge swipe already goes back, so Ionic would navigate twice; there `navAnimation` makes back transitions instant and keeps the iOS slide for forward.
-  - Polls and loads hang off `useLiveView`/`useViewInterval` (view enter/leave), not mount: tab pages stay mounted.
-  - Scroll lives in `IonContent`; sticky elements inside it use `top: 0` (WebKit and Chrome already subtract the content's top padding).
-  - `[ion-refresher] Make sure you use slot="fixed"` in the console is harmless: Ionic logs it before React sets `slot`, and the gesture still attaches.
+- The owner tried an Ionic React rewrite at `/kal2/` on 2026-12-16 and removed it on 2026-12-17. `kal/` is the only КАЛории client; don't bring back v2, Ionic or an npm build unless the owner asks. The last commit with it is `7703169`.
+- `kal2/index.html` only forwards to `kal/` with `location.replace`, so shared `…/kal2/#p<id>` links and installed v2 icons still open the plate in v1.
 
 ## КАЛории for iPhone (archived)
 
@@ -306,7 +292,6 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
   - `e2e-pwa.js` needs `api/probe.json` in the repo root while it runs.
   - `e2e-telegram.js` needs `node tools/dvizh-server/tg-fixture.mjs` (writes `api/`), with the server started with `TG_BOT_ID=9137000000 TG_JWKS_URL=http://localhost:8000/api/jwks.json`.
   - Delete `api/` afterwards and never commit it.
-- **КАЛории v2 locally:** `cd kal2-src && npm ci && npm run build`, serve the repo root (`python3 -m http.server 8000`) and open `http://localhost:8000/kal2/`. API checks are the same as v1 below: a local `createApp` with fakes, Playwright routes for `https://broodmother.nouten.ru/api/food/**`, `serviceWorkers:'block'`. The fonts load from `/fonts/`, so `vite dev` from `kal2-src/` shows fallback fonts.
 - **КАЛории locally:**
   - `kal/app.js` has no localhost switch.
   - Run a food server through `createApp` with fake `verify`, `telegram` and `fetcher`, the way `tools/food-server/test.mjs` does.
@@ -336,7 +321,7 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
 ## Code conventions (enforced by the owner)
 
 - **No comments in code.** Names explain. The only exception is one line for a side effect the code cannot state: a value that breaks something elsewhere if changed, an ordering that must hold, or a workaround for an external bug. Old files still have header comments; don't add new ones, and strip any you add.
-- **No frameworks and no build on the main site.** Plain HTML, CSS and JS, with libraries vendored into the repo. КАЛории's vendored Preact is one exception, only inside `kal/`; КАЛории v2's npm build is the other, only inside `kal2-src/` → `kal2/`.
+- **No frameworks and no build on the main site.** Plain HTML, CSS and JS, with libraries vendored into the repo. КАЛории's vendored Preact is the one exception, only inside `kal/`.
 - **Prefer derived state over stored state:**
   - one query over the existing ledger rather than a new table or cache;
   - closed-form values (energy, edits from `base`);
