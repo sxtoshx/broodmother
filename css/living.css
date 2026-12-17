@@ -85,8 +85,8 @@ html.web #gamesView .games .menu-btn {
 }
 @media (hover:hover) and (pointer:fine) {
   html.web:not(.fx-muted) body:not(.adhd) #gamesView .games .menu-btn:hover {
-    transform:perspective(900px) translateY(-8px) rotateY(calc(var(--tilt-x)*23deg)) rotateX(calc(var(--tilt-y)*-19deg));
-    box-shadow:calc(var(--tilt-x)*-22px) 18px 34px #050201cf;
+    transform:perspective(900px) translateY(-4px) rotateY(calc(var(--tilt-x)*23deg)) rotateX(calc(var(--tilt-y)*-19deg));
+    box-shadow:calc(var(--tilt-x)*-22px) 18px 34px #050201cf,0 9px 18px #970e2344,0 0 14px #dca35a44,inset 0 0 14px #ffbc6430;
     transition-duration:.16s;
   }
   html.web #gamesView .games .menu-btn img,html.web #gamesView .games .menu-btn b {

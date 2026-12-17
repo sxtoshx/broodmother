@@ -153,7 +153,7 @@
       track(bar,[{opacity:0,translate:'0 -18px'},{opacity:0,translate:'0 -18px',offset:.72,easing:out},{opacity:1,translate:'0 0'}]);
       const nodes=panel.querySelectorAll('.games .menu-btn,.hero-panel.active .intro,.bt-sidebar,.bt-main,#gallery .shot,.vt-title');
       Array.from(nodes).slice(0,10).forEach((el,i)=>{
-        const pitch=panel.id==='gamesView'?(i-2)*17:turn*13;
+        const pitch=panel.id==='gamesView'?(i-(nodes.length-1)/2)*17:turn*13;
         const from='perspective(1000px) translate3d(0,60px,-245px) rotateY('+pitch+'deg) rotateX(-19deg)';
         track(el,[{opacity:0,transform:from},{opacity:0,transform:from,offset:.57+Math.min(i,5)*.032,easing:out},
           {opacity:1,transform:'none'}]);
@@ -173,10 +173,11 @@
   function crossGame(button,launch){
     if(root.matches('.serious,.fx-muted,.game-crossing'))return;
     const kind=button.dataset.gate;
-    const duration={oracle:1480,dvizh:1300,ego:1340,gta:1420,roshan:1560}[kind];
+    const scene=kind==='madness'?'oracle':kind;
+    const duration={oracle:1480,dvizh:1300,ego:1340,gta:1420,roshan:1560}[scene];
     const rect=button.getBoundingClientRect();
     const animations=[];
-    const dispose=passage(kind,button,rect,duration,animations);
+    const dispose=passage(scene,button,rect,duration,animations);
     const panel=document.getElementById('gamesView');
     const wasInert=panel.inert;
     panel.inert=true;
@@ -357,10 +358,12 @@
       arrive(bar,'translateY(-13px)',.48,.93);
       arrive(panel.querySelector(':scope > .sec,.ph-head,.vt-title'),'translateX(-22px)',.4,.95);
       if (panel.id==='gamesView') {
-        panel.querySelectorAll('.games .menu-btn').forEach((card,i) => {
-          const order = Math.abs(i-2);
-          const delay = width>1090 ? order*.055 : i*.04;
-          arrive(card,`perspective(900px) translateY(36px) rotateX(-9deg) rotateY(${(2-i)*6}deg) scale(.93)`,.38+delay,.84+delay);
+        const cards = panel.querySelectorAll('.games .menu-btn');
+        const center = (cards.length-1)/2;
+        cards.forEach((card,i) => {
+          const order = width>1090 ? Math.abs(i-center) : i;
+          const delay = .15*order/Math.max(1,width>1090 ? center : cards.length-1);
+          arrive(card,`perspective(900px) translateY(12px) rotateX(-9deg) rotateY(${(center-i)*6}deg) scale(.93)`,.38+delay,.84+delay);
         });
       } else if (panel.id==='heroesView') {
         const hero = panel.querySelector('.hero-panel.active');
