@@ -39,8 +39,8 @@ bot updates: tools/vote-server getUpdates loop ─► /start kal_… ─► sign
 | `js/gta.js` | GTA VI: three.js open-world game, lazy ES module; `js/three.min.js`, `js/dobryanka.json` |
 | `js/gsap/`, `js/three.min.js`, `js/phaser.min.js` | Vendored libraries. Never replace them with CDN or npm |
 | `dvizh/` | ДВИЖ: daily PWA game. `app.js` (DOM UI), `fight.js` (Phaser fight), `games.js`, `rules.js` (shared with server), `sw.js` |
-| `kal/` | КАЛории: food-photo social PWA. `app.js` (Preact 11 + htm), `app.css`, `vendor/preact.js` |
-| `kal2/` | КАЛории v2: the same app in a new design. Own `index.html`, `app.css`, `motion.js`, manifest, `sw.js` and icons; runs `../kal/app.js` |
+| `kal/` | КАЛории: food-photo social PWA. `app.js` (Preact 11 + htm), `app.css`, `motion.js`, `vendor/preact.js` |
+| `kal2/` | Only `index.html`: forwards old КАЛории v2 links and Home Screen icons to `kal/`, keeping a plate's `#p<id>` |
 | `guess/` | Угадай героя: four daily modes. `game.js`, pure logic in `core.mjs`, `results.mjs`, `share.mjs`, data JSON, `DATA.md` |
 | `supabase/` | `setup.sql` (tables, RLS, storage), `music.sql`. Run in the Supabase SQL editor by the project owner |
 | `tools/*-server/` | Node servers (Node 24 in Docker, `node:sqlite`, no deps) with a `Dockerfile` that builds from the repo root |
@@ -117,8 +117,7 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
 - `js/gta.js` reads `BUILD` from its own `?v=` and appends it to `img/gta-icons.png` and the Monocraft fonts. Change the token in `index.html`'s `import('./js/gta.js?v=…')` whenever `js/gta.js`, `js/dobryanka.json` or `img/gta-icons.png` changes. Any new unique value works.
 - `dvizh/index.html` → `app.js?v=`. `dvizh/app.js` passes the same `V` to `rules.js`, `fight.js`, `games.js`, `js/phaser.min.js`, the icon atlas and the store banner, so one bump covers them all.
 - `guess/index.html` → `game.js?v=` and `game.css?v=`. `guess/game.js` also imports `core.mjs`, `results.mjs` and `share.mjs` with their own `?v=`: bump those too.
-- `kal/index.html` → `app.js?v=` and `app.css?v=`. `kal/vendor/preact.js` is vendored once and unversioned; if you ever replace it, add a token.
-- `kal2/index.html` → `../kal/app.js?v=` (the same token as `kal/index.html`: bump both together), `app.css?v=` and `motion.js?v=`.
+- `kal/index.html` → `app.js?v=`, `app.css?v=` and `motion.js?v=`. `kal/vendor/preact.js` is vendored once and unversioned; if you ever replace it, add a token.
 - `css/motion.css` and `js/motion-preferences.js` are included from `index.html`, `dvizh/index.html` and `guess/index.html` with separate tokens. Bump all three.
 
 ## ДВИЖ (`dvizh/`, `tools/dvizh-server/`)
@@ -160,7 +159,7 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
 
 - **Standalone app with its own identity:**
   - fonts: Rubik Wet Paint for the logo, Wix Madefor for text;
-  - dark ketchup/cheese palette;
+  - near-black background with a Кетчуп tone and cheese stickers, from the design tokens at the top of `kal/app.css`;
   - Lucide icons as an inline sprite in `kal/index.html`.
   - No 1С, no main-site effects.
 - **Stack:** Preact 11 + htm, vendored once into `kal/vendor/preact.js` (licences next to it). There is no build step, so don't add one and don't load from a CDN.
@@ -239,12 +238,11 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
   - Food keeps codes in memory: 6 digits, 5 minutes after Start, 5 tries, one-time, at most 3 live per person. `POST /api/food/bot/login {secret, code}` returns the same response as `/login`, so the subscription check is unchanged. The browser never names a Telegram id.
   - `/config` shows the button only when food knows the bot username (`getMe`). Vote forwards only when its `FOOD_API` env is set.
 
-## КАЛории v2 (`kal2/`)
+## КАЛории look and `kal2/`
 
-- **What it is (owner's request, 2026-12-18):** the same app in a new design, next to v1. `kal2/index.html` runs `../kal/app.js` and `../kal/vendor/preact.js`, so behaviour, data, login and API are v1's by construction; only the look and some motion differ. Features go into `kal/app.js` once and reach both.
-- **Earlier v2:** an Ionic React rewrite lived at `/kal2/` on 2026-12-16 and was removed on 2026-12-17 (last commit with it `7703169`). Don't bring back Ionic or an npm build. `kal2/index.html` still turns its old `#/<tab>/p/<id>` links into `#p<id>` before the app starts.
-- **`kal2/app.css`:** `kal/app.css` with every rule restyled onto tokens: palette, then meaning (`--bg`, `--fg`, `--fill`, `--line`, `--raised`), then tone (`--tone*`, `--hi*`; Кетчуп by default, `data-tone` switches it). Radii are concentric (outer = inner + gap), `corner-shape: squircle` sits behind `@supports`, labels are sentence case, no `·` separators. Keep its selectors in step with `kal/app.css`: a new class in `app.js` needs a rule in both sheets. It carries v1's own reduced-motion blocks unchanged (same three, no new ones).
-- **`kal2/motion.js`:** motion attached from outside the app with document listeners, no reduced-motion checks:
+- **2026-12-18:** the owner had a golove-style design system built as a second shell at `/kal2/`, then asked to make it production the same day. `kal/app.css` and `kal/motion.js` are that look now; the old ketchup-on-brown look lives only in git history (before `aa6e474`).
+- **`kal/app.css`:** palette, then meaning (`--bg`, `--fg`, `--fill`, `--line`, `--raised`), then tone (`--tone*`, `--hi*`; Кетчуп by default, a `data-tone` attribute switches it). Radii are concentric (outer = inner + gap), `corner-shape: squircle` sits behind `@supports`, labels are sentence case and nothing is joined with `·`. It keeps v1's own reduced-motion blocks (the same three), no new ones.
+- **`kal/motion.js`:** motion attached from outside the Preact tree with document listeners, no reduced-motion checks:
   - «Удалить навсегда» in the forget dialog needs a 2 s hold with the primary pointer (fill on `::before`); pointer clicks are swallowed, keyboard clicks pass;
   - the sign-in button follows a fine pointer;
   - the plate photo tilts with swipe speed;
@@ -252,8 +250,8 @@ GitHub Pages ignores the query string but serves `max-age=600`, and browsers kee
   - the reaction picker scales from its button;
   - the double-tap heart fills with liquid in a `popover` layer above the open plate.
   Tabs, portions, the switch squash and the bar in a busy «Пересчитать» are CSS (`:has()`, `:disabled`).
-- **Push:** `kal2/sw.js` has its own scope, so someone who turns pushes on in both v1 and v2 gets every push twice; the nudge flag and the session are shared through `localStorage`.
-- **Checks:** run `kal2/` the same way as `kal/` (see «КАЛории locally»), at the four frames and once in WebKit.
+- **`kal2/index.html`** only forwards to `kal/` with `location.replace`: shared `…/kal2/#p<id>` links, the Ionic v2 links of 2026-12-16 (`#/<tab>/p/<id>`, last commit `7703169`) and installed v2 icons still open the plate. Don't bring back Ionic or an npm build.
+- Design reference with every screen, token and transition (owner's private page): paste.la/h/iAaUQAf.
 
 ## КАЛории for iPhone (archived)
 
