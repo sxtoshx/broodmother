@@ -5,7 +5,7 @@ const LOGIN_SCRIPT = 'https://oauth.telegram.org/js/telegram-login.js?6';
 const SESSION_KEY = 'bmFoodSession', SEEN_KEY = 'kalSeen', NUDGE_KEY = 'kalPushNudge';
 const CHANNEL = '«Добрянка RolePlay»';
 const SIDE = 1024;
-const DOUBLE_TAP_MS = 320, TAP_MS = 280, SWIPE_PX = 60, DAY_MS = 864e5, ZONE = 'Asia/Yekaterinburg', ZONE_MS = 5 * 36e5;
+const DOUBLE_TAP_MS = 320, TAP_MS = 280, SWIPE_PX = 60, STORY_TURN = 35, STORY_EASE = 'cubic-bezier(.22,1,.36,1)', DAY_MS = 864e5, ZONE = 'Asia/Yekaterinburg', ZONE_MS = 5 * 36e5;
 const UNDO_POST_MS = 10000, UNDO_DELETE_MS = 5000, EDIT_DEBOUNCE_MS = 350, FEED_POLL_MS = 20000, COMMENT_POLL_MS = 5000, MAX_COMMENT = 300, TOP_PX = 40;
 const GHOST_TILES = 6, GHOST_PERSON = 3, GHOST_PEOPLE = 4, GHOST_ROWS = 4, GHOST_INBOX = 4, GHOST_COMMENTS = 4, EXIT_MS = 200, BLANK = '\u00a0';
 const MAX_SHOTS = 4, LIT_MS = 1800, MENTION_ROWS = 5, MENTION_QUERY = 24, DRAG_START_PX = 8, RUBBER = 0.55, DECELERATION = 0.998, TRAIL = 5, VELOCITY_MS = 100;
@@ -1538,10 +1538,45 @@ function StoryCard({ s }) {
   if (!s || !meal) return null;
   const paused = s.held || s.away;
   const hold = (held) => set((st) => (st.story ? { story: Object.assign({}, st.story, { held }) } : {}));
+  const turn = (el, dx) => {
+    const width = el.offsetWidth || 1;
+    el.style.transformOrigin = dx < 0 ? 'right center' : 'left center';
+    el.style.transform = `perspective(1200px) translateX(${dx}px) rotateY(${Math.max(-1, Math.min(1, dx / width)) * STORY_TURN}deg)`;
+  };
+  const settle = (el) => {
+    const from = el.style.transform;
+    el.style.transform = '';
+    if (from) el.animate([{ transform: from }, { transform: 'none' }], { duration: 260, easing: STORY_EASE });
+  };
+  const jump = (el, dir) => {
+    const now = state.story, next = now && now.p + dir;
+    if (!now || next < 0) return settle(el);
+    const width = el.offsetWidth || 1, away = `perspective(1200px) translateX(${-dir * width * 0.6}px) rotateY(${-dir * STORY_TURN}deg)`;
+    el.animate([{ transform: el.style.transform || 'none' }, { transform: away, opacity: 0.2 }], { duration: 160, easing: STORY_EASE, fill: 'forwards' }).finished.then((out) => {
+      if (next >= now.people.length) return closeLayer('story');
+      showStory(next, firstUnseen(now.people[next]), 1);
+      out.cancel();
+      el.style.transform = '';
+      el.style.transformOrigin = dir > 0 ? 'left center' : 'right center';
+      el.animate([{ transform: `perspective(1200px) translateX(${dir * width * 0.6}px) rotateY(${dir * STORY_TURN}deg)`, opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: STORY_EASE });
+    }, () => {});
+  };
   const onDown = (e) => {
     if (e.target.closest('button, .toast')) return;
-    press.current = { x: e.clientX, y: e.clientY, at: Date.now() };
+    press.current = { x: e.clientX, y: e.clientY, at: Date.now(), lx: e.clientX, t: e.timeStamp, v: 0, drag: false };
+    if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
     hold(true);
+  };
+  const onMove = (e) => {
+    const start = press.current;
+    if (!start) return;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    if (!start.drag && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) start.drag = true;
+    if (!start.drag) return;
+    start.v = (e.clientX - start.lx) / Math.max(1, e.timeStamp - start.t);
+    start.lx = e.clientX;
+    start.t = e.timeStamp;
+    turn(e.currentTarget, dx);
   };
   const onUp = (e) => {
     const start = press.current;
@@ -1550,13 +1585,17 @@ function StoryCard({ s }) {
     hold(false);
     if (!isOpen('story')) return;
     const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    if (start.drag) {
+      const far = Math.abs(dx) > e.currentTarget.offsetWidth * 0.25 || (Math.abs(start.v) > 0.45 && Math.sign(start.v) === Math.sign(dx));
+      return far ? jump(e.currentTarget, dx < 0 ? 1 : -1) : settle(e.currentTarget);
+    }
     if (dy > SWIPE_PX * 1.4 && Math.abs(dy) > Math.abs(dx)) return closeLayer('story');
     if (Date.now() - start.at > TAP_MS || Math.abs(dx) > 16 || Math.abs(dy) > 16) return;
     const box = e.currentTarget.getBoundingClientRect();
     if (e.clientX - box.left < box.width / 3) showStory(s.p, s.i - 1, -1);
     else showStory(s.p, s.i + 1, 1);
   };
-  return html`<div class="story-card" tabindex="-1" autofocus onPointerDown=${onDown} onPointerUp=${onUp} onPointerCancel=${() => { press.current = null; hold(false); }}
+  return html`<div class="story-card" tabindex="-1" autofocus onPointerDown=${onDown} onPointerMove=${onMove} onPointerUp=${onUp} onPointerCancel=${(e) => { press.current = null; hold(false); settle(e.currentTarget); }}
     onKeyDown=${(e) => { if (e.key === 'ArrowLeft') showStory(s.p, s.i - 1, -1); if (e.key === 'ArrowRight') showStory(s.p, s.i + 1, 1); }}>
     <div class="story-top">
       <div id="segs" class="segs">${eater.meals.map((mid, k) => html`<span key=${eater.id + ':' + k}>${k === s.i
