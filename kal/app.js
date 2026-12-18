@@ -1023,7 +1023,7 @@ function Person({ id }) {
   const status = (mayor ? 'Мэр Добрянки' : 'Житель Добрянки') + (loaded && p.last ? ', ел ' + when(p.last) : '');
   const streak = loaded && p.streak;
   let tag = null;
-  if (streak && streak.now) tag = html`<${Icon} name="flame" />${streak.now} ${plural(streak.now, 'день', 'дня', 'дней')} подряд${streak.best > streak.now ? ' · рекорд ' + streak.best : ''}`;
+  if (streak && streak.now) tag = html`<${Icon} name="flame" />${streak.now} ${plural(streak.now, 'день', 'дня', 'дней')} подряд${streak.best > streak.now ? ', рекорд ' + streak.best : ''}`;
   else if (streak && me) tag = html`<${Icon} name="flame" />${streak.best ? 'Рекорд серии: ' + streak.best : 'Серии пока нет'}`;
   return html`<section id="person">
     <div class="person-head"><${Avatar} name=${name} src=${avatar} crowned=${mayor} /><div><h2>${name || BLANK}</h2><p>${loaded || mayor ? status : BLANK}</p>
