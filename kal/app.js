@@ -791,6 +791,19 @@ function firstUnseen(p) {
   const i = p.meals.findIndex((id) => state.known[id].at > seen);
   return i < 0 ? 0 : i;
 }
+const warmed = new Set();
+function warmStory(s) {
+  [[s.p, s.i + 1], [s.p, s.i - 1], [s.p + 1, 'first'], [s.p - 1, 'first'], [s.p - 1, 'last']].forEach(([p, i]) => {
+    const person = s.people[p];
+    if (!person) return;
+    const id = person.meals[i === 'first' ? firstUnseen(person) : i === 'last' ? person.meals.length - 1 : i], meal = id && state.known[id];
+    if (!meal || !meal.photo || warmed.has(meal.photo)) return;
+    warmed.add(meal.photo);
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = ORIGIN + meal.photo;
+  });
+}
 function openStory(index) {
   const people = freshPeople();
   if (!people[index]) return;
@@ -1527,7 +1540,7 @@ function Inbox() {
 }
 
 function StoryCard({ s }) {
-  const press = useRef(null);
+  const press = useRef(null), card = useRef(null);
   const eater = s && s.people[s.p], id = eater && eater.meals[s.i], meal = id && state.known[id];
   useEffect(() => {
     const away = () => set((st) => (st.story ? { story: Object.assign({}, st.story, { away: document.hidden }) } : {}));
@@ -1535,6 +1548,11 @@ function StoryCard({ s }) {
     return () => document.removeEventListener('visibilitychange', away);
   }, []);
   useEffect(() => { if (eater && meal) markSeen(eater.id, meal.at); }, [eater && eater.id, id]);
+  useEffect(() => { if (s) warmStory(s); }, [s && s.p, s && s.i]);
+  useLayoutEffect(() => {
+    const dialog = card.current && card.current.closest('dialog');
+    if (dialog) dialog.style.removeProperty('--veil');
+  }, []);
   if (!s || !meal) return null;
   const paused = s.held || s.away;
   const hold = (held) => set((st) => (st.story ? { story: Object.assign({}, st.story, { held }) } : {}));
@@ -1543,10 +1561,34 @@ function StoryCard({ s }) {
     el.style.transformOrigin = dx < 0 ? 'right center' : 'left center';
     el.style.transform = `perspective(1200px) translateX(${dx}px) rotateY(${Math.max(-1, Math.min(1, dx / width)) * STORY_TURN}deg)`;
   };
+  const veil = (el, value, dragging) => {
+    const dialog = el.closest('dialog');
+    if (!dialog) return;
+    if (dragging) dialog.dataset.drag = '';
+    else delete dialog.dataset.drag;
+    dialog.style.setProperty('--veil', String(Math.max(0, Math.min(1, value))));
+  };
+  const drop = (el, dy) => {
+    const shift = Math.max(0, dy), part = Math.min(1, shift / (el.offsetHeight || 1));
+    el.style.transformOrigin = '';
+    el.style.transform = `translateY(${shift}px) scale(${1 - part * 0.3})`;
+    el.style.borderRadius = `${Math.min(28, shift / 4)}px`;
+    veil(el, 1 - part * 1.6, true);
+  };
   const settle = (el) => {
-    const from = el.style.transform;
+    const from = el.style.transform, radius = el.style.borderRadius;
     el.style.transform = '';
-    if (from) el.animate([{ transform: from }, { transform: 'none' }], { duration: 260, easing: STORY_EASE });
+    el.style.borderRadius = '';
+    veil(el, 1, false);
+    if (!from) return;
+    el.animate(radius ? [{ transform: from, borderRadius: radius }, { transform: 'none', borderRadius: getComputedStyle(el).borderRadius }] : [{ transform: from }, { transform: 'none' }], { duration: 260, easing: STORY_EASE });
+  };
+  const dismiss = (el) => {
+    const dialog = el.closest('dialog'), height = el.offsetHeight || 1;
+    el.animate([{ transform: el.style.transform || 'none', opacity: 1 }, { transform: `translateY(${height * 0.6}px) scale(0.6)`, opacity: 0 }], { duration: EXIT_MS, easing: STORY_EASE, fill: 'forwards' });
+    veil(el, 0, false);
+    closeLayer('story');
+    setTimeout(() => { if (dialog && !dialog.open) dialog.style.removeProperty('--veil'); }, EXIT_MS + 120);
   };
   const jump = (el, dir) => {
     const now = state.story, next = now && now.p + dir;
@@ -1563,7 +1605,7 @@ function StoryCard({ s }) {
   };
   const onDown = (e) => {
     if (e.target.closest('button, .toast')) return;
-    press.current = { x: e.clientX, y: e.clientY, at: Date.now(), lx: e.clientX, t: e.timeStamp, v: 0, drag: false };
+    press.current = { x: e.clientX, y: e.clientY, at: Date.now(), lx: e.clientX, ly: e.clientY, t: e.timeStamp, v: 0, vy: 0, axis: null };
     if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
     hold(true);
   };
@@ -1571,12 +1613,17 @@ function StoryCard({ s }) {
     const start = press.current;
     if (!start) return;
     const dx = e.clientX - start.x, dy = e.clientY - start.y;
-    if (!start.drag && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) start.drag = true;
-    if (!start.drag) return;
-    start.v = (e.clientX - start.lx) / Math.max(1, e.timeStamp - start.t);
+    if (!start.axis && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) start.axis = 'x';
+    else if (!start.axis && dy > 10 && dy > Math.abs(dx)) start.axis = 'y';
+    if (!start.axis) return;
+    const dt = Math.max(1, e.timeStamp - start.t);
+    start.v = (e.clientX - start.lx) / dt;
+    start.vy = (e.clientY - start.ly) / dt;
     start.lx = e.clientX;
+    start.ly = e.clientY;
     start.t = e.timeStamp;
-    turn(e.currentTarget, dx);
+    if (start.axis === 'x') turn(e.currentTarget, dx);
+    else drop(e.currentTarget, dy);
   };
   const onUp = (e) => {
     const start = press.current;
@@ -1585,17 +1632,18 @@ function StoryCard({ s }) {
     hold(false);
     if (!isOpen('story')) return;
     const dx = e.clientX - start.x, dy = e.clientY - start.y;
-    if (start.drag) {
+    if (start.axis === 'x') {
       const far = Math.abs(dx) > e.currentTarget.offsetWidth * 0.25 || (Math.abs(start.v) > 0.45 && Math.sign(start.v) === Math.sign(dx));
       return far ? jump(e.currentTarget, dx < 0 ? 1 : -1) : settle(e.currentTarget);
     }
+    if (start.axis === 'y') return dy > SWIPE_PX * 1.4 || start.vy > 0.5 ? dismiss(e.currentTarget) : settle(e.currentTarget);
     if (dy > SWIPE_PX * 1.4 && Math.abs(dy) > Math.abs(dx)) return closeLayer('story');
     if (Date.now() - start.at > TAP_MS || Math.abs(dx) > 16 || Math.abs(dy) > 16) return;
     const box = e.currentTarget.getBoundingClientRect();
     if (e.clientX - box.left < box.width / 3) showStory(s.p, s.i - 1, -1);
     else showStory(s.p, s.i + 1, 1);
   };
-  return html`<div class="story-card" tabindex="-1" autofocus onPointerDown=${onDown} onPointerMove=${onMove} onPointerUp=${onUp} onPointerCancel=${(e) => { press.current = null; hold(false); settle(e.currentTarget); }}
+  return html`<div ref=${card} class="story-card" tabindex="-1" autofocus onPointerDown=${onDown} onPointerMove=${onMove} onPointerUp=${onUp} onPointerCancel=${(e) => { press.current = null; hold(false); settle(e.currentTarget); }}
     onKeyDown=${(e) => { if (e.key === 'ArrowLeft') showStory(s.p, s.i - 1, -1); if (e.key === 'ArrowRight') showStory(s.p, s.i + 1, 1); }}>
     <div class="story-top">
       <div id="segs" class="segs">${eater.meals.map((mid, k) => html`<span key=${eater.id + ':' + k}>${k === s.i
