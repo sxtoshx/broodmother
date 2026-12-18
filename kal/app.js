@@ -860,7 +860,7 @@ function Tile({ id, withAuthor, label }) {
   return html`<button type="button" class=${'tile' + (meal.mine ? ' mine' : '')} aria-label=${label ? label + ': ' + aria : aria} onClick=${() => openPost(id)}>
     ${meal.preview ? html`<img class="preview" src=${meal.preview} alt="" />` : null}
     <${Photo} src=${ORIGIN + meal.photo} lazy=${true} />
-    ${withAuthor ? html`<${Avatar} name=${meal.name} src=${meal.avatar} crowned=${isMayor(meal.author)} />` : null}
+    ${withAuthor ? html`<span class="tile-who" aria-label=${'Досье: ' + meal.name} onClick=${(e) => { e.stopPropagation(); openPerson(meal.author); }}><${Avatar} name=${meal.name} src=${meal.avatar} crowned=${isMayor(meal.author)} /></span>` : null}
     ${pin}
     ${shots > 1 ? html`<span class="tile-many"><${Icon} name="layers" /></span>` : null}
     ${meal.likes || meal.comments ? html`<span class="tile-social">${meal.likes ? html`<span><${Icon} name="heart" />${number(meal.likes)}</span>` : null}${meal.comments ? html`<span><${Icon} name="message-circle" />${number(meal.comments)}</span>` : null}</span>` : null}
@@ -1020,9 +1020,9 @@ function Person({ id }) {
   const name = (p && p.name) || w.name || '', avatar = (p && p.avatar) || w.avatar || '', mayor = p ? !!p.mayor : isMayor(id);
   const loaded = !!(p && p.meals);
   const stats = [
-    ['flame', loaded ? (p.week.kcal === null ? '—' : number(p.week.kcal)) : '', 'ккал за неделю'],
-    ['trophy', loaded ? (p.week.place ? p.week.place + '-й' : '—') : '', 'в «Обжорах»'],
-    ['utensils', loaded ? number(p.total) : '', loaded ? plural(p.total, 'тарелка', 'тарелки', 'тарелок') : 'тарелок'],
+    ['flame', loaded ? (p.week.kcal === null ? '—' : number(p.week.kcal)) : '', 'ккал за неделю', openBoard],
+    ['trophy', loaded ? (p.week.place ? p.week.place + '-й' : '—') : '', 'в «Обжорах»', openBoard],
+    ['utensils', loaded ? number(p.total) : '', loaded ? plural(p.total, 'тарелка', 'тарелки', 'тарелок') : 'тарелок', () => { const plates = document.querySelector('#person .grid'); if (plates) plates.scrollIntoView({ block: 'start', behavior: 'smooth' }); }],
   ];
   const list = () => visibleIds((state.people[id] && state.people[id].meals) || []);
   let grid;
@@ -1033,15 +1033,16 @@ function Person({ id }) {
     grid = ids.length ? html`<div class="grid">${ids.map((mid) => html`<${Tile} key=${mid} id=${mid} />`)}</div>`
       : html`<p class="empty">Тарелок пока нет.</p>`;
   }
+  const storyAt = freshPeople().findIndex((x) => x.id === id);
   const status = (mayor ? 'Мэр Добрянки' : 'Житель Добрянки') + (loaded && p.last ? ', ел ' + when(p.last) : '');
   const streak = loaded && p.streak;
   let tag = null;
   if (streak && streak.now) tag = html`<${Icon} name="flame" />${streak.now} ${plural(streak.now, 'день', 'дня', 'дней')} подряд${streak.best > streak.now ? ', рекорд ' + streak.best : ''}`;
   else if (streak && me) tag = html`<${Icon} name="flame" />${streak.best ? 'Рекорд серии: ' + streak.best : 'Серии пока нет'}`;
   return html`<section id="person">
-    <div class="person-head"><${Avatar} name=${name} src=${avatar} crowned=${mayor} /><div><h2>${name || BLANK}</h2><p>${loaded || mayor ? status : BLANK}</p>
+    <div class="person-head">${storyAt >= 0 ? html`<button type="button" class="person-story" aria-label=${'История: ' + name} onClick=${() => openStory(storyAt)}><${Avatar} name=${name} src=${avatar} crowned=${mayor} /></button>` : html`<${Avatar} name=${name} src=${avatar} crowned=${mayor} />`}<div><h2>${name || BLANK}</h2><p>${loaded || mayor ? status : BLANK}</p>
       <span class=${'streak-tag' + (tag ? '' : ' unset') + (streak && !streak.now ? ' cold' : '')}>${tag || BLANK}</span></div></div>
-    <div class="stats">${stats.map((s) => html`<div key=${s[0]} class=${'stat' + (loaded ? '' : ' wait')}><${Icon} name=${s[0]} /><b class="num">${s[1]}</b><span>${s[2]}</span></div>`)}</div>
+    <div class="stats">${stats.map((s) => html`<button type="button" key=${s[0]} class=${'stat' + (loaded ? '' : ' wait')} disabled=${!loaded} onClick=${s[3]}><${Icon} name=${s[0]} /><b class="num">${s[1]}</b><span>${s[2]}</span></button>`)}</div>
     ${loaded ? html`<${Profile} p=${p} />` : html`<div class="profile"><div class="pcard wait"></div><div class="pcard wait small"></div><div class="badges wait"></div></div>`}
     ${grid}
   </section>`;
@@ -1182,7 +1183,7 @@ function Comment({ c, meal, reply }) {
   return html`<div ref=${ref} id=${'c' + c.id} class=${'cm' + (reply ? ' reply' : '') + (lit ? ' lit' : '')}>
     <button type="button" class="cm-ava" aria-label=${c.name} onClick=${() => openPerson(c.author)}><${Avatar} name=${c.name} src=${c.avatar} /></button>
     <div class="cm-body">
-      <p><b>${c.name}</b><${CommentText} c=${c} /></p>
+      <p><button type="button" class="cm-name" onClick=${() => openPerson(c.author)}>${c.name}</button><${CommentText} c=${c} /></p>
       <small>${ago(c.at)}${c.mine ? null : html`<button type="button" class="cm-act" onClick=${() => openSay(meal, { id: c.id, author: c.author, name: c.name })}>Ответить</button>`}${c.removable ? html`<button type="button" class="cm-act" onClick=${() => removeComment(c.id, meal)}>Удалить</button>` : null}</small>
     </div>
   </div>`;
@@ -1655,7 +1656,7 @@ function StoryCard({ s }) {
       </div>
     </div>
     <div class="story-stage"><${Photo} key=${id} src=${ORIGIN + meal.photo} alt=${meal.items.join(', ')} /></div>
-    <div class="story-foot"><p><b>${kcalHidden(meal) ? 'калории скрыты' : '~' + number(middle(meal)) + ' ккал'}</b>${meal.items.join(', ')}</p>${(meal.photos || []).length > 1 ? html`<span class="story-many" aria-label=${'Фото: ' + meal.photos.length}><${Icon} name="layers" />${meal.photos.length}</span>` : null}<${StoryReact} meal=${meal} /></div>
+    <div class="story-foot"><p><button type="button" class="story-open" onClick=${() => openPost(id)}><b>${kcalHidden(meal) ? 'калории скрыты' : '~' + number(middle(meal)) + ' ккал'}</b>${meal.items.join(', ')}</button></p>${(meal.photos || []).length > 1 ? html`<span class="story-many" aria-label=${'Фото: ' + meal.photos.length}><${Icon} name="layers" />${meal.photos.length}</span>` : null}<${StoryReact} meal=${meal} /></div>
   </div>`;
 }
 

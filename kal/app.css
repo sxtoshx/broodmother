@@ -407,10 +407,10 @@ dialog::backdrop{background:rgba(15,14,15,.72);-webkit-backdrop-filter:blur(6px)
 
 .burst{position:absolute;inset:0;z-index:2;display:grid;place-items:center;pointer-events:none}
 .burst .ic{width:96px;height:96px;fill:#fff;stroke:#fff;filter:drop-shadow(0 6px 18px rgba(0,0,0,.45));opacity:0}
-:is(.tile,.btn,.like,.rchip,.picker button,.chips button,.step,.story-btn,.icon-btn,.close,.me-btn,.more,.toast button){transition:transform .16s var(--ease-out)}
+:is(.tile,.btn,.like,.rchip,.picker button,.chips button,.step,.story-btn,.icon-btn,.close,.me-btn,.more,.toast button,.stat,.person-story){transition:transform .16s var(--ease-out)}
 .row,.mayor,.inbox-row{transition:background-color .16s ease}
 @media (prefers-reduced-motion:no-preference){
-  :is(.tile,.btn,.like,.rchip,.picker button,.chips button,.step,.story-btn,.icon-btn,.close,.me-btn,.more,.toast button):active:not(:disabled){transform:scale(.96)}
+  :is(.tile,.btn,.like,.rchip,.picker button,.chips button,.step,.story-btn,.icon-btn,.close,.me-btn,.more,.toast button,.stat,.person-story):active:not(:disabled){transform:scale(.96)}
   .picker{animation:pop .18s var(--ease-out)}
   .row:active,.mayor:active,.inbox-row:active{background-color:var(--fill-2)}
   dialog[open]::backdrop{animation:fade .22s ease}
@@ -537,3 +537,14 @@ html.liquid-heart .burst .ic{visibility:hidden}
 @supports (corner-shape:squircle){
   .card,.tile,.pin-empty,.photo,.group,.pcard,.stat,.macros div,.mayor,.nudge,.total,.top li.me .row,.inbox-thumb{corner-shape:var(--corner)}
 }
+.tile{touch-action:pan-y}
+.tile-who{position:absolute;top:0;left:0;z-index:2;width:42px;height:42px;cursor:pointer}
+button.stat{width:100%;border:0;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+button.stat:disabled{cursor:default}
+.person-story{display:grid;flex:none;place-items:center;padding:3px;border:0;border-radius:50%;background:var(--tone)}
+.person-head .person-story .ava{box-shadow:0 0 0 3px var(--bg)}
+.cm-name{margin-right:6px;padding:0;border:0;background:none;color:var(--fg);font:700 14px/1.2 var(--display);cursor:pointer}
+.story-open{display:block;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.kal-zoom{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;overflow:visible;border:0;background:rgba(15,14,15,0);pointer-events:none}
+.kal-zoom-box{position:absolute;overflow:hidden}
+.kal-zoom-box img{display:block;width:100%;height:100%;opacity:1}

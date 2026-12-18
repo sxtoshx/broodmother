@@ -130,6 +130,116 @@
     if (add) picker.style.setProperty('--ox', `${add.offsetLeft + add.offsetWidth / 2 - picker.offsetLeft}px`);
   };
 
+  const ZOOM = '.viewer .photo, .story-stage, .grid .tile';
+  const touches = new Map();
+  const swallowed = new Set();
+  let pinch = null;
+  let pinchEnd = 0;
+  let replaying = false;
+  const middleOf = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const spanOf = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) || 1;
+  const pictureAt = (area, point) => {
+    const pictures = [...area.querySelectorAll('img')].filter((img) => img.complete && img.naturalWidth);
+    return pictures.find((img) => {
+      const box = img.getBoundingClientRect();
+      return point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom;
+    }) || pictures[pictures.length - 1];
+  };
+  const startPinch = (area, first, second) => {
+    const point = middleOf(first, second);
+    const picture = pictureAt(area, point);
+    if (!picture) return null;
+    endTilt();
+    const frame = (area.matches('.story-stage') ? picture : area).getBoundingClientRect();
+    const layer = document.createElement('div');
+    layer.className = 'kal-zoom';
+    layer.setAttribute('popover', 'manual');
+    layer.setAttribute('aria-hidden', 'true');
+    const box = document.createElement('div');
+    box.className = 'kal-zoom-box';
+    Object.assign(box.style, {
+      left: `${frame.left}px`, top: `${frame.top}px`, width: `${frame.width}px`, height: `${frame.height}px`,
+      borderRadius: getComputedStyle(area).borderRadius, transformOrigin: `${point.x - frame.left}px ${point.y - frame.top}px`,
+    });
+    const copy = document.createElement('img');
+    copy.src = picture.currentSrc || picture.src;
+    copy.alt = '';
+    copy.style.objectFit = getComputedStyle(picture).objectFit;
+    box.append(copy);
+    layer.append(box);
+    document.body.append(layer);
+    layer.showPopover();
+    picture.style.visibility = 'hidden';
+    return { picture, layer, box, span: spanOf(first, second), point, dim: 0 };
+  };
+  const movePinch = () => {
+    const [first, second] = [...touches.values()];
+    if (!pinch || !second) return;
+    const point = middleOf(first, second), scale = clamp(spanOf(first, second) / pinch.span, 1, 4);
+    pinch.dim = Math.min(0.7, (scale - 1) * 0.7);
+    pinch.box.style.transform = `translate(${point.x - pinch.point.x}px, ${point.y - pinch.point.y}px) scale(${scale})`;
+    pinch.layer.style.backgroundColor = `rgba(15,14,15,${pinch.dim})`;
+  };
+  const endPinch = () => {
+    const { picture, layer, box, dim, firstId, firstTarget } = pinch;
+    pinch = null;
+    pinchEnd = performance.now();
+    const from = box.style.transform || 'none';
+    box.style.transform = '';
+    layer.style.backgroundColor = '';
+    box.animate([{ transform: from }, { transform: 'none' }], { duration: 300, easing: easeOut });
+    layer.animate([{ backgroundColor: `rgba(15,14,15,${dim})` }, { backgroundColor: 'rgba(15,14,15,0)' }], { duration: 300, easing: easeOut }).finished.then(() => {
+      picture.style.visibility = '';
+      layer.remove();
+    });
+    if (!firstTarget.isConnected) return;
+    replaying = true;
+    firstTarget.dispatchEvent(new PointerEvent('pointercancel', { pointerId: firstId, bubbles: true }));
+    replaying = false;
+  };
+  if (popover) {
+    document.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'mouse') return;
+      const area = event.target.closest(ZOOM);
+      touches.set(event.pointerId, { x: event.clientX, y: event.clientY, area, target: event.target });
+      if (pinch || !area || touches.size !== 2) return;
+      const [firstId, first] = [...touches.entries()].find(([id]) => id !== event.pointerId);
+      if (first.area !== area) return;
+      pinch = startPinch(area, first, touches.get(event.pointerId));
+      if (!pinch) return;
+      Object.assign(pinch, { firstId, firstTarget: first.target });
+      swallowed.add(firstId);
+      swallowed.add(event.pointerId);
+      event.stopPropagation();
+      event.preventDefault();
+    }, true);
+    document.addEventListener('pointermove', (event) => {
+      const touch = touches.get(event.pointerId);
+      if (touch) Object.assign(touch, { x: event.clientX, y: event.clientY });
+      if (!swallowed.has(event.pointerId)) return;
+      event.stopPropagation();
+      movePinch();
+    }, true);
+    const lift = (event) => {
+      if (replaying) return;
+      touches.delete(event.pointerId);
+      if (!swallowed.has(event.pointerId)) return;
+      swallowed.delete(event.pointerId);
+      event.stopPropagation();
+      if (pinch) endPinch();
+    };
+    document.addEventListener('pointerup', lift, true);
+    document.addEventListener('pointercancel', lift, true);
+    document.addEventListener('click', (event) => {
+      if (performance.now() - pinchEnd > 450) return;
+      event.preventDefault();
+      event.stopPropagation();
+    }, true);
+    document.addEventListener('gesturestart', (event) => {
+      if (event.target.closest && event.target.closest(ZOOM)) event.preventDefault();
+    });
+  }
+
   const seen = (node, selector, run) => {
     if (node.nodeType !== 1) return;
     if (node.matches(selector)) run(node);
