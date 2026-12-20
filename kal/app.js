@@ -12,9 +12,9 @@ const MAX_SHOTS = 4, LIT_MS = 1800, MENTION_ROWS = 5, MENTION_QUERY = 24, DRAG_S
 const OPENED_ON = '9 декабря 2026', CLOSES_AT = Date.UTC(2027, 0, 13) - ZONE_MS, NEW_YEAR = Date.UTC(2027, 0, 1) - ZONE_MS;
 const LAST_DAY = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', timeZone: ZONE }).format(CLOSES_AT - 1);
 const LAST_CALLS = {
-  supper: { when: '31 декабря', title: 'Последний ужин года', text: `Сфоткай новогодний стол: оливье, шубу, мандарины и что там у тебя ещё. Это последний большой ужин КАЛорий: ${LAST_DAY} приложение работает последний день.`, button: 'Буду фоткать' },
-  tonight: { when: 'Сегодня', title: 'Последний ужин года', text: `Стол накрыт — фоткай, пока не съели. КАЛории работают до ${LAST_DAY} включительно, это их последний Новый год.`, button: 'Иду фоткать' },
-  last: { when: LAST_DAY, title: 'Последний день КАЛорий', text: 'Новогодний стол доели, лента остывает. Ещё можно выложить пару тарелок, потом приложение закроется.', button: 'Остаться до конца' },
+  supper: { text: 'Успей сфоткать новогодний стол', button: 'Буду фоткать' },
+  tonight: { text: 'Сегодня последний ужин года — сфоткай стол', button: 'Иду фоткать' },
+  last: { text: 'Ещё можно выложить пару тарелок', button: 'Остаться до конца' },
 };
 const PORTIONS = [[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']];
 const UNREADABLE = 'Не получилось открыть фото. Попробуй другое.';
@@ -1689,10 +1689,9 @@ function StoryCard({ s }) {
 function LastCall({ kind }) {
   const c = LAST_CALLS[kind];
   return html`<div class="finale">
-    <p class="gate-logo" aria-hidden="true"><b>КАЛ</b>ории</p>
     <img class="finale-art" src="last-supper.webp" alt="" width="440" height="440" />
-    <p class="finale-when">${c.when}</p>
-    <h2>${c.title}</h2>
+    <h2>КАЛории закрываются</h2>
+    <p class="finale-when">Последний день — ${LAST_DAY}</p>
     <p>${c.text}</p>
     <button type="button" class="btn main" onClick=${() => closeLayer('lastcall')}>${c.button}</button>
   </div>`;

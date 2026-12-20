@@ -556,12 +556,11 @@ button.stat:disabled{cursor:default}
 html.festive .lastcall::before{position:fixed;opacity:.28}
 .farewell{display:grid;min-height:100dvh;padding:calc(20px + var(--safe-t)) var(--pad) calc(20px + var(--safe-b))}
 .finale{display:grid;justify-items:center;width:min(100%,420px);margin:auto;text-align:center}
-.finale .gate-logo{margin:0 0 4px;font-size:32px}
 .farewell .gate-logo{margin:0 0 18px;line-height:.92}
-.finale-art{width:clamp(120px,min(54vw,26dvh),250px);height:auto;aspect-ratio:1;margin:0 0 6px;object-fit:contain;transform:rotate(-6deg);filter:drop-shadow(0 18px 26px #000a)}
-.finale-when{margin:0 0 12px;padding:7px 14px;border-radius:var(--r-full);background:var(--hi-fill);color:var(--hi-ink);font:750 14px/1 var(--display)}
+.finale-art{width:clamp(120px,min(54vw,28dvh),260px);height:auto;aspect-ratio:1;margin:0 0 10px;object-fit:contain;transform:rotate(-6deg);filter:drop-shadow(0 18px 26px #000a)}
+.finale-when{margin:0 0 16px;padding:7px 14px;border-radius:var(--r-full);background:var(--hi-fill);color:var(--hi-ink);font:750 14px/1 var(--display)}
 .finale h2{margin:0 0 14px;font:800 clamp(34px,min(11.5vw,7dvh),58px)/.98 var(--display);letter-spacing:-.045em;text-wrap:balance}
-.finale>p:not([class]){max-width:34ch;margin:0 0 26px;color:var(--fg-2);font-size:16px;line-height:1.45;text-wrap:pretty}
+.finale>p:not([class]){max-width:34ch;margin:0 0 26px;color:var(--fg-2);font-size:17px;line-height:1.45;text-wrap:pretty}
 .finale-dates{margin:0 0 16px;color:var(--fg-3);font:650 14px/1.3 var(--display);font-variant-numeric:tabular-nums}
 .finale .btn{width:100%;min-height:56px;font-size:16px}
 .finale a.btn{text-decoration:none}
