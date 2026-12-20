@@ -2,13 +2,20 @@ import { html, render, useState, useEffect, useLayoutEffect, useRef } from './ve
 
 const ORIGIN = 'https://broodmother.nouten.ru', API = ORIGIN + '/api/food';
 const LOGIN_SCRIPT = 'https://oauth.telegram.org/js/telegram-login.js?6';
-const SESSION_KEY = 'bmFoodSession', SEEN_KEY = 'kalSeen', NUDGE_KEY = 'kalPushNudge';
+const SESSION_KEY = 'bmFoodSession', SEEN_KEY = 'kalSeen', NUDGE_KEY = 'kalPushNudge', LAST_CALL_KEY = 'kalLastCall';
 const CHANNEL = '«Добрянка RolePlay»';
 const SIDE = 1024;
 const DOUBLE_TAP_MS = 320, TAP_MS = 280, SWIPE_PX = 60, STORY_TURN = 35, STORY_EASE = 'cubic-bezier(.22,1,.36,1)', DAY_MS = 864e5, ZONE = 'Asia/Yekaterinburg', ZONE_MS = 5 * 36e5;
 const UNDO_POST_MS = 10000, UNDO_DELETE_MS = 5000, EDIT_DEBOUNCE_MS = 350, FEED_POLL_MS = 20000, COMMENT_POLL_MS = 5000, MAX_COMMENT = 300, TOP_PX = 40;
 const GHOST_TILES = 6, GHOST_PERSON = 3, GHOST_PEOPLE = 4, GHOST_ROWS = 4, GHOST_INBOX = 4, GHOST_COMMENTS = 4, EXIT_MS = 200, BLANK = '\u00a0';
 const MAX_SHOTS = 4, LIT_MS = 1800, MENTION_ROWS = 5, MENTION_QUERY = 24, DRAG_START_PX = 8, RUBBER = 0.55, DECELERATION = 0.998, TRAIL = 5, VELOCITY_MS = 100;
+const OPENED_ON = '9 декабря 2026', CLOSES_AT = Date.UTC(2027, 0, 13) - ZONE_MS, NEW_YEAR = Date.UTC(2027, 0, 1) - ZONE_MS;
+const LAST_DAY = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', timeZone: ZONE }).format(CLOSES_AT - 1);
+const LAST_CALLS = {
+  supper: { when: '31 декабря', title: 'Последний ужин года', text: `Сфоткай новогодний стол: оливье, шубу, мандарины и что там у тебя ещё. Это последний большой ужин КАЛорий: ${LAST_DAY} приложение работает последний день.`, button: 'Буду фоткать' },
+  tonight: { when: 'Сегодня', title: 'Последний ужин года', text: `Стол накрыт — фоткай, пока не съели. КАЛории работают до ${LAST_DAY} включительно, это их последний Новый год.`, button: 'Иду фоткать' },
+  last: { when: LAST_DAY, title: 'Последний день КАЛорий', text: 'Новогодний стол доели, лента остывает. Ещё можно выложить пару тарелок, потом приложение закроется.', button: 'Остаться до конца' },
+};
 const PORTIONS = [[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']];
 const UNREADABLE = 'Не получилось открыть фото. Попробуй другое.';
 const RUBRICS = [
@@ -26,7 +33,7 @@ const REACTIONS = [
 ];
 const BADGE_ICONS = { mayor: 'crown', day: 'trophy', week: 'trophy', month: 'trophy', night: 'moon', early: 'sunrise', streak7: 'calendar-check', streak30: 'calendar-check', shawarma: 'sandwich', heavy: 'weight', hundred: 'award' };
 const STORY_FLAME = 3;
-const DIALOGS = ['post', 'edit', 'ask', 'say', 'forget', 'story'];
+const DIALOGS = ['post', 'edit', 'ask', 'say', 'forget', 'story', 'lastcall'];
 const BOT_CODE = /^\d{6}$/;
 const SCREENS = ['person', 'board', 'settings', 'inbox'];
 const WIN_WORDS = { day: 'блюдо дня', week: 'блюдо недели', month: 'блюдо месяца' };
@@ -106,6 +113,10 @@ const APP_TAG = 'app=' + (STANDALONE ? 'home' : 'tab');
 const tagged = (path) => path + (path.includes('?') ? '&' : '?') + APP_TAG;
 
 function api(path, body, keepalive) {
+  if (closed(Date.now())) {
+    location.reload();
+    return new Promise(() => {});
+  }
   const headers = { 'content-type': 'application/json' };
   if (session) headers.authorization = 'Session ' + session;
   return fetch(API + tagged(path), { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body), keepalive: !!keepalive })
@@ -164,11 +175,7 @@ function applyState(s) {
     set((st) => ({ phase: 'app', me, who: Object.assign({}, st.who, { [me.id]: { name: me.name, avatar: me.avatar } }) }));
     refreshHome();
     checkPush();
-    if (pendingLink) {
-      const link = pendingLink;
-      pendingLink = '';
-      openLink(link);
-    }
+    openPendingLink();
     return;
   }
   if (s.eligible === 'not_subscribed') return showGate((s.name || 'Эй') + ', сначала подпишись на ' + CHANNEL + '.', true);
@@ -185,7 +192,7 @@ function signOut() {
   session = '';
   localStorage.removeItem(SESSION_KEY);
   homeTurn += 1;
-  closeMany(state.layers.length);
+  closeMany(state.layers.length - (isOpen('lastcall') ? 1 : 0));
   set({ me: null, home: null, known: {}, hidden: {}, pending: null, people: {}, board: null, story: null, editing: null, phase: 'gate', gate: { text: welcome(), recheck: false, note: '' } });
 }
 const gateNote = (note) => set((s) => ({ gate: Object.assign({}, s.gate, { note }) }));
@@ -236,11 +243,14 @@ function dropLayers(removed) {
   if (kinds.includes('story')) set({ story: null });
   if (kinds.includes('say')) set({ saying: null });
   if (kinds.includes('post')) set({ highlight: null });
+  const call = removed.find((l) => l.kind === 'lastcall');
+  if (call) rememberLastCall(call.id);
 }
 function popTo(depth) {
   if (state.layers.length <= depth) return;
   dropLayers(state.layers.slice(depth));
   set({ layers: state.layers.slice(0, depth) });
+  openPendingLink();
 }
 function goBack(count) {
   leaving = true;
@@ -401,6 +411,12 @@ function showPostById(id) {
   if (state.known[id]) return openPost(id);
   api('/post?id=' + id).then((meal) => { remember(meal); openPost(id); }, (err) => toast(err.message));
 }
+function openPendingLink() {
+  if (!pendingLink || !state.me || isOpen('lastcall')) return;
+  const link = pendingLink;
+  pendingLink = '';
+  openLink(link);
+}
 function openLink(hash) {
   const post = /#p(\d+)$/.exec(hash || '');
   if (post) return showPostById(Number(post[1]));
@@ -439,6 +455,16 @@ const festive = (t) => {
   return (month === 11 && day >= 14) || (month === 0 && day <= 12);
 };
 const newYearsEve = (t) => permDate(t).getUTCMonth() === 11 && permDate(t).getUTCDate() === 31;
+const closed = (t) => t >= CLOSES_AT;
+const lastCallKind = (t) => (t >= NEW_YEAR ? 'last' : newYearsEve(t) ? 'tonight' : 'supper');
+const lastCallMark = (kind) => CLOSES_AT + ':' + kind;
+function openLastCall() {
+  const kind = lastCallKind(Date.now());
+  if (localStorage.getItem(LAST_CALL_KEY) !== lastCallMark(kind)) openLayer('lastcall', kind);
+}
+function rememberLastCall(kind) {
+  try { localStorage.setItem(LAST_CALL_KEY, lastCallMark(kind)); } catch (e) {}
+}
 function openPost(id) {
   set({ viewing: { id }, picking: null });
   if (topKind() !== 'post') return openLayer('post', id);
@@ -1660,6 +1686,29 @@ function StoryCard({ s }) {
   </div>`;
 }
 
+function LastCall({ kind }) {
+  const c = LAST_CALLS[kind];
+  return html`<div class="finale">
+    <p class="gate-logo" aria-hidden="true"><b>КАЛ</b>ории</p>
+    <img class="finale-art" src="last-supper.webp" alt="" width="440" height="440" />
+    <p class="finale-when">${c.when}</p>
+    <h2>${c.title}</h2>
+    <p>${c.text}</p>
+    <button type="button" class="btn main" onClick=${() => closeLayer('lastcall')}>${c.button}</button>
+  </div>`;
+}
+
+function Farewell() {
+  return html`<main class="farewell">
+    <div class="finale">
+      <h1 class="gate-logo"><b>КАЛ</b>ории<br />всё.</h1>
+      <p class="finale-dates">${OPENED_ON} — ${LAST_DAY} ${permDate(CLOSES_AT - 1).getUTCFullYear()}</p>
+      <p>Мэр сложил полномочия, лента остыла. Спасибо всем, кто фоткал еду.</p>
+      <a class="btn main" href="../">На главную</a>
+    </div>
+  </main>`;
+}
+
 function App() {
   const [, force] = useState(0);
   const fileRef = useRef(null), first = useRef(true);
@@ -1671,10 +1720,12 @@ function App() {
   }, [subKey]);
   useLayoutEffect(() => { document.body.classList.toggle('gated', state.phase === 'gate'); });
   useLayoutEffect(() => { document.documentElement.classList.toggle('festive', festive(Date.now())); });
-  if (state.phase === 'boot') return html`<${Bar} />`;
-  if (state.phase === 'gate') return html`<${Bar} /><main><${Gate} /></main>`;
+  const call = state.layers.find((l) => l.kind === 'lastcall');
+  const lastCall = html`<${Modal} kind="lastcall" cls="lastcall" label="Объявление"><${LastCall} kind=${call && call.id} /><//>`;
+  if (state.phase === 'boot') return html`${lastCall}<${Bar} />`;
+  if (state.phase === 'gate') return html`${lastCall}<${Bar} /><main><${Gate} /></main>`;
   const pick = () => { if (!state.pending && fileRef.current) fileRef.current.click(); };
-  return html`<${Bar} />
+  return html`${lastCall}<${Bar} />
     <main>
       <${Home} hidden=${!!sub} pick=${pick} />
       ${sub && sub.kind === 'person' ? html`<${Person} key=${sub.id} id=${sub.id} />` : null}
@@ -1703,8 +1754,8 @@ addEventListener('popstate', (e) => {
   popTo(ours ? e.state.depth : 0);
   if (!pasted) return;
   history.replaceState(null, '', location.pathname + location.search);
-  if (state.me) openLink(pasted);
-  else pendingLink = pasted;
+  pendingLink = pasted;
+  openPendingLink();
 });
 addEventListener('pagehide', () => { flushEdit(true); finishToast(); });
 function live() {
@@ -1718,18 +1769,36 @@ function live() {
 function wake() {
   if (!document.hidden && Date.now() - refreshedAt > FEED_POLL_MS) live();
 }
-setInterval(live, FEED_POLL_MS);
+function tick() {
+  if (closed(Date.now())) location.reload();
+  else live();
+}
 addEventListener('scroll', () => { if (state.incoming.length && atTop()) showIncoming(); }, { passive: true });
 document.addEventListener('visibilitychange', wake);
 addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
 
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
-  navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.open && state.me) openLink(e.data.open); });
+function start() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (!e.data || !e.data.open) return;
+      pendingLink = e.data.open;
+      openPendingLink();
+    });
+  }
+  render(html`<${App} />`, document.getElementById('app'));
+  openLastCall();
+  setInterval(tick, FEED_POLL_MS);
+  prepare();
+  check();
 }
+function closeForGood() {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then((r) => r && r.unregister(), () => {});
+  render(html`<${Farewell} />`, document.getElementById('app'));
+}
+
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 document.addEventListener('touchstart', () => {}, { passive: true });
 if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-render(html`<${App} />`, document.getElementById('app'));
-prepare();
-check();
+if (closed(Date.now())) closeForGood();
+else start();

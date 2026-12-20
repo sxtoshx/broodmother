@@ -426,6 +426,9 @@ dialog::backdrop{background:rgba(15,14,15,.72);-webkit-backdrop-filter:blur(6px)
   .toast.enter{animation:toast .24s var(--ease-out)}
   .fresh-pill{animation:toast .24s var(--ease-out)}
   .burst .ic{animation:burst .7s var(--ease-out)}
+  .lastcall[open] .finale{animation:rise .32s var(--ease-out)}
+  .lastcall[open] .finale-art{animation:sticker .6s var(--ease-spring)}
+  .lastcall.closing{animation:fadeout .2s ease forwards}
 }
 @keyframes fade{from{opacity:0}}
 @keyframes pop{from{opacity:0;transform:scale(.9)}}
@@ -437,6 +440,7 @@ dialog::backdrop{background:rgba(15,14,15,.72);-webkit-backdrop-filter:blur(6px)
 @keyframes drop{from{opacity:0;transform:translateY(-12px)}}
 @keyframes zoom{from{opacity:0;transform:scale(.96)}}
 @keyframes toast{from{opacity:0;transform:translate(-50%,10px)}}
+@keyframes sticker{from{opacity:0;transform:rotate(-24deg) scale(.5)}}
 @keyframes burst{0%{opacity:0;transform:scale(.4)}25%{opacity:1;transform:scale(1.12)}55%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}.segs i.run{animation-duration:5s!important}:root.festive .bar::before{animation:none}}
 @media (min-width:700px){
@@ -502,7 +506,7 @@ dialog::backdrop{background:rgba(15,14,15,.72);-webkit-backdrop-filter:blur(6px)
 .nudge .icon-btn .ic{width:18px;height:18px}
 html.festive :is(.logo,.gate-logo) b{position:relative}
 html.festive :is(.logo,.gate-logo) b::before{content:"";position:absolute;left:-.14em;top:-.3em;width:.8em;height:.64em;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 32'%3E%3Cpath d='M5 25C9 12 19 4 33 5c-6 4-6 12-3 20z' fill='%23D93226'/%3E%3Cpath d='M5 25C9 12 19 4 33 5c-3 2-5 4-6 7C20 11 13 16 10 25z' fill='%23C21D5A' opacity='.4'/%3E%3Crect x='2' y='22' width='31' height='8' rx='4' fill='%23FFF3E0'/%3E%3Ccircle cx='34' cy='6' r='4.5' fill='%23FFF3E0'/%3E%3C/svg%3E") no-repeat center/contain;transform:rotate(-16deg);pointer-events:none}
-html.festive .bar::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.55;background-image:radial-gradient(circle,rgba(255,255,255,.8) 1.2px,transparent 1.7px),radial-gradient(circle,rgba(255,255,255,.5) .9px,transparent 1.3px);background-size:46px 46px,29px 29px;background-position:0 0,13px 7px;animation:snow 14s linear infinite}
+html.festive :is(.bar,.lastcall)::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.55;background-image:radial-gradient(circle,rgba(255,255,255,.8) 1.2px,transparent 1.7px),radial-gradient(circle,rgba(255,255,255,.5) .9px,transparent 1.3px);background-size:46px 46px,29px 29px;background-position:0 0,13px 7px;animation:snow 14s linear infinite}
 @keyframes snow{to{background-position:46px 460px,-16px 297px}}
 :root{color-scheme:dark}
 .meta span:last-child{color:var(--fg)}
@@ -548,3 +552,16 @@ button.stat:disabled{cursor:default}
 .kal-zoom{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;overflow:visible;border:0;background:rgba(15,14,15,0);pointer-events:none}
 .kal-zoom-box{position:absolute;overflow:hidden}
 .kal-zoom-box img{display:block;width:100%;height:100%;opacity:1}
+.lastcall[open]{display:grid;width:100%;height:100%;margin:0;padding:calc(20px + var(--safe-t)) var(--pad) calc(20px + var(--safe-b));overflow-y:auto;background:radial-gradient(120% 60% at 50% 0%,var(--tone-wash),var(--bg) 72%)}
+html.festive .lastcall::before{position:fixed;opacity:.28}
+.farewell{display:grid;min-height:100dvh;padding:calc(20px + var(--safe-t)) var(--pad) calc(20px + var(--safe-b))}
+.finale{display:grid;justify-items:center;width:min(100%,420px);margin:auto;text-align:center}
+.finale .gate-logo{margin:0 0 4px;font-size:32px}
+.farewell .gate-logo{margin:0 0 18px;line-height:.92}
+.finale-art{width:clamp(120px,min(54vw,26dvh),250px);height:auto;aspect-ratio:1;margin:0 0 6px;object-fit:contain;transform:rotate(-6deg);filter:drop-shadow(0 18px 26px #000a)}
+.finale-when{margin:0 0 12px;padding:7px 14px;border-radius:var(--r-full);background:var(--hi-fill);color:var(--hi-ink);font:750 14px/1 var(--display)}
+.finale h2{margin:0 0 14px;font:800 clamp(34px,min(11.5vw,7dvh),58px)/.98 var(--display);letter-spacing:-.045em;text-wrap:balance}
+.finale>p:not([class]){max-width:34ch;margin:0 0 26px;color:var(--fg-2);font-size:16px;line-height:1.45;text-wrap:pretty}
+.finale-dates{margin:0 0 16px;color:var(--fg-3);font:650 14px/1.3 var(--display);font-variant-numeric:tabular-nums}
+.finale .btn{width:100%;min-height:56px;font-size:16px}
+.finale a.btn{text-decoration:none}
