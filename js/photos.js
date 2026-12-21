@@ -332,7 +332,7 @@
     image.src=next.src;
   }
   lb.addEventListener('touchstart',e=>{
-    slideStart=e.touches.length===1 ? e.touches[0] : null;
+    slideStart=e.touches.length===1 ? {clientX:e.touches[0].clientX,clientY:e.touches[0].clientY} : null;
   },{passive:true});
   lb.addEventListener('touchend',e=>{
     if(!slideStart || e.touches.length || window.visualViewport?.scale>1)return;
