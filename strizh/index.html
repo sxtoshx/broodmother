@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Паркур на время по крышам ночного города. Пять районов, медали и призрак лучшего захода.">
+<title>Стриж — Broodmother</title>
+<link rel="icon" href="../favicon.png">
+<link rel="stylesheet" href="style.css?v=c06053e720">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="play" hidden>
+  <div id="aim"><i></i><i></i></div>
+  <div id="speed"><b>0</b><span>км/ч</span></div>
+  <div id="clock"><b></b><span id="split"></span></div>
+  <div id="hint"></div>
+  <p id="note"></p>
+  <div id="result"><b></b><p></p><span></span></div>
+</div>
+<div id="veil"></div>
+<main id="menu">
+  <section id="front">
+    <h1>Стриж</h1>
+    <div id="buttons"></div>
+    <p id="lead" role="status"></p>
+  </section>
+  <section id="districts" hidden>
+    <h2>Районы</h2>
+    <div id="levels"></div>
+    <button class="back">Назад</button>
+  </section>
+  <section id="keys" hidden>
+    <h2>Настройки</h2>
+    <p>Нажми на клавишу, чтобы сменить её.</p>
+    <div id="binds"></div>
+    <button id="reset">Вернуть клавиши</button>
+    <div id="options">
+      <label>Мышь<input type="range" name="mouse" min="0.3" max="2.5" step="0.05"></label>
+      <label>Громкость<input type="range" name="volume" min="0" max="1" step="0.05"></label>
+      <label>Музыка<input type="range" name="music" min="0" max="1" step="0.05"></label>
+      <label>Обзор<input type="range" name="view" min="60" max="105" step="1"></label>
+      <label>Яркость<input type="range" name="light" min="0.7" max="1.8" step="0.05"></label>
+      <label>Плёнка<input type="range" name="film" min="0" max="1.4" step="0.05"></label>
+      <label class="tick"><input type="checkbox" name="full">На весь экран (иначе Ctrl+W закроет игру)</label>
+      <label class="tick"><input type="checkbox" name="glow">Свечение ламп</label>
+      <label class="tick"><input type="checkbox" name="calm">Меньше качать камеру</label>
+    </div>
+    <button class="back">Назад</button>
+  </section>
+</main>
+<script type="module" src="main.js?v=4549bf3ecc"></script>
+</body>
+</html>

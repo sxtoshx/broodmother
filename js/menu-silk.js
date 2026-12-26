@@ -173,7 +173,7 @@
   function crossGame(button,launch){
     if(root.matches('.serious,.fx-muted,.game-crossing'))return;
     const kind=button.dataset.gate;
-    const scene=kind==='madness'?'oracle':kind;
+    const scene={madness:'oracle',strizh:'dvizh'}[kind]??kind;
     const duration={oracle:1480,dvizh:1300,ego:1340,gta:1420,roshan:1560}[scene];
     const rect=button.getBoundingClientRect();
     const animations=[];

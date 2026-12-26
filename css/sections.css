@@ -74,7 +74,7 @@ html.web #gamesView > .sec::after,html.web #heroesView .sec::after {
 html.web:not(.fx-muted) :is(#gamesView,#heroesView) .sec::after { animation:gild .5s .13s var(--bm-out) backwards }
 html:not(.serious) #gamesView .games {
   display:grid;
-  grid-template-columns:repeat(6,minmax(174px,1fr));
+  grid-template-columns:repeat(7,minmax(174px,1fr));
   gap:clamp(12px,1.1vw,20px);
   flex:none;
   overflow-x:auto;
@@ -87,7 +87,7 @@ html:not(.serious) #gamesView .games {
   scroll-padding-inline:10px;
 }
 html:not(.web,.serious) #gamesView .games {
-  grid-template-columns:repeat(6,minmax(280px,1fr));
+  grid-template-columns:repeat(7,minmax(280px,1fr));
 }
 html:not(.serious) #gamesView .games .menu-btn { scroll-snap-align:start }
 html.web #gamesView .games .menu-btn {
@@ -154,7 +154,7 @@ html.web:not(.fx-muted) #gamesView .games .menu-btn img { transition:translate .
 }
 html.web.bm-site:not(.serious) #gamesView .games .menu-btn:not(.menu-vote):active { scale:.97; transform:none }
 @media (max-width:720px) {
-  html.web #gamesView .games { grid-template-columns:repeat(6,clamp(186px,54vw,230px)) }
+  html.web #gamesView .games { grid-template-columns:repeat(7,clamp(186px,54vw,230px)) }
   html.web #gamesView .games .menu-btn { min-height:clamp(310px,58svh,420px) }
   html.web #gamesView .games .menu-btn b { font-size:clamp(21px,5.9vw,30px) }
   html.web #gamesView .games .menu-btn small:not(#roshanState) { font-size:13px }
@@ -331,7 +331,7 @@ html.web #voteView :is(.vt-rule,.vt-sub,.vt-gate,.vt-status) { color:var(--bone)
   }
   html.web.sheet-open .ph-head { margin:6px 0 12px }
   html.web.sheet-open :is(#photosView) .ph-head .sec { font-size:32px }
-  html.web #gamesView .games { grid-template-columns:repeat(6,minmax(136px,1fr)); gap:9px }
+  html.web #gamesView .games { grid-template-columns:repeat(7,minmax(136px,1fr)); gap:9px }
   html.web #gamesView .games .menu-btn {
     min-height:0; height:clamp(164px,100svh - 134px - env(safe-area-inset-bottom) - env(safe-area-inset-top),310px);
     padding:11px;
