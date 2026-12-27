@@ -3,16 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Паркур на время по крышам ночного города. Пять районов, медали и призрак лучшего захода.">
+<meta name="description" content="Паркур на время по крышам ночного города. Десять районов, медали и призрак лучшего захода.">
 <title>Стриж — Broodmother</title>
 <link rel="icon" href="../favicon.png">
-<link rel="stylesheet" href="style.css?v=c06053e720">
+<link rel="stylesheet" href="style.css?v=13dd54175e">
 </head>
 <body>
 <canvas id="view"></canvas>
 <div id="play" hidden>
   <div id="aim"><i></i><i></i></div>
-  <div id="speed"><b>0</b><span>км/ч</span></div>
   <div id="clock"><b></b><span id="split"></span></div>
   <div id="hint"></div>
   <p id="note"></p>
@@ -44,11 +43,12 @@
       <label>Плёнка<input type="range" name="film" min="0" max="1.4" step="0.05"></label>
       <label class="tick"><input type="checkbox" name="full">На весь экран (иначе Ctrl+W закроет игру)</label>
       <label class="tick"><input type="checkbox" name="glow">Свечение ламп</label>
+      <label class="tick"><input type="checkbox" name="rich">Богатая графика (выключи, если тормозит)</label>
       <label class="tick"><input type="checkbox" name="calm">Меньше качать камеру</label>
     </div>
     <button class="back">Назад</button>
   </section>
 </main>
-<script type="module" src="main.js?v=4549bf3ecc"></script>
+<script type="module" src="main.js?v=c8ed827a0a"></script>
 </body>
 </html>
