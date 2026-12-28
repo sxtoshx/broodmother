@@ -6,7 +6,7 @@
 <meta name="description" content="Паркур на время по крышам ночного города. Десять районов, медали и призрак лучшего захода.">
 <title>Стриж — Broodmother</title>
 <link rel="icon" href="../favicon.png">
-<link rel="stylesheet" href="style.css?v=23130b7197">
+<link rel="stylesheet" href="style.css?v=9181de799b">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -30,7 +30,12 @@
     <button class="back">Назад</button>
   </section>
   <section id="tracks" hidden>
-    <h2>Свой трек</h2>
+    <div id="bar">
+      <h2>Свой трек</h2>
+      <input id="search" type="search" placeholder="Песня или исполнитель" aria-label="Песня или исполнитель" autocomplete="off" spellcheck="false">
+      <button class="back">Назад</button>
+      <div id="shelves" role="group" aria-label="Подборки"></div>
+    </div>
     <div id="playing" hidden><span></span><button>Вернуть музыку районов</button></div>
     <div id="editor" hidden>
       <div id="strip"></div>
@@ -40,12 +45,13 @@
         <input type="color" name="first" aria-label="Первый цвет"><input type="color" name="second" aria-label="Второй цвет">
       </div>
     </div>
-    <input id="search" type="search" placeholder="Песня или исполнитель" aria-label="Песня или исполнитель" autocomplete="off" spellcheck="false">
-    <p id="found" role="status"></p>
+    <div id="own" hidden>
+      <label id="drop">Перетащи сюда песню или карту Beat Saber. Свет для песни появится сам.<input type="file" accept=".zip,.mp3,.ogg,.egg,.m4a,.wav,.flac,.opus"></label>
+      <p id="finer">Хочешь, чтобы свет ловил каждый удар и ноту? <a href="https://colab.research.google.com/github/sxtoshx/broodmother/blob/main/strizh/light.ipynb" target="_blank" rel="noopener">Разбери песню нейросетями в Colab</a>, это бесплатно.</p>
+    </div>
     <div id="songs"></div>
-    <label id="drop">Перетащи сюда песню или карту Beat Saber. Свет для песни появится сам.<input type="file" accept=".zip,.mp3,.ogg,.egg,.m4a,.wav,.flac,.opus"></label>
-    <p id="finer">Хочешь, чтобы свет ловил каждый удар и ноту? <a href="https://colab.research.google.com/github/sxtoshx/broodmother/blob/main/strizh/light.ipynb" target="_blank" rel="noopener">Разбери песню нейросетями в Colab</a>, это бесплатно.</p>
-    <button class="back">Назад</button>
+    <p id="found" role="status"></p>
+    <button id="again" hidden></button>
   </section>
   <section id="keys" hidden>
     <h2>Настройки</h2>
@@ -68,6 +74,6 @@
     <button class="back">Назад</button>
   </section>
 </main>
-<script type="module" src="main.js?v=1d7a407178"></script>
+<script type="module" src="main.js?v=76c1dc45ce"></script>
 </body>
 </html>
