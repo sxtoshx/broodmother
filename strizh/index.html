@@ -6,7 +6,7 @@
 <meta name="description" content="Паркур на время по крышам ночного города. Десять районов, медали и призрак лучшего захода.">
 <title>Стриж — Broodmother</title>
 <link rel="icon" href="../favicon.png">
-<link rel="stylesheet" href="style.css?v=13dd54175e">
+<link rel="stylesheet" href="style.css?v=cbac63122c">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -29,6 +29,15 @@
     <div id="levels"></div>
     <button class="back">Назад</button>
   </section>
+  <section id="tracks" hidden>
+    <h2>Свой трек</h2>
+    <div id="playing" hidden><span></span><button>Вернуть музыку районов</button></div>
+    <input id="search" type="search" placeholder="Песня или исполнитель" aria-label="Песня или исполнитель" autocomplete="off" spellcheck="false">
+    <p id="found" role="status"></p>
+    <div id="songs"></div>
+    <label id="drop">Перетащи сюда свою карту Beat Saber или выбери файл<input type="file" accept=".zip"></label>
+    <button class="back">Назад</button>
+  </section>
   <section id="keys" hidden>
     <h2>Настройки</h2>
     <p>Нажми на клавишу, чтобы сменить её.</p>
@@ -45,10 +54,11 @@
       <label class="tick"><input type="checkbox" name="glow">Свечение ламп</label>
       <label class="tick"><input type="checkbox" name="rich">Богатая графика (выключи, если тормозит)</label>
       <label class="tick"><input type="checkbox" name="calm">Меньше качать камеру</label>
+      <label class="tick"><input type="checkbox" name="soft">Спокойный свет в своём треке</label>
     </div>
     <button class="back">Назад</button>
   </section>
 </main>
-<script type="module" src="main.js?v=f8b62da23d"></script>
+<script type="module" src="main.js?v=078b92752a"></script>
 </body>
 </html>
