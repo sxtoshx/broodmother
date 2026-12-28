@@ -6,7 +6,7 @@
 <meta name="description" content="Паркур на время по крышам ночного города. Десять районов, медали и призрак лучшего захода.">
 <title>Стриж — Broodmother</title>
 <link rel="icon" href="../favicon.png">
-<link rel="stylesheet" href="style.css?v=cbac63122c">
+<link rel="stylesheet" href="style.css?v=d6a999f191">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -32,10 +32,18 @@
   <section id="tracks" hidden>
     <h2>Свой трек</h2>
     <div id="playing" hidden><span></span><button>Вернуть музыку районов</button></div>
+    <div id="editor" hidden>
+      <div id="strip"></div>
+      <div id="tools">
+        <label>Плотность<input type="range" name="density" min="0.2" max="1" step="0.05"></label>
+        <input type="color" name="first" aria-label="Первый цвет"><input type="color" name="second" aria-label="Второй цвет">
+      </div>
+    </div>
     <input id="search" type="search" placeholder="Песня или исполнитель" aria-label="Песня или исполнитель" autocomplete="off" spellcheck="false">
     <p id="found" role="status"></p>
     <div id="songs"></div>
-    <label id="drop">Перетащи сюда свою карту Beat Saber или выбери файл<input type="file" accept=".zip"></label>
+    <label id="drop">Перетащи сюда песню или карту Beat Saber. Свет для песни появится сам.<input type="file" accept=".zip,.mp3,.ogg,.egg,.m4a,.wav,.flac,.opus"></label>
+    <p id="finer">Хочешь свет точнее по нотам? <a href="https://colab.research.google.com/github/sxtoshx/broodmother/blob/main/strizh/light.ipynb" target="_blank" rel="noopener">Разбери песню нейросетями в Colab</a>, это бесплатно.</p>
     <button class="back">Назад</button>
   </section>
   <section id="keys" hidden>
@@ -54,11 +62,11 @@
       <label class="tick"><input type="checkbox" name="glow">Свечение ламп</label>
       <label class="tick"><input type="checkbox" name="rich">Богатая графика (выключи, если тормозит)</label>
       <label class="tick"><input type="checkbox" name="calm">Меньше качать камеру</label>
-      <label class="tick"><input type="checkbox" name="soft">Спокойный свет в своём треке</label>
+      <label class="tick"><input type="checkbox" name="soft">Спокойный свет</label>
     </div>
     <button class="back">Назад</button>
   </section>
 </main>
-<script type="module" src="main.js?v=30817aadc2"></script>
+<script type="module" src="main.js?v=52f1ea63c4"></script>
 </body>
 </html>
