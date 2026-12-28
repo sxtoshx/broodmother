@@ -123,10 +123,10 @@ input { accent-color: var(--wire); }
 @media (prefers-reduced-motion: reduce) { .ghost { animation: none; } }
 #binds { display: grid; grid-template-columns: 1fr auto 1fr auto; align-items: center; gap: 4px 12px; font-size: 14px; }
 #binds span:nth-of-type(even) { padding-left: 24px; }
-#binds button, #reset { padding: 4px 10px; border-width: 1px; border-radius: 7px; font-size: 13px; }
+#binds button, #reset, #reset + button { padding: 4px 10px; border-width: 1px; border-radius: 7px; font-size: 13px; }
 #binds button { min-width: 84px; }
 #binds button.asking { background: var(--wire); border-color: var(--wire); color: #1b0d02; }
-#reset { margin-top: 9px; }
+#reset, #reset + button { margin-top: 9px; }
 @media (min-height: 1000px) { #menu section { zoom: 1.25; } }
 @media (max-width: 1000px) { #levels { grid: auto-flow / 1fr; } }
 @media (max-width: 760px) { #songs { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } #options, #binds { grid-template-columns: 1fr auto; } #options { display: block; } }
