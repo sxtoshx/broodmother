@@ -6,7 +6,7 @@
 <meta name="description" content="Паркур на время по крышам ночного города. Десять районов, медали и призрак лучшего захода.">
 <title>Стриж — Broodmother</title>
 <link rel="icon" href="../favicon.png">
-<link rel="stylesheet" href="style.css?v=b0d862b8d2">
+<link rel="stylesheet" href="style.css?v=c26592aefb">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -26,6 +26,7 @@
   </section>
   <section id="districts" hidden>
     <h2>Районы</h2>
+    <div id="rounds"></div>
     <div id="levels"></div>
     <button class="back">Назад</button>
   </section>
@@ -36,7 +37,11 @@
       <button class="back">Назад</button>
       <div id="shelves" role="group" aria-label="Подборки"></div>
     </div>
-    <div id="playing" hidden><span></span><button>Вернуть музыку районов</button></div>
+    <div id="playing" hidden>
+      <ol id="line" aria-label="Очередь"></ol>
+      <label class="tick"><input id="loop" type="checkbox">Повторять один трек</label>
+      <button id="district">Вернуть музыку районов</button>
+    </div>
     <div id="editor" hidden>
       <div id="strip"></div>
       <div id="tools">
@@ -46,7 +51,7 @@
       </div>
     </div>
     <div id="own" hidden>
-      <label id="drop">Перетащи сюда песню или карту Beat Saber. Свет для песни появится сам.<input type="file" accept=".zip,.mp3,.ogg,.egg,.m4a,.wav,.flac,.opus"></label>
+      <label id="drop">Перетащи сюда песни или карты Beat Saber. Свет для песни появится сам.<input type="file" multiple accept=".zip,.mp3,.ogg,.egg,.m4a,.wav,.flac,.opus"></label>
       <p id="finer">Хочешь, чтобы свет ловил каждый удар и ноту? <a href="https://colab.research.google.com/github/sxtoshx/broodmother/blob/main/strizh/light.ipynb" target="_blank" rel="noopener">Разбери песню нейросетями в Colab</a>, это бесплатно.</p>
     </div>
     <div id="songs"></div>
@@ -75,6 +80,6 @@
     <button class="back">Назад</button>
   </section>
 </main>
-<script type="module" src="main.js?v=2f68369c67"></script>
+<script type="module" src="main.js?v=35714ab87b"></script>
 </body>
 </html>
