@@ -1,5 +1,5 @@
 import * as T from './three.min.js';
-import {buildGameGate} from './game-gates.mjs?v=2026121603';
+import {buildGameGate} from './game-gates.mjs?v=2026123101';
 
 const pi=Math.PI,tau=2*pi;
 const smooth=(a,b,t)=>T.MathUtils.smoothstep(t,a,b);
@@ -402,7 +402,7 @@ export async function makeGate(){
       clock.value=t;
       const lean=Math.sin(pi*spin);
       camera.position.set(.56*Math.sin(flight*tau)*end,.31*Math.sin(flight*3*pi)*end,distance-flight*12.95);
-      camera.rotation.z=.09*lean+Math.sin(flight*tau)*.18;
+      camera.rotation.set(0,0,.09*lean+Math.sin(flight*tau)*.18);
       group.position.set(x*(1-u),y*(1-u)+.28*lean,0);
       drum.scale.set(T.MathUtils.lerp(scaleX,1,u),T.MathUtils.lerp(scaleY,1,u),1);
       drum.position.z=.21*lean;
@@ -473,7 +473,7 @@ export async function makeGate(){
       flare.position.set(0,0,-.85+Math.min(0,camera.position.z-1));
       const flash=Math.sin(open*pi);
       flare.scale.set(1.2+flash*6,1+flash*1.75,1);
-      flare.material.opacity=(.16+flash*.87)*(kind==='gta'||kind==='ego'? .24:1);
+      flare.material.opacity=(.16+flash*.87)*(kind==='gta'||kind==='ego'||kind==='strizh'? .24:1);
       renderer.render(scene,camera);
     };
   }

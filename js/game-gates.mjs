@@ -4,6 +4,7 @@ const pi=Math.PI,tau=2*pi;
 const smooth=(a,b,t)=>T.MathUtils.smoothstep(t,a,b);
 const palette={
   dvizh:['#ff8938','#ffe2a1','#42100a'],
+  strizh:['#ff9055','#ffeabc','#371831'],
   gta:['#72eaff','#ff6fbe','#17113b'],
   ego:['#73ffed','#48b0ff','#002534'],
   roshan:['#ffce61','#ff540e','#390706']
@@ -54,6 +55,14 @@ function reverse(c,kind,circle){
     c.fillRect(-227,-16,454,129);c.fillStyle=grad;
     c.font='900 119px Arial';c.fillText('ДВИЖ',0,54,410);
     c.fillRect(-178,124,356,6);
+  }else if(kind==='strizh'){
+    c.shadowColor=ink;c.shadowBlur=18;
+    c.beginPath();c.arc(0,-16,151,0,tau);c.fill();
+    c.shadowBlur=0;
+    c.fillStyle='#24101e';
+    const swift=new Path2D('M0 -84 Q16 -83 22 -61 Q130 -117 225 48 Q109 -43 34 -9 L15 48 L38 115 L0 77 L-38 115 L-15 48 L-34 -9 Q-109 -43 -225 48 Q-130 -117 -22 -61 Q-16 -83 0 -84Z');
+    c.lineWidth=7;c.stroke(swift);c.fill(swift);
+    c.fillStyle=grad;c.font='bold 54px Georgia';c.fillText('СТРИЖ',0,334);
   }else if(kind==='gta'){
     c.save();c.rotate(-pi*.77);
     for(let i=0;i<=60;i++){
@@ -144,6 +153,142 @@ function avenue({root,mesh,solid,metal,paint,flat}){
     bricks.scale.setScalar(Math.max(.001,dial));
     bricks.rotation.z=1.2*(1-dial)+.32*t;
     bricks.visible=dial>.01&&flight<.47;
+  };
+}
+
+function rooftops({root,mesh,solid,paint,flat}){
+  const city=new T.Group(),bird=new T.Group();
+  root.add(city,bird);
+  const blocks=[],item=new T.Object3D();
+  function box(x,y,z,w,h,d,color){
+    item.position.set(x,y,z);item.scale.set(w,h,d);item.updateMatrix();
+    blocks.push([item.matrix.clone(),color]);
+  }
+  const facade=paint(384,1024,c=>{
+    c.translate(-192,-512);
+    const dusk=c.createLinearGradient(0,0,0,1024);
+    dusk.addColorStop(0,'#432438');dusk.addColorStop(.24,'#1c152d');dusk.addColorStop(1,'#0b0a1a');
+    c.fillStyle=dusk;c.fillRect(0,0,384,1024);
+    const lights=['#f29a55','#ffdc9b','#fa7450','#a76b72'];
+    for(let row=0;row<22;row++)for(let col=0;col<8;col++){
+      const x=col*48+11,y=row*46+12,n=col+row*39;
+      c.fillStyle='#100c1e';c.fillRect(x-2,y-2,28,30);
+      c.fillStyle='#735263';c.fillRect(x-4,y+27,32,2);
+      if(Math.sin(n*2.35)<.24)continue;
+      c.fillStyle=lights[(row+col*3)&3];
+      c.shadowColor='#ff6c30aa';c.shadowBlur=10;
+      c.fillRect(x,y,24,24);c.shadowBlur=0;
+      c.fillStyle='#2e1628';c.fillRect(x+9,y,2,24);c.fillRect(x,y+7,24,2);
+    }
+  });
+  const towers=new T.InstancedMesh(new T.BoxGeometry(3.8,12,2.52),flat(facade),16);
+  const wallMatrix=new T.Matrix4();
+  city.add(towers);
+  for(let i=-16;i<=16;i++){
+    const x=i*1.72,z=-22+Math.cos(i*25.6);
+    const top=-.5+2.3*Math.sin(i*5.2);
+    box(x,top-7,z,1.8,14,2,0x54243e);
+    box(x+.4,top,z,.06,1.3,1,0x54243e);
+    for(let j=0;j<20;j++){
+      if(Math.sin(j*23+i*78)<-.25)continue;
+      box(x-.6+j%4*.4,top-.39-Math.floor(j/4)*.64,z+1.01,.14,.22,.02,0xae5260);
+    }
+  }
+  box(0,-8.6,-10,8,.1,27,0x190f24);
+  for(const side of [-1,1]){
+    box(side*1.52,-8.51,-10,.18,.04,27,0x4c263a);
+    for(let i=0;i<32;i++){
+      const z=2-i*.71;
+      box(side*.08,-8.51,z,.025,.02,.28,0xad5962);
+      if(i%3===0)box(side*1.53,-8.47,z,.096,.07,.22,0xff945d);
+      if(Math.sin(i*463+side)>.4)box(side*.68,-8.48,z,.12,.034,.55,side>0?0xfd573d:0xffcd93);
+    }
+  }
+  for(const side of [-1,1])for(let i=0;i<8;i++){
+    const z=1.6-i*2.9,x=side*(4.48+.38*Math.sin(i*2.4+side));
+    const top=-.95+1.5*Math.sin(1.33*i+side);
+    const wall=i<4?0x110e21:0x2a172e,rim=i<4?0x483049:0x653449;
+    towers.setMatrixAt(i+(side>0?8:0),wallMatrix.makeTranslation(x,top-6,z));
+    box(x,top,z,3.86,.11,2.58,rim);
+    box(x-side*1.93,top,z,.028,.029,2.58,0xff9967);
+    box(x-side*.87,top+.25,z,.81,.45,.69,wall);
+    box(x-side*.87,top+.49,z,.89,.05,.77,rim);
+    if(i%2===0){
+      box(x-side*1.15,top+.97,z-.8,.03,1.96,.03,wall);
+      box(x-side*1.15,top+1.65,z-.8,.57,.03,.03,wall);
+      box(x-side*1.15,top+1.96,z-.8,.054,.064,.054,0xff493d);
+    }
+    for(let j=0;j<3;j++)box(x-side*1.72,top+.15,z-1+j,.029,.27,.029,wall);
+    box(x-side*1.72,top+.28,z,.03,.03,2,wall);
+  }
+  const skyline=new T.InstancedMesh(new T.BoxGeometry(),solid(0xffffff),blocks.length);
+  const tint=new T.Color();
+  blocks.forEach(([matrix,color],i)=>{
+    skyline.setMatrixAt(i,matrix);skyline.setColorAt(i,tint.setHex(color));
+  });
+  city.add(skyline);
+  const ink=solid(0x0b0917),blue=solid(0x352445),fire=solid(0xffaf63),gold=solid(0xffeda4);
+  ink.side=T.DoubleSide;
+  function feather(parent,material,z,draw){
+    const shape=new T.Shape();
+    draw(shape);
+    return mesh(parent,new T.ShapeGeometry(shape),material,z);
+  }
+  const wings=[];
+  for(const side of [-1,1]){
+    const half=new T.Group(),wing=new T.Group();
+    half.scale.x=side;
+    bird.add(half);half.add(wing);wings.push(wing);
+    wing.position.set(.058,.1,0);
+    feather(wing,fire,0,s=>{
+      s.moveTo(0,.12);s.bezierCurveTo(.47,.57,.94,.18,1.32,-.5);
+      s.quadraticCurveTo(.56,.16,0,-.17);
+    });
+    feather(wing,ink,.012,s=>{
+      s.moveTo(0,.1);s.bezierCurveTo(.47,.51,.94,.16,1.32,-.5);
+      s.quadraticCurveTo(.68,-.06,.25,-.17);s.lineTo(0,-.29);
+    });
+    feather(wing,blue,.024,s=>{
+      s.moveTo(0,.03);s.quadraticCurveTo(.5,.4,1.08,-.2);
+      s.quadraticCurveTo(.5,.19,0,-.19);
+    });
+    feather(wing,gold,.036,s=>{
+      s.moveTo(.4,.26);s.quadraticCurveTo(.89,.22,1.32,-.5);
+      s.quadraticCurveTo(.88,.16,.4,.26);
+    });
+    for(let i=0;i<4;i++)feather(wing,blue,.018,s=>{
+      s.moveTo(.06,.08);s.quadraticCurveTo(.23,-.025,.48+i*.16,-.18-i*.055);
+      s.quadraticCurveTo(.21,-.055,.06,-.04);
+    });
+    feather(half,ink,0,s=>{
+      s.moveTo(0,-.06);s.lineTo(.09,-.22);s.lineTo(.22,-.76);s.lineTo(0,-.51);
+    });
+  }
+  const body=mesh(bird,new T.SphereGeometry(1,16,12),ink,.04);
+  body.scale.set(.136,.391,.12);
+  const head=mesh(bird,body.geometry,ink,.092);
+  head.scale.set(.104,.126,.104);head.position.y=.285;
+  const crown=mesh(bird,body.geometry,fire,.078);
+  crown.scale.set(.111,.129,.105);crown.position.y=.295;
+  const mantle=mesh(bird,body.geometry,blue,.129);
+  mantle.scale.set(.103,.227,.041);mantle.position.y=-.014;
+  return ({t,dial,open,camera})=>{
+    const flight=smooth(.49,1,t),bank=Math.sin(tau*flight),lift=Math.sin(pi*flight);
+    city.visible=dial>.01;
+    city.position.y=-6*(1-dial);
+    camera.position.set(-.32*bank,1.6*open-1.16*lift,4.62-16*flight);
+    camera.rotation.set(-.11*open+.12*lift,0,-.095*bank);
+    bird.visible=open>.01;
+    const dive=smooth(.41,.84,flight),distance=5.8-2.69*lift;
+    const x=-.38*bank*(1-dive)+.17*distance*.91*dive;
+    const y=-.13*lift+.16*distance*.91*dive/Math.min(1,camera.aspect);
+    bird.position.set(x,y,-distance).applyQuaternion(camera.quaternion).add(camera.position);
+    bird.scale.setScalar((.32+.68*open)*(1-.91*smooth(.28,.92,flight)));
+    bird.rotation.set(-.88+.27*bank,-.38*bank,.45*bank);
+    for(const wing of wings){
+      wing.rotation.z=-1.24*(1-open);
+      wing.rotation.y=.72*Math.sin((flight-.23)*tau*1.75)*(1-flight);
+    }
   };
 }
 
@@ -299,7 +444,7 @@ function treasure({root,mesh,gold,metal,solid}){
   };
 }
 
-const scenes={dvizh:avenue,ego:arena,gta:highway,roshan:treasure};
+const scenes={dvizh:avenue,strizh:rooftops,ego:arena,gta:highway,roshan:treasure};
 
 export function buildGameGate(kind,kit){
   const root=new T.Group();

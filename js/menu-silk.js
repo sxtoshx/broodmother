@@ -50,7 +50,7 @@
   const root=document.documentElement;
   if(root.matches('.web:not(.serious,.fx-muted)') && window.WebGL2RenderingContext){
     requestAnimationFrame(()=>{
-      import('./gate.mjs?v=2026121603').then(module=>module.makeGate()).then(value=>{gate=value}).catch(()=>{});
+      import('./gate.mjs?v=2026123101').then(module=>module.makeGate()).then(value=>{gate=value}).catch(()=>{});
     });
   }
 
@@ -96,17 +96,45 @@
     }else{
       const flip=document.createElement('div');
       flip.className='gate-flip';
-      flip.dataset.mark={dvizh:'ДВИЖ',gta:'VI',ego:'3×3',roshan:'◆'}[kind]||'';
+      flip.dataset.mark={dvizh:'ДВИЖ',gta:'VI',ego:'3×3',strizh:'СТРИЖ',roshan:'◆'}[kind]||'';
       flip.append(button.querySelector('img').cloneNode());
       stage.append(flip);
       const x=rect.left+rect.width/2-innerWidth/2,y=rect.top+rect.height/2-innerHeight/2;
       const w=Math.min(innerWidth*.48,innerHeight*.38);
-      track(flip,[
-        {transform:'translate('+x+'px,'+y+'px) rotateY(0deg) scale('+rect.width/w+')'},
-        {transform:'translateZ(95px) rotateY(-180deg) rotateZ(9deg)',offset:.42,easing:sweep},
+      const start='translate('+x+'px,'+y+'px) rotateY(0deg) scale('+rect.width/w+')';
+      const turn='translateZ(95px) rotateY(-180deg) rotateZ(9deg)';
+      const edge='translateZ(310px) rotateY(-270deg) rotateZ(0deg)';
+      track(flip,kind==='strizh'?[
+        {transform:start},{transform:turn,offset:.39},{transform:turn,offset:.47,easing:sweep},
+        {transform:edge,offset:.63},{transform:edge,visibility:'hidden',offset:.64},{transform:edge,visibility:'hidden'}
+      ]:[
+        {transform:start},{transform:turn,offset:.42,easing:sweep},
         {transform:'translateZ(490px) rotateY(-280deg)',opacity:0,offset:.78},{opacity:0}
       ]);
-      for(let i=0;i<5;i++){
+      if(kind==='strizh'){
+        track(flip.firstElementChild,[{opacity:1,offset:.19},{opacity:0,offset:.2},{opacity:0}]);
+        const roofs=document.createElement('div');
+        roofs.className='gate-roofs';
+        stage.insertBefore(roofs,flip);
+        const swift=document.createElement('i');
+        swift.className='gate-swift';
+        stage.insertBefore(swift,flip);
+        track(roofs,[
+          {opacity:0,transform:'translateZ(-650px) translateY(28%)'},
+          {opacity:1,transform:'translateZ(-220px) translateY(0)',offset:.49},
+          {opacity:1,transform:'translateZ(90px) translateY(14%) rotateZ(-5deg)',offset:.69},
+          {opacity:0,transform:'translateZ(510px) translateY(-2%) rotateZ(2deg)',offset:.93},
+          {opacity:0}
+        ]);
+        track(swift,[
+          {opacity:0,transform:'scale(.3)'},
+          {opacity:0,transform:'scale(.3)',offset:.47},
+          {opacity:1,transform:'translate(-12vmin,6vmin) rotate(16deg)',offset:.64},
+          {opacity:1,transform:'translate(8vmin,-6vmin) rotate(-17deg) scale(.62)',offset:.78},
+          {opacity:0,transform:'translate(17vmin,-16vh) scale(.11)',offset:.92},
+          {opacity:0}
+        ]);
+      }else for(let i=0;i<5;i++){
         const halo=document.createElement('i');
         halo.className='gate-halo';
         stage.append(halo);
@@ -122,7 +150,9 @@
       const star=document.createElement('div');
       star.className='gate-afterglow';
       stage.append(star);
-      track(star,[
+      track(star,kind==='strizh'?[
+        {opacity:0},{opacity:0,offset:.835},{opacity:1,offset:.976},{opacity:1}
+      ]:[
         {opacity:0,scale:'.12'},{opacity:0,scale:'.12',offset:.7},
         {opacity:1,scale:'1',offset:.91},{opacity:1,scale:'1.38'}
       ]);
@@ -173,8 +203,8 @@
   function crossGame(button,launch){
     if(root.matches('.serious,.fx-muted,.game-crossing'))return;
     const kind=button.dataset.gate;
-    const scene={madness:'oracle',strizh:'dvizh'}[kind]??kind;
-    const duration={oracle:1480,dvizh:1300,ego:1340,gta:1420,roshan:1560}[scene];
+    const scene=kind==='madness'?'oracle':kind;
+    const duration={oracle:1480,dvizh:1300,ego:1340,gta:1420,strizh:1560,roshan:1560}[scene];
     const rect=button.getBoundingClientRect();
     const animations=[];
     const dispose=passage(scene,button,rect,duration,animations);

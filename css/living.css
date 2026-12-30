@@ -127,6 +127,7 @@ html.web.game-crossing .depth-stage {pointer-events:auto}
 .card-stage[data-chapter="gta"] {--gate-core:#253762;--gate-edge:#100f26;--gate-ink:#060413;--gate-flash:#537bfa;--gate-line:#9eefff}
 .card-stage[data-chapter="ego"] {--gate-core:#005168;--gate-edge:#021f29;--gate-ink:#010a12;--gate-flash:#00c0d8;--gate-line:#74fafa}
 .card-stage[data-chapter="dvizh"] {--gate-core:#732309;--gate-edge:#281008;--gate-ink:#0c0504;--gate-flash:#ff4e10;--gate-line:#ffa263}
+.card-stage[data-chapter="strizh"] {--gate-core:#64284d;--gate-edge:#20132e;--gate-ink:#08091a;--gate-flash:#ff734a;--gate-line:#ffda90}
 .card-stage[data-chapter="roshan"] {--gate-core:#871e04;--gate-edge:#300601;--gate-ink:#0a0202;--gate-line:#ff8336}
 .card-stage .gate-veil {
   background:radial-gradient(ellipse at 50% 50%,var(--gate-core),var(--gate-edge) 33%,var(--gate-ink) 73%);
@@ -134,6 +135,10 @@ html.web.game-crossing .depth-stage {pointer-events:auto}
 .card-stage:not([data-chapter="oracle"]) .gate-afterglow {
   background:radial-gradient(ellipse 32% 3%,#fff,var(--gate-line) 8%,transparent 66%),
     radial-gradient(ellipse 38% 62%,white 1%,var(--gate-flash) 9%,var(--gate-core) 25%,var(--gate-edge) 51%,var(--gate-ink) 97%);
+}
+.card-stage[data-chapter="strizh"] .gate-afterglow {
+  background:radial-gradient(ellipse 52vmin 2vmin at calc(50% + 17vmin) 34%,#fff5ce,transparent),
+    radial-gradient(circle at calc(50% + 17vmin) 34%,#fff5ce 2%,#ff9352 8%,#6a3046 17%,#20132e 37%,#08091a 72%);
 }
 .card-stage.gate-loading::after {
   content:"Загрузка Добрянки…";position:absolute;bottom:14%;color:#eaf7ff;letter-spacing:.08em;
@@ -161,6 +166,23 @@ html.web.game-crossing .depth-stage {pointer-events:auto}
   font:800 min(9vw,7vh) var(--bm-ui);background:repeating-radial-gradient(circle,var(--gate-ink) 0 18px,var(--gate-core) 19px 21px);
 }
 .card-stage:not([data-chapter="oracle"]) .gate-halo {border-color:var(--gate-line);outline-color:var(--gate-line)}
+.card-stage[data-chapter="strizh"] .gate-veil {
+  background:radial-gradient(circle at calc(50% + 17vmin) 34%,#ffedb9 0,#ff915b 10vmin,#ff674c58 10.2vmin,transparent 28vmin),
+    linear-gradient(#08091a 3%,#372247 32%,#e56354 55%,#381b36 64%,#08091a);
+}
+.card-stage[data-chapter="strizh"] .gate-flip::before {transform:scaleX(-1);backface-visibility:visible}
+.gate-roofs {width:180%;height:100%;overflow:hidden}
+.gate-roofs::before,.gate-roofs::after {
+  content:"";position:absolute;inset:43% 55% 0 0;
+  background:repeating-linear-gradient(90deg,transparent 0 6px,#120f22 6px 15px),
+    repeating-linear-gradient(#ed9c65 0 9px,#120f22 9px 22px);
+  clip-path:polygon(0 0,58% 0,58% 24%,87% 24%,87% 40%,100% 40%,100% 100%,0 100%);
+}
+.gate-roofs::after {inset:34% 0 0 51%;transform:scaleX(-1)}
+.gate-swift {
+  width:54vmin;height:19vmin;background:#100d22;
+  clip-path:polygon(0 76%,12% 25%,26% 3%,40% 4%,47% 20%,50% 10%,53% 20%,60% 4%,74% 3%,88% 25%,100% 76%,78% 36%,65% 35%,53% 53%,55% 100%,50% 82%,45% 100%,47% 53%,35% 35%,22% 36%);
+}
 .gate-halo {
   aspect-ratio:1;border:8px double #edb262;outline:2px dashed #ca812e;outline-offset:9px;
   border-radius:50%;box-shadow:0 0 32px #ffc05444,inset 0 0 25px #ffc05444;
