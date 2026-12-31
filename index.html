@@ -2,7 +2,7 @@
 <html lang="ru" class="winter bm-site" data-fx-control="adhd">
 <head>
 <meta charset="utf-8">
-<meta name="bm-release" content="2026123101">
+<meta name="bm-release" content="2026123102">
 <script defer src="js/site-release.js?v=1"></script>
 <style>@view-transition{navigation:auto}</style>
 <script>addEventListener('pagereveal',event=>event.viewTransition?.ready.catch(()=>{}))</script>
@@ -271,7 +271,6 @@ html.serious .menu-btn{display:block;width:100%;margin:0;padding:6px 0;border:0;
 html.serious .menu-btn:not(.menu-vote):hover,html.serious .menu-btn:focus-visible{text-decoration:underline;box-shadow:none;transform:none}
 html.serious .menu-btn span{display:inline}
 html.serious .menu-btn b{display:inline;font-size:1rem;font-weight:400;text-decoration:underline}
-html.serious .menu-vote b{text-decoration:none}
 html.serious .menu-btn b::before{counter-increment:pt;content:counter(pt) ".\00a0";display:inline-block;text-decoration:none}
 html.serious .menu-btn small{display:inline;margin:0;color:#4a4a4a;font-size:1rem}
 html.serious .menu-btn small::before{content:" (";color:#4a4a4a}
@@ -309,7 +308,9 @@ html.serious #voteView .vt-hp .lag{background:#bbb}
 html.serious #voteView .vt-vs,html.serious #voteView .vt-clock,html.serious #voteView .vt-status,html.serious #voteView .vt-col h4{color:#111;font-style:normal}
 html.serious #voteView .vt-grid{border:1px solid #111}
 html.serious #voteView .vt-dot{border:1px solid #111}
-html.serious #voteView .vt-pair .w{color:#111}
+html.serious #voteView :is(.vt-pair .w,.vt-champ strong,.vt-logout,.vt-gate,.vt-step,.vt-login){color:#111}
+html.serious #voteView .vt-login{background:#fff;border:1px solid #111;border-radius:0}
+html.serious #voteView .vt-dot[aria-current="true"]{outline-color:#111}
 @media print{@page{margin:16mm 14mm}html.serious{background:#fff}html.serious body{max-width:none;padding:0;box-shadow:none;font-size:13pt}html.serious .odin,html.serious .hero-switch button,html.serious .leak button,html.serious .vt-nav,html.serious .vt-status,html.serious .vt-grid summary{display:none!important}html.serious .order-head,html.serious .hero,html.serious .menu,html.serious .hero-panel,html.serious .view,html.serious .leak,html.serious .neutrals,html.serious footer,html.serious #heroesView::before{padding-left:0;padding-right:0}html.serious .card,html.serious .patch,html.serious .vt-pair{break-inside:avoid}html.serious a{color:#111}}
 @media(max-width:600px){html.serious .order-head,html.serious .hero,html.serious .menu,html.serious .hero-panel,html.serious .view,html.serious .leak,html.serious .neutrals,html.serious footer,html.serious #heroesView::before{padding-left:18px;padding-right:18px}}
 .menu-btn{display:flex;align-items:center;gap:16px;text-align:left;padding:18px;border-radius:12px;border:1px solid rgba(241,227,200,.12);background:rgba(0,0,0,.38);color:var(--bone);font:inherit;cursor:pointer;transition:border-color .2s,box-shadow .2s,transform .2s}
@@ -317,9 +318,8 @@ html.serious #voteView .vt-pair .w{color:#111}
 .menu-btn b{display:block;font:700 1.7rem Georgia,serif}
 .menu-btn small{display:block;margin-top:4px;color:var(--muted);font-size:.9rem;line-height:1.35}
 @media (hover:hover) and (pointer:fine){html:not(.fx-muted) .menu-btn:not(.menu-vote):hover{transform:translateY(-2px)}}
-.menu-btn.menu-vote{cursor:default}
 #renameCountdown{font-variant-numeric:tabular-nums}
-#renameCountdown:empty,#renameVoteButton[hidden]{display:none}
+#renameCountdown:empty,#renamePreview[hidden],#renameVoteButton[hidden]{display:none}
 #renameVoteButton{grid-column:1/-1}
 .menu-btn:focus-visible{outline:3px solid var(--ember2);outline-offset:3px}
 .menu-btn[aria-expanded=true]{border-color:rgba(255,196,77,.6);box-shadow:0 0 30px rgba(255,150,40,.15)}
@@ -376,7 +376,6 @@ html.web-pending:not(.web) .hero main,html.web-pending:not(.web) .menu,html.web-
 @keyframes webReveal{to{opacity:1}}
 html.web:not(.serious),html.web:not(.serious) body{height:100%;overflow:hidden;overscroll-behavior:none}
 html.web:not(.serious) .web-layer{display:block;position:fixed;inset:0;z-index:0;width:100%;height:100%;pointer-events:none}
-html.web:not(.serious) .menu-grid:has(#renameVoteButton:not([hidden])) .menu-vote{display:none}
 html.web:not(.serious).sheet-open .hero,html.web:not(.serious).sheet-open .menu,html.web:not(.serious).sheet-open .web-layer,html.web:not(.serious).sheet-open footer{visibility:hidden}
 html.web:not(.serious).sheet-open #bgBeast{opacity:1}
 html.web:not(.serious) #heroesView:not([hidden]),html.web:not(.serious) #gamesView:not([hidden]),html.web:not(.serious) #photosView:not([hidden]),html.web:not(.serious) #voteView:not([hidden]){position:fixed;inset:0;z-index:40;max-width:none;margin:0;overflow-y:auto;overscroll-behavior:contain;padding-top:calc(64px + env(safe-area-inset-top,0px));padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
@@ -400,8 +399,8 @@ html.serious .sheet-back{border-color:#777}
 <link rel="stylesheet" href="css/broodtify.css?v=3">
 <link rel="stylesheet" href="css/broodtify-layout.css?v=6">
 <link rel="stylesheet" href="css/bloodmoon.css?v=2">
-<link rel="stylesheet" href="css/home.css?v=4">
-<link rel="stylesheet" href="css/sections.css?v=2026122601">
+<link rel="stylesheet" href="css/home.css?v=2026123102">
+<link rel="stylesheet" href="css/sections.css?v=2026123102">
 <link rel="stylesheet" href="css/living.css?v=2026123101">
 </head>
 <body>
@@ -436,11 +435,11 @@ html.serious .sheet-back{border-color:#777}
     <button type="button" class="menu-btn" id="broodtifyBtn" data-view="broodtifyView" aria-controls="broodtifyView" aria-expanded="false"><svg class="sigil" aria-hidden="true"><use href="img/menu-symbols.svg#lyre"/></svg><span><b>Музыка</b><small>BROODTIFY · Треки, оценки и плейлисты</small></span></button>
     <button type="button" class="menu-btn" data-view="photosView" aria-controls="photosView" aria-expanded="false"><svg class="sigil" aria-hidden="true"><use href="img/menu-symbols.svg#photo-camera"/></svg><span><b>Фото</b><small>Галерея, которую пополняют админы</small></span></button>
     <a class="menu-btn menu-food" href="kal/"><svg class="sigil" aria-hidden="true"><use href="img/menu-symbols.svg#chicken-leg"/></svg><span><b>КАЛории</b><small>Калории по фото и лента блюд</small></span></a>
-    <div class="menu-btn menu-vote">
+    <button id="renamePreview" type="button" class="menu-btn menu-vote" data-view="voteView" aria-controls="voteView" aria-expanded="false">
       <svg class="sigil" aria-hidden="true"><use href="img/menu-symbols.svg#hourglass"/></svg>
-      <span><em class="node-name">Выборы</em><b>Выбираем новое название <time id="renameDate" datetime="2027-01-02T15:00:00+05:00">2 января</time></b><small>15:00–18:00 — приём названий. С 18:00 — раунды по 40 минут (UTC+5).</small><small id="renameCountdown" role="timer" aria-label="До выбора нового названия"></small></span>
-    </div>
-    <button id="renameVoteButton" type="button" class="menu-btn" data-view="voteView" aria-controls="voteView" aria-expanded="false" hidden><svg class="sigil" aria-hidden="true"><use href="img/menu-symbols.svg#quill-ink"/></svg><span><em class="node-name">Выборы</em><b>Открыть выборы названия</b><small>Предложить вариант или посмотреть сетку</small></span></button>
+      <span><em class="node-name">Выборы</em><b>Выборы названия репа <time id="renameDate" datetime="2027-01-02T15:00:00+05:00">2 января</time></b><small>Открыть расписание и правила</small><small id="renameCountdown" role="timer" aria-label="До приёма названий"></small></span>
+    </button>
+    <button id="renameVoteButton" type="button" class="menu-btn" data-view="voteView" aria-controls="voteView" aria-expanded="false" hidden><svg class="sigil" aria-hidden="true"><use href="img/menu-symbols.svg#quill-ink"/></svg><span><em class="node-name">Выборы</em><b>Выборы названия репа</b><small>Предложить вариант или посмотреть сетку</small></span></button>
   </div>
 </section>
 
@@ -2950,7 +2949,7 @@ html.serious .sheet-back{border-color:#777}
 </div>
 <script>
 (function(){
-  [].forEach.call(document.querySelectorAll('.menu-btn:not(.menu-vote),#photosView .ui-btn,#loginForm .ui-btn'),window.loudBtn);
+  [].forEach.call(document.querySelectorAll('.menu-btn,#photosView .ui-btn,#loginForm .ui-btn'),window.loudBtn);
 })();
 </script>
 <script>
@@ -2972,17 +2971,19 @@ html.serious .sheet-back{border-color:#777}
 <script>
 (function(){
   var target=Date.parse(document.getElementById('renameDate').dateTime);
-  var output=document.getElementById('renameCountdown'), interval;
+  var output=document.getElementById('renameCountdown'), preview=document.getElementById('renamePreview'), interval;
   function tick(){
     var left=Math.ceil((target-Date.now())/1000);
     if(left<=0){
-      output.textContent='Предложения и турнирная сетка';
-      document.getElementById('renameVoteButton').hidden=false;
+      var focused=document.activeElement===preview, button=document.getElementById('renameVoteButton');
+      preview.hidden=true;
+      button.hidden=false;
+      if(focused)button.focus({preventScroll:true});
       dispatchEvent(new Event('bm:section-available'));
       clearInterval(interval);
       return false;
     }
-    output.innerHTML='<span class="cd-d">'+Math.floor(left/86400)+' д</span><span class="cd-rest"> '+Math.floor(left/3600)%24+' ч '+Math.floor(left/60)%60+' мин '+left%60+' сек</span>';
+    output.textContent=(left>=86400?Math.floor(left/86400)+' д ':'')+Math.floor(left/3600)%24+' ч '+Math.floor(left/60)%60+' мин '+left%60+' сек';
     return true;
   }
   if(tick())interval=setInterval(tick,1000);
@@ -2990,7 +2991,7 @@ html.serious .sheet-back{border-color:#777}
 </script>
 <script src="js/site-motion.js?v=2026121504" defer></script>
 <script src="js/photos.js?v=2026122101" defer></script>
-<script src="js/vote.js?v=2026121601" defer></script>
+<script src="js/vote.js?v=2026123102" defer></script>
 <script src="js/music.js?v=2026121504" defer></script>
 <script src="js/music-library.js?v=20261214-bt7" defer></script>
 <script src="js/music-mobile.js?v=2" defer></script>
@@ -3003,6 +3004,6 @@ html.serious .sheet-back{border-color:#777}
 <script src="js/broodtify.js?v=5" defer></script>
 <script src="js/brood-feedback.js?v=1" defer></script>
 <script src="js/living.js?v=2026121603" defer></script>
-<script src="js/sections.js?v=2026121603" defer></script>
+<script src="js/sections.js?v=2026123102" defer></script>
 </body>
 </html>

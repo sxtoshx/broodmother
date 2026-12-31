@@ -167,7 +167,11 @@ html.bm-site.web #menu :is(.menu-vote,#renameVoteButton) b { font:500 16px/1.3 v
 html.web #menu .menu-vote #renameCountdown {
   display:block; font-size:15px; color:var(--gold); margin-top:5px;
 }
-html.web #menu #renameVoteButton:hover { text-decoration:underline }
+html.web #menu :is(#renamePreview,#renameVoteButton):is(:hover,:focus-visible) b { text-decoration:underline; text-underline-offset:3px }
+html.web #menu :is(#renamePreview,#renameVoteButton) b::after {
+  content:""; display:inline-block; width:.4em; height:.4em; margin:0 .2em .12em .65em;
+  border:solid var(--gold); border-width:1.5px 1.5px 0 0; transform:rotate(45deg);
+}
 html.web footer { display:none }
 .bm-song { display:none }
 html.web:not(.section-open) body::after {

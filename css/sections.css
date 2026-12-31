@@ -284,17 +284,84 @@ html.web #loginWrap .login h3 { font:600 32px var(--display) }
 html.web #loginWrap .login label { color:var(--muted) }
 html.web #loginWrap .login .row { gap:12px }
 html.web #voteView { --p1:#ff8970; --p2:#ffd789; --ink:#100908; font-family:var(--bm-ui) }
-html.web #voteView .vt-top { margin-top:4vh }
+html.web #voteView .vt-top { margin:clamp(16px,5vh,58px) 0 24px; align-items:start }
+html.web #voteView .vt-top .vt-sub { margin:9px 0 0; font-size:16px }
+html.web #voteView .vt-timer { padding-top:4px; color:var(--bone); text-shadow:0 2px 6px #000 }
+html.web #voteView .vt-clock { font:600 clamp(28px,3.8vw,48px)/1 var(--bm-ui); font-variant-numeric:tabular-nums }
 html.web.sheet-open #voteView .vt-title { font-size:clamp(34px,4vw,58px) }
+html.web.sheet-open #voteView:not([hidden]) {
+  --panorama:linear-gradient(90deg,#0d0908e8 0%,#0d090899 48%,#0d090837 85%),url(../img/hall/keep.webp);
+  overflow-x:hidden;
+}
+#voteView .vt-schedule { max-width:620px }
+#voteView .vt-schedule > div { display:grid; grid-template-columns:9em 1fr; align-items:baseline; gap:8px; padding:16px 0 }
+#voteView .vt-schedule p { margin:0; line-height:1.55 }
+html.web #voteView .vt-schedule { margin-top:clamp(22px,6vh,60px) }
+html.web #voteView .vt-schedule > div {
+  grid-template-columns:32px 148px 1fr; align-items:center; gap:16px;
+  border-top:1px solid var(--line); padding-block:22px;
+}
+html.web #voteView .vt-schedule b { font:600 26px/1.1 var(--display); color:var(--gold); white-space:nowrap }
+html.web #voteView .vt-schedule .sigil { font-size:28px; justify-self:center }
+html.web #voteView .vt-schedule > p { padding-top:20px; border-top:1px solid var(--line); color:var(--ivory) }
+html.web #voteView .vt-schedule p { font-size:16px; text-shadow:0 2px 6px #000 }
+html.web #voteView :is(.vt-rule,.vt-grid) summary { color:var(--gold); width:fit-content; min-height:44px }
+html.web #voteView .vt-rule p { font-size:15px; margin-block:10px }
+html.web #voteView .vt-gate { margin:0 0 18px; font-size:16px }
+html.web #voteView .vt-gate .vt-login { margin-top:14px }
+#vtProposal { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:center; max-width:690px }
+#vtProposal :is(label,p) { grid-column:1/-1; margin:0 }
+#vtProposal p:empty { display:none }
+html.web #vtProposal { padding:clamp(16px,3vw,26px); background:#170f0de8; border:1px solid var(--line); border-radius:3px }
+html.web #vtProposal label { font-size:16px; color:var(--gold) }
+html.web #vtProposal #vtMyProposal { font-size:14px; color:var(--bone) }
+html.web #voteView #vtProposal input { min-height:46px; padding-inline:12px; color:var(--ivory) }
+html.web #voteView :is(button,input,summary):focus-visible { outline:2px solid var(--gold); outline-offset:3px }
+html.web #voteView .vt-fx { overflow:clip }
+html.web #voteView .vt-step { border:1px solid var(--gold); background:var(--paper); border-radius:3px }
+#voteView .vt-strip { position:relative; min-width:0; padding:5px; flex-wrap:nowrap; justify-content:safe center; overflow-x:auto; scrollbar-width:thin }
+#voteView .vt-strip li { display:block; flex:none; padding:0; border:0 }
+html.serious #voteView .vt-dot { color:#111 }
+html.serious #voteView .vt-dot:is(.v0,.v1) { color:#fff }
+html.web #voteView .vt-strip .vt-dot { width:32px; height:32px; border:1px solid var(--line); border-radius:2px; color:var(--ivory); font:500 13px var(--bm-ui) }
+html.web #voteView .vt-strip :is(.v0,.v1) { color:var(--ink) }
+html.web #voteView .vt-strip .vt-dot[aria-current="true"] { outline-color:var(--gold) }
+html.web #voteView .vt-pair { padding-right:8px }
 html.web #voteView .vt-arena,html.web #voteView .vt-grid,html.web #voteView .vt-pair {
   background:linear-gradient(130deg,#271713,#0f0b09); border:1px solid #b58950; border-radius:3px; box-shadow:0 8px 26px #0006;
 }
 html.web #voteView .vt-fighter { border-width:1px; border-radius:2px; background:#160e0b }
 html.web #voteView .vt-fighter.picked { background:color-mix(in srgb,currentColor 18%,#100c09) }
 html.web #voteView :is(.vt-vs,.vt-clock,.vt-grid summary,.vt-champ strong) { color:var(--gold); text-shadow:0 1px 6px #000 }
-html.web #voteView .vt-login { background:#eed097; color:#211310; border:1px solid var(--gold); box-shadow:none; border-radius:3px }
+html.web #voteView .vt-login { background:#eed097; color:#211310; border:1px solid var(--gold); box-shadow:none; border-radius:3px; margin:0; min-height:46px; justify-content:center; font:600 16px var(--bm-ui); cursor:pointer }
+html.web #voteView .vt-login:disabled { cursor:wait }
+html.web #voteView .vt-login:active { background:#d8aa6a }
+@media (hover:hover) and (pointer:fine) {
+  html.web #voteView .vt-login:not(:disabled):hover { background:#ffe3ab }
+  html.web #voteView .vt-fighter:not(:disabled):hover { background:color-mix(in srgb,currentColor 14%,#100c09) }
+}
 html.web #voteView :is(.vt-rule,.vt-sub,.vt-gate,.vt-status) { color:var(--bone); line-height:1.55; text-shadow:0 2px 5px #000 }
 @media (max-width:720px) {
+  html.web #voteView .vt-top { margin:16px 0 }
+  html.web #voteView .vt-top .vt-sub { font-size:14px; margin-top:5px }
+  html.web #voteView .vt-timer { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; font-size:14px }
+  html.web #voteView .vt-clock { font-size:clamp(21px,6vw,28px) }
+  html.web #voteView .vt-schedule { margin-top:18px }
+  html.web #voteView .vt-schedule > div { grid-template-columns:26px 1fr; padding:12px 0; gap:5px 12px }
+  html.web #voteView .vt-schedule > div p { grid-column:2 }
+  html.web #voteView .vt-schedule b { font-size:23px }
+  html.web #voteView .vt-schedule .sigil { font-size:22px }
+  html.web #voteView .vt-schedule > p { padding-top:14px }
+  html.web #voteView :is(.vt-schedule p,.vt-gate,.vt-rule p) { font-size:14px }
+  html.web #voteView .vt-fighter { min-height:92px; padding:12px 10px; gap:6px }
+  html.web #voteView .vt-hud { margin-bottom:10px }
+  html.web #voteView .vt-vs { font-size:20px }
+  html.web #voteView .vt-gate { margin-bottom:12px }
+  html.web #voteView .vt-arena { padding:11px }
+  html.web #voteView .vt-ring { gap:5px }
+  #vtProposal { grid-template-columns:minmax(0,1fr) }
+  html.serious #voteView .vt-schedule > div { grid-template-columns:1fr }
+  html.serious #voteView .vt-timer { text-align:left }
   html.web #heroesView .intro { grid-template-columns:1fr; gap:12px; padding:14px 12px 24px }
   html.web #heroesView .hero-switch { margin:2px auto 14px; gap:8px }
   html.web #heroesView .hero-switch button { min-width:44px }

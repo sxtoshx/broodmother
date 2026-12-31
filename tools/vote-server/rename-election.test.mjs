@@ -1,6 +1,33 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { PROPOSALS_OPEN, VOTING_OPEN, ROUND_MS, MAX_NAMES, parseName, runningRound, makeField, matchIn } from './rename-election.mjs';
+
+test('the homepage switches from the schedule to the election when proposals open', () => {
+  const index = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  const dateTime = index.match(/<time id="renameDate" datetime="([^"]+)"/)[1];
+  assert.equal(Date.parse(dateTime), PROPOSALS_OPEN);
+  const script = Array.from(index.matchAll(/<script>([\s\S]*?)<\/script>/g), m => m[1])
+    .find(source => source.includes('renameCountdown'));
+  const preview = { hidden: false };
+  const button = { hidden: true, focus: () => { document.activeElement = button; } };
+  const elements = { renameDate: { dateTime }, renamePreview: preview, renameVoteButton: button, renameCountdown: {} };
+  const document = { getElementById: id => elements[id], activeElement: preview };
+  let now = PROPOSALS_OPEN - 1, tick;
+  const events = [];
+  runInNewContext(script, {
+    document, Date: { parse: Date.parse, now: () => now },
+    Event, dispatchEvent: event => events.push(event.type),
+    setInterval: fn => { tick = fn; }, clearInterval: () => { tick = null; }
+  });
+  assert.deepEqual([preview.hidden, button.hidden, events.length], [false, true, 0]);
+  now++;
+  tick();
+  assert.deepEqual([preview.hidden, button.hidden, tick], [true, false, null]);
+  assert.equal(document.activeElement, button);
+  assert.deepEqual(events, ['bm:section-available']);
+});
 
 test('3-hour proposal window and 40-minute rounds', () => {
   assert.equal(new Date(PROPOSALS_OPEN).toISOString(), '2027-01-02T10:00:00.000Z');

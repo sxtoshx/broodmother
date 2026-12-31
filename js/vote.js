@@ -14,7 +14,7 @@
     bad_name: 'Введите название от 1 до 64 символов.',
     duplicate: 'Такое название уже есть. Попробуй другое.',
     full: 'Сетка уже набрала 128 уникальных вариантов.',
-    late: 'Ты подписался на канал после объявления перевыборов, голосовать нельзя.',
+    late: 'Подписаться на канал нужно было до начала приёма названий.',
     not_ready: 'Голосование ещё не подключено к каналу.',
     telegram_down: 'Telegram не ответил, подписку проверить не вышло. Попробуй через минуту.'
   };
@@ -25,10 +25,16 @@
   var reduce = { get matches() {
     return document.documentElement.matches('.fx-muted,.serious');
   } };
-  var session = localStorage.getItem(SESSION_KEY) || '', loginReady = null;
+  var session = '', userName = '', loginReady = null;
+  try {
+    session = localStorage.getItem(SESSION_KEY) || '';
+    userName = localStorage.getItem(NAME_KEY) || '';
+  } catch (e) {}
   var snap = null, B = null, offset = 0, round = -1, fights = [], cur = 0;
   var seen = {}, pending = {}, inflight = 0, pollTimer = 0, advanceTimer = 0, clockTimer = 0;
-  var started = false, cinematic = false, fetching = false, el = {};
+  var started = false, cinematic = null, fetching = false, el = {};
+  var revision = 0, gsapReady = null, lastGate = '', lastGrid = '', expired = 0;
+  var permTime = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Asia/Yekaterinburg', hour: '2-digit', minute: '2-digit' });
 
   function roundAt(t) {
     if (t < snap.start) return 0;
@@ -39,16 +45,26 @@
   function arenaRound() { return Math.min(Math.max(round, 1), ROUNDS); }
   function isOpen() { return round >= 1 && round <= ROUNDS; }
   function collecting() { return snap && snap.now >= snap.proposalStart && snap.now < snap.start; }
-  function canVote() { return isOpen() && !!session && snap.eligible === 'ok'; }
+  function canVote() { return isOpen() && Date.now() + offset < boundary(round) && !!session && snap.eligible === 'ok'; }
   function auth() { return session ? { authorization: 'Session ' + session } : {}; }
   function forget() {
+    revision++;
     session = '';
-    localStorage.removeItem(SESSION_KEY);
-    localStorage.removeItem(NAME_KEY);
+    userName = '';
+    clearTimeout(advanceTimer);
+    pending = {};
+    el.input.value = '';
+    if (B) B.mine = {};
+    try {
+      localStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(NAME_KEY);
+    } catch (e) {}
   }
   function logout() {
     forget();
-    if (snap) { snap.eligible = undefined; renderAll(false); }
+    status('');
+    if (snap) { snap.eligible = undefined; snap.proposal = ''; renderAll(false); }
+    poll();
   }
   function stage(r) {
     var n = 1 << (ROUNDS - r);
@@ -91,9 +107,9 @@
   function clock(ms) {
     var s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
     var two = function (n) { return (n < 10 ? '0' : '') + n; };
-    return (h ? h + ':' + two(m) : m) + ':' + two(s % 60);
+    return (h >= 24 ? Math.floor(h / 24) + ' д ' + two(h % 24) + ':' + two(m) : h ? h + ':' + two(m) : two(m)) + ':' + two(s % 60);
   }
-  function hhmm(t) { return new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }); }
+  function hhmm(t) { return permTime.format(t); }
   function status(text) { el.status.textContent = text || ''; }
   function animated() { return !!(window.gsap && window.SplitText && window.Physics2DPlugin && window.CustomWiggle); }
   function timeout() { return window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined; }
@@ -121,9 +137,10 @@
     '@font-face{font-family:VCraft;src:url(fonts/monocraft-regular.woff2) format("woff2");font-weight:400;font-display:swap}',
     '@font-face{font-family:VCraft;src:url(fonts/monocraft-bold.woff2) format("woff2");font-weight:700;font-display:swap}',
     '#voteView [hidden]{display:none!important}',
-    '#vtProposal input{max-width:100%;padding:8px;font:inherit}',
+    '#vtProposal input{min-width:0;width:100%;padding:10px;font:inherit;font-size:16px}',
     '#voteView{--p1:#ff4fb8;--p2:#ffb15e;--ink:#120a24;max-width:760px;font-family:VCraft,ui-monospace,monospace}',
-    '.vt-top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:0 0 6px}',
+    '.vt-top{display:flex;align-items:center;justify-content:space-between;gap:10px 18px;flex-wrap:wrap;margin:0 0 6px}',
+    '.vt-timer{display:grid;gap:4px;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}',
     '.vt-title{margin:0;font-size:clamp(24px,6.4vw,40px);line-height:1;color:var(--bone)}',
     '.vt-clock{font-size:clamp(24px,6.4vw,40px);line-height:1;font-weight:700;color:var(--p2);font-variant-numeric:tabular-nums;white-space:nowrap}',
     '.vt-sub{margin:0 0 16px;color:var(--muted);font-size:14px;line-height:1.5}',
@@ -137,7 +154,7 @@
     '.vt-hp.p2 .cur{background:var(--p2)}',
     '.vt-pos{font-size:12px;color:var(--bone);white-space:nowrap;text-align:center}',
     '.vt-ring{display:grid;grid-template-columns:1fr;gap:8px;align-items:stretch}',
-    '.vt-fighter{position:relative;display:flex;flex-direction:column;justify-content:center;gap:10px;min-height:128px;padding:18px 14px;border:3px solid currentColor;background:rgba(0,0,0,.42);color:var(--p1);font:inherit;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none;-webkit-user-select:none;transition:background-color .15s ease,box-shadow .15s ease}',
+    '.vt-fighter{position:relative;display:flex;flex-direction:column;justify-content:center;gap:10px;min-width:0;min-height:128px;padding:18px 14px;border:3px solid currentColor;background:rgba(0,0,0,.42);color:var(--p1);font:inherit;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none;-webkit-user-select:none;transition:background-color .15s ease,box-shadow .15s ease}',
     '.vt-fighter.p2{color:var(--p2)}',
     '.vt-fighter:disabled{cursor:default}',
     '.vt-fighter:focus-visible{outline:3px solid #fff;outline-offset:3px}',
@@ -162,19 +179,23 @@
     '.vt-dot.v0{background:var(--p1);border-color:var(--p1)}',
     '.vt-dot.v1{background:var(--p2);border-color:var(--p2)}',
     '.vt-dot[aria-current="true"]{outline:2px solid #fff;outline-offset:2px}',
-    '.vt-status{min-height:1.5em;margin:12px 0 0;font-size:13px;color:var(--p2)}',
+    '.vt-status{margin:12px 0 0;font-size:14px;color:var(--p2)}',
+    '.vt-status:empty{display:none}',
     '.vt-grid{margin:18px 0 0;border:2px solid rgba(241,227,200,.3);padding:0 12px}',
     '.vt-grid summary{cursor:pointer;padding:12px 0;font-weight:700;color:var(--bone)}',
     '.vt-bracket{display:flex;gap:14px;overflow-x:auto;padding:4px 0 14px;-webkit-overflow-scrolling:touch}',
     '.vt-col{flex:none;width:190px}',
     '.vt-col h4{margin:0 0 8px;font-size:13px;color:var(--p2)}',
     '.vt-pair{margin:0 0 8px;padding:4px 0 4px 8px;border-left:3px solid rgba(241,227,200,.35);font-size:12px;line-height:1.45}',
-    '.vt-pair span{display:flex;justify-content:space-between;gap:8px}',
-    '.vt-pair em{font-style:normal;color:var(--muted)}',
+    '.vt-pair span{display:flex;justify-content:space-between;gap:8px;overflow-wrap:anywhere}',
+    '.vt-pair em{flex:none;font-style:normal;color:var(--muted)}',
     '.vt-pair .w{color:#fff;font-weight:700}',
     '.vt-pair .l{opacity:.4;text-decoration:line-through}',
     '.vt-pair.now{border-left-color:var(--p1)}',
-    '.vt-rule{margin:16px 0 0;font-size:12px;line-height:1.6;color:var(--muted)}',
+    '.vt-rule{margin:20px 0 0;font-size:14px;line-height:1.6;color:var(--muted)}',
+    '.vt-rule summary{cursor:pointer;padding:8px 0;font-weight:700}',
+    '.vt-rule p{max-width:68ch;margin:6px 0}',
+    '#voteView :is(.vt-gate,.vt-status,#vtMyProposal){overflow-wrap:anywhere}',
     '.vt-gate{margin:-6px 0 16px;font-size:14px;line-height:1.5;color:var(--p2)}',
     '.vt-gate:empty{display:none}',
     '.vt-gate button{font:inherit;cursor:pointer}',
@@ -199,10 +220,16 @@
       return '<button type="button" class="vt-fighter p' + (s + 1) + '" data-side="' + s + '"><i class="vt-flash"></i><span class="vt-name"></span><small class="vt-votes"></small></button>';
     };
     view.innerHTML =
-      '<header class="vt-top"><h2 class="vt-title" id="vtTitle">Перевыборы названия репа</h2><div class="vt-clock" id="vtClock"></div></header>' +
-      '<p class="vt-sub" id="vtSub">Загружаю бои…</p>' +
+      '<header class="vt-top"><div><h2 class="vt-title" id="vtTitle">Новое название репа</h2><p class="vt-sub" id="vtSub">2 января 2027 года по времени Добрянки (UTC+5)</p></div>' +
+        '<div class="vt-timer" hidden><span id="vtUntil"></span><b class="vt-clock" id="vtClock" role="timer" aria-labelledby="vtUntil"></b></div></header>' +
+      '<div class="vt-schedule">' +
+        '<div><svg class="sigil" aria-hidden="true"><use href="img/menu-symbols.svg#quill-ink"/></svg><b>15:00–18:00</b><p>Предложи одно название. До 18:00 его можно изменить.</p></div>' +
+        '<div><svg class="sigil" aria-hidden="true"><use href="img/menu-symbols.svg#crossed-swords"/></svg><b>С 18:00</b><p>Выбирай победителя в каждой паре. На раунд даётся 40 минут.</p></div>' +
+        '<p>Для участия подпишись на канал до 15:00. Вход через Telegram откроется вместе с приёмом названий.</p></div>' +
       '<p class="vt-gate" id="vtGate"></p>' +
-      '<form id="vtProposal" hidden><label for="vtProposalName">Твоё название репа</label> <input id="vtProposalName" name="name" maxlength="64" required> <button class="vt-login" type="submit">Сохранить вариант</button><p id="vtMyProposal"></p></form>' +
+      '<form id="vtProposal" hidden><label for="vtProposalName">Твоё название репа</label>' +
+        '<input id="vtProposalName" name="name" maxlength="64" autocomplete="off" placeholder="До 64 символов" required>' +
+        '<button class="vt-login" type="submit">Сохранить вариант</button><p id="vtMyProposal"></p></form>' +
       '<div class="vt-arena" id="vtArena" hidden>' +
         '<div class="vt-hud"><div class="vt-hp p1"><i class="lag"></i><i class="cur"></i></div><b class="vt-pos" id="vtPos"></b><div class="vt-hp p2"><i class="lag"></i><i class="cur"></i></div></div>' +
         '<div class="vt-ring">' + fighter(0) + '<div class="vt-vs" aria-hidden="true">VS</div>' + fighter(1) + '</div>' +
@@ -213,10 +240,16 @@
       '<nav class="vt-nav" aria-label="Бои круга" hidden><button type="button" class="vt-step" data-step="-1" aria-label="Предыдущий бой">&#9664;</button><ol class="vt-strip" id="vtStrip"></ol><button type="button" class="vt-step" data-step="1" aria-label="Следующий бой">&#9654;</button></nav>' +
       '<p class="vt-status" id="vtStatus" role="status"></p>' +
       '<details class="vt-grid" id="vtGrid" hidden><summary>Вся сетка</summary><div class="vt-bracket" id="vtBracket"></div></details>' +
-      '<p class="vt-rule">Подписчики канала, вошедшие через Telegram, могут предложить по одному названию и менять его до 18:00 (UTC+5). Затем сетка формируется жеребьёвкой. В каждой паре один голос на аккаунт, его можно поменять до конца 40-минутного раунда. Побеждает большинство, при ничьей решает порядок жеребьёвки. Если участников нечётное число, некоторые проходят первый раунд без боя.</p>';
+      '<details class="vt-rule"><summary>Правила выборов</summary>' +
+        '<p>Участвуют подписчики канала, вступившие до 15:00 2 января 2027 года (UTC+5). Для входа нужен Telegram.</p>' +
+        '<p>С 15:00 до 18:00 каждый может предложить одно название до 64 символов и изменить его. В сетке до 128 разных названий.</p>' +
+        '<p>В 18:00 жеребьёвка распределит названия по парам. Если сетка неполная, часть вариантов пройдёт дальше без боя. Единственный вариант побеждает сразу.</p>' +
+        '<p>В каждой паре у тебя один голос. Его можно менять до конца раунда. При равном счёте проходит первый в паре по жеребьёвке.</p>' +
+        '<p>Каждый раунд длится 40 минут. Раундов не больше семи, поэтому победителя узнаем не позднее 22:40 (UTC+5).</p></details>';
     var $ = function (s) { return view.querySelector(s); };
     el = {
-      title: $('#vtTitle'), clock: $('#vtClock'), sub: $('#vtSub'), gate: $('#vtGate'), arena: $('#vtArena'), pos: $('#vtPos'),
+      title: $('#vtTitle'), clock: $('#vtClock'), timer: $('.vt-timer'), until: $('#vtUntil'), schedule: $('.vt-schedule'),
+      sub: $('#vtSub'), gate: $('#vtGate'), arena: $('#vtArena'), pos: $('#vtPos'),
       ring: $('.vt-ring'), fighters: [$('.vt-fighter.p1'), $('.vt-fighter.p2')],
       bars: [[$('.vt-hp.p1 .cur'), $('.vt-hp.p1 .lag')], [$('.vt-hp.p2 .cur'), $('.vt-hp.p2 .lag')]],
       fx: $('.vt-fx'), ko: $('.vt-ko'), koText: $('.vt-ko b'), nav: $('.vt-nav'), strip: $('#vtStrip'),
@@ -227,6 +260,7 @@
     el.input = $('#vtProposalName');
     el.savedProposal = $('#vtMyProposal');
     el.submitProposal = el.proposal.querySelector('button');
+    el.schedule.hidden = !document.getElementById('renameVoteButton').hidden;
     el.proposal.addEventListener('submit', propose);
     el.fighters.forEach(function (f) { f.addEventListener('click', function () { vote(+f.dataset.side); }); });
     el.steps.forEach(function (b) { b.addEventListener('click', function () { step(+b.dataset.step); }); });
@@ -241,7 +275,10 @@
       if (act && act.dataset.act === 'logout') logout();
     });
     el.champ.addEventListener('click', function () { confetti(40); });
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) poll();
+      else if (cinematic) cinematic.progress(1);
+    });
   }
 
   function setFights() {
@@ -274,57 +311,84 @@
   function propose(event) {
     event.preventDefault();
     if (!collecting() || !session || snap.eligible !== 'ok' || submitting) return;
+    if (Date.now() + offset >= snap.start) { poll(); return; }
+    if (!el.input.value.trim()) { status(DENIED.bad_name); el.input.focus(); return; }
+    var account = session, draft = el.input.value;
     submitting = true;
     el.submitProposal.disabled = true;
     status('');
     fetch(API + '/proposal', {
       method: 'POST', headers: { authorization: 'Session ' + session, 'content-type': 'application/json' },
-      body: JSON.stringify({ name: el.input.value }), signal: timeout()
+      body: JSON.stringify({ name: draft }), signal: timeout()
     }).then(function (res) {
       return res.json().then(function (j) {
+        if (account !== session || !collecting()) return;
+        if (res.status === 401) logout();
         if (!res.ok) throw new Error(DENIED[j.error] || 'Вариант не сохранился.');
-        el.input.value = '';
-        status('Вариант сохранён: ' + j.name);
+        revision++;
+        if (el.input.value === draft) el.input.value = j.name;
+        snap.proposal = j.name;
+        renderProposal();
+        status('Вариант сохранён.');
         poll();
       });
-    }).catch(function (err) { status(err.message); }).then(function () {
+    }).catch(function (err) {
+      if (account === session || !session) status(err.name === 'Error' ? err.message : 'Не удалось сохранить вариант. Проверь связь и попробуй ещё раз.');
+    }).then(function () {
       submitting = false;
       el.submitProposal.disabled = false;
     });
   }
 
+  function renderProposal() {
+    el.proposal.hidden = !(collecting() && session && snap.eligible === 'ok');
+    el.savedProposal.textContent = snap.proposal ? 'Твой вариант — ' + snap.proposal : '';
+    el.submitProposal.textContent = snap.proposal ? 'Изменить вариант' : 'Сохранить вариант';
+  }
+
   function renderHead() {
+    el.schedule.hidden = round !== 0 || collecting();
+    el.timer.hidden = round > ROUNDS;
     if (round === 0) {
-      el.title.textContent = collecting() ? 'Предложи название репа' : 'Скоро выборы названия';
+      el.title.textContent = collecting() ? 'Предложи название репа' : 'Новое название репа';
+      el.until.textContent = collecting() ? 'До голосования' : 'До приёма названий';
       el.sub.textContent = collecting()
-        ? 'До 18:00 (UTC+5) можно предложить или поменять свой вариант. Принято вариантов: ' + snap.count + '.'
-        : '2 января, 15:00–18:00 (UTC+5) — приём вариантов. С 18:00 — раунды по 40 минут.';
+        ? 'Приём до 18:00 (UTC+5). Принято ' + snap.count + ' из 128.'
+        : '2 января 2027 года по времени Добрянки (UTC+5)';
     } else if (!ROUNDS) {
       el.title.textContent = NAMES.length ? 'Победитель' : 'Выборы завершены';
       el.sub.textContent = NAMES.length ? 'Предложили только один вариант.' : 'Никто не предложил название.';
     } else if (isOpen()) {
       el.title.textContent = stage(round);
-      el.sub.textContent = 'Круг ' + round + ' из ' + ROUNDS + ', закончится в ' + hhmm(boundary(round)) + '.';
+      el.until.textContent = 'До конца раунда';
+      el.sub.textContent = 'Раунд ' + round + ' из ' + ROUNDS + ', до ' + hhmm(boundary(round)) + ' (UTC+5).';
     } else {
       el.title.textContent = 'Победитель';
-      el.sub.textContent = 'Голосование закончилось в ' + hhmm(snap.end) + '.';
+      el.sub.textContent = 'Голосование закончилось в ' + hhmm(snap.end) + ' (UTC+5).';
     }
     renderGate();
   }
 
   function renderGate() {
-    if (!collecting() && !isOpen()) { el.gate.textContent = ''; return; }
-    if (!session) {
-      el.gate.innerHTML = 'Голосуют подписчики канала, один Telegram-аккаунт — один голос.<br><button type="button" class="vt-login" data-act="login">Войти через Telegram</button>';
-      return;
+    var html = '';
+    if (collecting() || isOpen()) {
+      if (!session) {
+        html = (collecting() ? 'Подписчики канала могут предложить по одному названию.' : 'Войди, чтобы проголосовать в каждой паре.') +
+          '<br><button type="button" class="vt-login" data-act="login">Войти через Telegram</button>';
+        if (lastGate !== html) loadLogin();
+      } else {
+        var deny = snap.eligible && snap.eligible !== 'ok' ? ' ' + (DENIED[snap.eligible] || '') : '';
+        html = 'Ты вошёл' + (userName ? ' как <b>' + esc(userName) + '</b>' : '') + '.' + esc(deny) + ' <button type="button" class="vt-logout" data-act="logout">Выйти</button>';
+      }
     }
-    var who = localStorage.getItem(NAME_KEY);
-    var deny = snap.eligible && snap.eligible !== 'ok' ? ' ' + (DENIED[snap.eligible] || '') : '';
-    el.gate.innerHTML = 'Ты вошёл' + (who ? ' как <b>' + esc(who) + '</b>' : '') + '.' + esc(deny) + ' <button type="button" class="vt-logout" data-act="logout">Выйти</button>';
+    if (html !== lastGate) el.gate.innerHTML = lastGate = html;
   }
 
   function loadLogin() {
-    loginReady = loginReady || script(LOGIN_SCRIPT).catch(function () { loginReady = null; });
+    loginReady = loginReady || script(LOGIN_SCRIPT).catch(function () {
+      loginReady = null;
+      if (!session && (collecting() || isOpen())) status('Не удалось загрузить Telegram. Проверь связь и нажми кнопку входа ещё раз.');
+    });
     return loginReady;
   }
   function login() {
@@ -341,19 +405,23 @@
       fetch(API + '/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id_token: data.id_token }), signal: timeout() })
         .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
         .then(function (j) {
+          revision++;
           session = j.session;
-          localStorage.setItem(SESSION_KEY, session);
-          localStorage.setItem(NAME_KEY, j.name || '');
+          userName = j.name || '';
+          try {
+            localStorage.setItem(SESSION_KEY, session);
+            localStorage.setItem(NAME_KEY, userName);
+          } catch (e) {}
           status('');
           poll();
         })
-        .catch(function () { status('Сервер не принял вход. Попробуй ещё раз.'); });
+        .catch(function (err) { status(err.message === '409' ? 'Сейчас вход закрыт.' : 'Не удалось войти через Telegram. Попробуй ещё раз.'); });
     });
   }
 
 
   function renderFight(instantBars) {
-    var r = arenaRound(), m = fights[cur], open = isOpen();
+    var r = arenaRound(), m = fights[cur];
     if (m === undefined) return;
     var p = B.rounds[r][m], t = tallyOf(r, m), mine = mySide(r, m);
     [0, 1].forEach(function (s) {
@@ -362,6 +430,7 @@
       f.querySelector('.vt-votes').textContent = plural(t[s]) + (mine === s ? ', твой голос' : '');
       f.classList.toggle('picked', mine === s);
       f.disabled = !canVote();
+      f.setAttribute('aria-pressed', String(mine === s));
       f.setAttribute('aria-label', name + ', ' + plural(t[s]) + (mine === s ? ', твой голос' : '') + (canVote() ? '. Голосовать' : ''));
     });
     el.pos.textContent = 'бой ' + (cur + 1) + ' из ' + fights.length;
@@ -370,14 +439,25 @@
   }
 
   function renderStrip() {
-    var r = arenaRound(), html = '';
+    if (fights.length < 2) return;
+    var r = arenaRound();
+    if (el.strip.children.length !== fights.length) {
+      el.strip.innerHTML = fights.map(function (m, i) {
+        return '<li><button type="button" class="vt-dot" data-i="' + i + '">' + (i + 1) + '</button></li>';
+      }).join('');
+    }
     fights.forEach(function (m, i) {
-      var s = mySide(r, m);
-      html += '<li><button type="button" class="vt-dot' + (s === 0 ? ' v0' : s === 1 ? ' v1' : '') + '" data-i="' + i + '" aria-current="' + (i === cur) + '" aria-label="Бой ' + (i + 1) + (s === undefined ? '' : ', ты проголосовал') + '"></button></li>';
+      var s = mySide(r, m), dot = el.strip.children[i].firstElementChild;
+      dot.classList.toggle('v0', s === 0);
+      dot.classList.toggle('v1', s === 1);
+      dot.setAttribute('aria-current', String(i === cur));
+      dot.setAttribute('aria-label', 'Бой ' + (i + 1) + (s === undefined ? '' : ', ты проголосовал'));
     });
-    el.strip.innerHTML = html;
-    el.steps[0].disabled = fights.length < 2;
-    el.steps[1].disabled = fights.length < 2;
+  }
+  function centerFight() {
+    if (el.nav.hidden || !el.strip.children[cur]) return;
+    var item = el.strip.children[cur];
+    el.strip.scrollLeft = item.offsetLeft + (item.offsetWidth - el.strip.clientWidth) / 2;
   }
 
   function renderGrid() {
@@ -386,7 +466,10 @@
     for (var r = 1; r <= ROUNDS; r++) {
       html += '<div class="vt-col"><h4>' + stage(r) + '</h4>';
       B.rounds[r].forEach(function (p, m) {
-        if (p[1] === -1) return;
+        if (p[1] === -1) {
+          html += '<div class="vt-pair"><span class="w"><b>' + esc(NAMES[p[0]][0]) + '</b><em>Без боя</em></span></div>';
+          return;
+        }
         var w = B.rounds[r + 1][m >> 1][m & 1], t = B.tally[key(r, m)] || [0, 0];
         html += '<div class="vt-pair' + (r === round ? ' now' : '') + '">' + [0, 1].map(function (s) {
           var cls = w < 0 ? '' : w === p[s] ? 'w' : 'l';
@@ -395,18 +478,17 @@
       });
       html += '</div>';
     }
-    el.bracket.innerHTML = html;
+    if (html !== lastGrid) el.bracket.innerHTML = lastGrid = html;
   }
 
   function renderAll(instantBars) {
     renderHead();
     var done = round > ROUNDS;
     var active = isOpen() && fights.length > 0;
-    el.proposal.hidden = !(collecting() && session && snap.eligible === 'ok');
-    el.savedProposal.textContent = snap.proposal ? 'Твой вариант: ' + snap.proposal : '';
+    renderProposal();
     el.arena.hidden = !(active || (done && NAMES.length));
     el.arena.classList.toggle('done', done);
-    el.nav.hidden = !active;
+    el.nav.hidden = !active || fights.length < 2;
     el.grid.hidden = round < 1 || !ROUNDS;
     if (active) renderFight(instantBars);
     renderGrid();
@@ -415,8 +497,10 @@
   function go(i, dir) {
     if (!fights.length || cinematic) return;
     clearTimeout(advanceTimer);
+    if (!inflight && !el.status.dataset.offline) status('');
     cur = (i + fights.length) % fights.length;
     renderFight(true);
+    centerFight();
     if (window.gsap && !reduce.matches) {
       gsap.fromTo(el.ring, { x: 26 * (dir || 1), opacity: 0 }, { x: 0, opacity: 1, duration: 0.22, ease: 'power3.out', overwrite: true });
     }
@@ -460,16 +544,16 @@
     if (strong) gsap.fromTo(el.arena, { y: 0 }, { y: 5, duration: 0.3, ease: 'vtShake', overwrite: 'auto' });
   }
 
-  function send(r, m, side) {
+  function send(r, m, side, account) {
     return fetch(API + '/vote', {
       method: 'POST',
-      headers: { authorization: 'Session ' + session, 'content-type': 'application/json' },
+      headers: { authorization: 'Session ' + account, 'content-type': 'application/json' },
       body: JSON.stringify({ round: r, match: m, side: side }),
       signal: timeout()
     }).then(function (res) {
       if (res.ok) return;
       if (res.status === 409) throw new Error('Этот круг уже закончился, голос не засчитан.');
-      if (res.status === 401) logout();
+      if (res.status === 401 && session === account) logout();
       return res.json().catch(function () { return {}; }).then(function (j) {
         throw new Error(DENIED[j.error] || 'Голос не засчитан. Тапни ещё раз.');
       });
@@ -480,6 +564,7 @@
     if (!canVote() || !fights.length || cinematic) return;
     var r = round, m = fights[cur], k = key(r, m), prev = mySide(r, m), t = tallyOf(r, m);
     if (k in pending) return;
+    clearTimeout(advanceTimer);
     if (prev === side) {
       hit(side, false);
       scheduleAdvance();
@@ -489,24 +574,28 @@
     t[side]++;
     seen[k] = t.slice();
     pending[k] = side;
+    var account = session;
     inflight++;
-    status('');
+    status('Сохраняю голос…');
     hit(side, true);
     renderFight(false);
-    scheduleAdvance();
-    send(r, m, side).then(function () {
+    send(r, m, side, account).then(function () {
+      if (account !== session) return;
       B.mine[k] = side;
+      status('Голос принят.');
+      if (fights[cur] === m) scheduleAdvance();
     }, function (err) {
       t[side]--;
       if (prev === 0 || prev === 1) t[prev]++;
       seen[k] = t.slice();
-      clearTimeout(advanceTimer);
-      status(err.message || 'Голос не засчитан. Тапни ещё раз.');
+      if (account === session || !session) status(err.name === 'Error' ? err.message : 'Не удалось подтвердить голос. Проверь связь и попробуй ещё раз.');
     }).then(function () {
-      delete pending[k];
+      if (session === account) delete pending[k];
+      revision++;
       inflight--;
       if (fights[cur] === m && round === r) renderFight(false);
       else renderStrip();
+      if (!inflight) poll();
     });
   }
 
@@ -536,18 +625,25 @@
   function knockout(prevRound, m, then) {
     var p = B.rounds[prevRound][m], winner = B.rounds[prevRound + 1][m >> 1][m & 1];
     var loser = winner === p[0] ? 1 : 0;
-    cinematic = true;
     setBars(tallyOf(prevRound, m), false);
-    var tl = gsap.timeline({ onComplete: function () { cinematic = false; then(); } });
+    var split, deadline;
+    var tl = cinematic = gsap.timeline({ onComplete: function () {
+      clearTimeout(deadline);
+      if (split) split.revert();
+      cinematic = null;
+      then();
+    } });
     if (!reduce.matches) {
       var rnd = gsap.utils.random;
       tl.to(el.bars[loser], { scaleX: 0, duration: 0.35, ease: 'power2.out' }, 0)
         .fromTo(el.arena, { x: 0 }, { x: 10, duration: 0.5, ease: 'vtShake' }, 0.15);
-      SplitText.create(el.fighters[loser].querySelector('.vt-name'), { type: 'chars' }).chars.forEach(function (c) {
+      split = SplitText.create(el.fighters[loser].querySelector('.vt-name'), { type: 'chars' });
+      split.chars.forEach(function (c) {
         tl.to(c, { duration: 1.5, physics2D: { velocity: rnd(320, 760), angle: rnd(205, 335), gravity: 1300 }, rotation: rnd(-540, 540), opacity: 0, ease: 'none' }, 0.2);
       });
     }
     tl.add(slam('K.O.'), 0.1).to({}, { duration: 0.3 });
+    deadline = setTimeout(function () { tl.progress(1); }, 2400);
   }
 
   function confetti(count) {
@@ -578,7 +674,7 @@
     }
     var w = B.rounds[ROUNDS + 1][0][0], t = tallyOf(ROUNDS, 0), ws = B.rounds[ROUNDS][0][0] === w ? 0 : 1;
     el.champ.textContent = NAMES[w][0];
-    el.champNote.textContent = 'В финале ' + t[ws] + ':' + t[1 - ws] + '. Жми на название, чтобы отпраздновать ещё раз.';
+    el.champNote.textContent = 'В финале ' + t[ws] + ':' + t[1 - ws] + (t[0] === t[1] ? '. Победителя определила жеребьёвка.' : '.');
     if (!animate || reduce.matches || !animated()) return;
     var split = SplitText.create(el.champ, { type: 'chars' });
     gsap.timeline({ onComplete: function () { split.revert(); } })
@@ -591,95 +687,117 @@
     setFights();
     cur = Math.max(0, firstUnvoted(0));
     renderAll(true);
+    centerFight();
+    view.scrollTop = 0;
+    tick();
     rememberSeen();
+    var visible = !view.hidden && !document.hidden;
+    if (visible && !document.documentElement.classList.contains('web')) document.querySelector('.sheet-bar').scrollIntoView({ block: 'start', behavior: 'instant' });
     if (round > ROUNDS) {
-      champion(true);
+      champion(visible);
       return;
     }
-    if (!animated()) return;
+    if (!visible || !isOpen() || !animated()) return;
     if (!reduce.matches) gsap.fromTo(el.ring, { scale: 0.94, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.3, ease: 'power3.out' });
     if (prevRound === 0 && isOpen()) slam('FIGHT!');
   }
 
   function apply(s) {
-    offset = s.now - Date.now();
     if (inflight || cinematic) return;
-    var first = !snap, prevRound = round, viewing = fights[cur];
+    if (!Array.isArray(s.names) || !Array.isArray(s.field) || !Number.isFinite(s.now) || !Number.isFinite(s.proposalStart)) throw new Error('incompatible state');
+    offset = s.now - Date.now();
+    var first = !snap, prevRound = round, wasCollecting = collecting(), viewing = fights[cur];
     if (session && s.eligible === undefined) forget();
-    if (!Array.isArray(s.names) || !Array.isArray(s.field)) throw new Error('incompatible state');
+    if (s.proposal && (!snap || !snap.proposal || el.input.value === snap.proposal) && !submitting) el.input.value = s.proposal;
     snap = s;
     NAMES = s.names;
     FIELD = s.field;
     ROUNDS = s.rounds;
     B = bracket(s);
     round = s.round;
+    if (!gsapReady && !reduce.matches && (collecting() || ROUNDS)) {
+      gsapReady = loadGsap().then(function () {
+        if (round > ROUNDS && !view.hidden) champion(true);
+      }).catch(function () {});
+    }
     if (first) {
       setFights();
       cur = Math.max(0, firstUnvoted(0));
       renderAll(true);
+      centerFight();
       rememberSeen();
-      if (round > ROUNDS) champion(true);
+      if (round > ROUNDS) champion(false);
       return;
     }
-    if (round === prevRound) {
+    if (round === prevRound && wasCollecting === collecting()) {
       incomingHits();
       renderAll(false);
       rememberSeen();
       return;
     }
     clearTimeout(advanceTimer);
-    if (prevRound >= 1 && prevRound <= ROUNDS && viewing !== undefined && !view.hidden && animated()) knockout(prevRound, viewing, function () { enterRound(prevRound); });
+    status('');
+    if (prevRound >= 1 && round === prevRound + 1 && viewing !== undefined && !view.hidden && !document.hidden && animated()) knockout(prevRound, viewing, function () { enterRound(prevRound); });
     else enterRound(prevRound);
   }
 
   function poll() {
     if (fetching) return;
     clearTimeout(pollTimer);
-    if (view.hidden) return;
-    if (document.hidden) {
-      pollTimer = setTimeout(poll, POLL_MS);
-      return;
-    }
+    if (view.hidden || document.hidden) return;
+    var requestRevision = revision;
     fetching = true;
     fetch(API + '/state', { headers: auth(), cache: 'no-store', signal: timeout() })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (s) {
+        if (requestRevision !== revision) return;
         apply(s);
+        tick();
         if (el.status.dataset.offline) { status(''); delete el.status.dataset.offline; }
       })
       .catch(function () {
-        if (!snap) el.sub.textContent = 'Сетка пока недоступна.';
+        if (requestRevision !== revision) return;
         el.status.dataset.offline = '1';
         status('Нет связи с сервером голосования, переподключаюсь…');
       })
       .then(function () {
         fetching = false;
-        if (!view.hidden) pollTimer = setTimeout(poll, POLL_MS);
+        if (requestRevision !== revision) { poll(); return; }
+        if (view.hidden || document.hidden || round > ROUNDS) return;
+        var waiting = snap && snap.now < snap.proposalStart && !el.status.dataset.offline;
+        pollTimer = setTimeout(poll, waiting ? Math.min(60000, Math.max(500, snap.proposalStart - snap.now)) : POLL_MS);
       });
   }
 
   function tick() {
-    if (view.hidden || !snap) return;
+    if (view.hidden || document.hidden || !snap || cinematic) return;
     var now = Date.now() + offset;
     var target = round === 0 ? (collecting() ? snap.start : snap.proposalStart) : isOpen() ? boundary(round) : 0;
-    el.clock.textContent = target ? clock(target - now) : '';
-    if (target && now >= target && !inflight && !cinematic) poll();
+    var text = target ? clock(target - now) : '';
+    if (el.clock.textContent !== text) el.clock.textContent = text;
+    if (target && now >= target && expired !== target && !inflight) {
+      expired = target;
+      if (isOpen()) el.fighters.forEach(function (b) { b.disabled = true; });
+      poll();
+    }
   }
 
   function start() {
     if (!started) {
       started = true;
       build();
-      loadLogin();
-      Promise.all([
-        document.documentElement.classList.contains('serious') ? null : loadGsap().catch(function () { status('Анимации не загрузились, но голосовать можно.'); })
-      ]).then(poll);
-    } else {
-      poll();
     }
+    poll();
     clearInterval(clockTimer);
     clockTimer = setInterval(tick, 250);
   }
 
+  addEventListener('bm:scene', function () {
+    if (!view.hidden) return;
+    if (cinematic) cinematic.progress(1);
+    clearTimeout(pollTimer);
+    clearTimeout(advanceTimer);
+    clearInterval(clockTimer);
+  });
   addEventListener('view:open', function (e) { if (e.detail === 'voteView') start(); });
 })();

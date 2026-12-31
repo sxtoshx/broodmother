@@ -245,8 +245,8 @@
       hash = '#broodtify';
       history.replaceState(history.state, '', hash);
     }
-    var next = sections.find(function (section) { return section.hash === hash; });
-    if (next || !hash) show(next && !next.button.hidden ? next : null, !!(next && next.visited));
+    var next = sections.find(function (section) { return section.hash === hash && !section.button.hidden; });
+    if (next || !hash) show(next || null, !!(next && next.visited));
     else if (!active || !Array.prototype.some.call(active.panel.querySelectorAll('[id]'), function (el) {
       return '#' + el.id === hash;
     })) show(null);
